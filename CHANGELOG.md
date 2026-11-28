@@ -4,6 +4,13 @@ All notable changes to Workhub 2 are listed here. Entries from 2.0.0-alpha.2 on 
 [release-please](https://github.com/googleapis/release-please) from the Conventional Commits on
 `main`; see the release process in [CONTRIBUTING.md](CONTRIBUTING.md#releases).
 
+## [2.0.0-alpha.47](https://github.com/SoldierIced/workhub/compare/v2.0.0-alpha.46...v2.0.0-alpha.47) (2026-11-28)
+
+
+### Features
+
+* **skills:** cooking, a way of working started with /cooking and shown as a live board ([#183](https://github.com/SoldierIced/workhub/issues/183)) ([70b01f9](https://github.com/SoldierIced/workhub/commit/70b01f96ab11cffdc22e2a39cc8eb2ef876d454d))
+
 ## [2.0.0-alpha.46](https://github.com/SoldierIced/workhub/compare/v2.0.0-alpha.45...v2.0.0-alpha.46) (2026-11-26)
 
 
