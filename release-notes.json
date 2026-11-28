@@ -1,6 +1,34 @@
 {
   "releases": [
     {
+      "version": "2.0.0-alpha.47",
+      "date": "2026-11-28",
+      "items": [
+        {
+          "kind": "new",
+          "title": {
+            "en": "Cooking: finished work from one request",
+            "es": "Cooking: trabajo terminado con un solo pedido"
+          },
+          "body": {
+            "en": "Type /cooking and your request in a chat: the agent decides and writes down each decision, has its plan and its result read by another model, and shows the job as a live board. It works in any repository.",
+            "es": "Escribe /cooking y tu pedido en un chat: el agente decide y anota cada decisión, hace leer su plan y su resultado por otro modelo, y muestra el trabajo en un tablero en vivo. Funciona en cualquier repositorio."
+          }
+        },
+        {
+          "kind": "new",
+          "title": {
+            "en": "Install the new cooking skill",
+            "es": "Instala la nueva skill de cooking"
+          },
+          "body": {
+            "en": "After this update, Settings > Agents shows 7 of 8 skills installed. Press Install again to add the cooking skill to your agents.",
+            "es": "Después de esta actualización, Ajustes > Agentes muestra 7 de 8 skills instaladas. Pulsa Instalar otra vez para sumar la skill de cooking a tus agentes."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.0.0-alpha.46",
       "date": "2026-11-26",
       "items": [
