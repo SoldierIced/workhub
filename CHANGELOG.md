@@ -4,6 +4,13 @@ All notable changes to Workhub 2 are listed here. Entries from 2.0.0-alpha.2 on 
 [release-please](https://github.com/googleapis/release-please) from the Conventional Commits on
 `main`; see the release process in [CONTRIBUTING.md](CONTRIBUTING.md#releases).
 
+## [2.0.0-alpha.48](https://github.com/SoldierIced/workhub/compare/v2.0.0-alpha.47...v2.0.0-alpha.48) (2026-11-30)
+
+
+### Bug Fixes
+
+* **app:** terminal view keys, selection and turn status ([#188](https://github.com/SoldierIced/workhub/issues/188)) ([6d1454f](https://github.com/SoldierIced/workhub/commit/6d1454fe56f0c3de8862d8bd6af8dde8aa0e9c08))
+
 ## [2.0.0-alpha.47](https://github.com/SoldierIced/workhub/compare/v2.0.0-alpha.46...v2.0.0-alpha.47) (2026-11-28)
 
 
