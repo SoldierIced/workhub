@@ -74,6 +74,31 @@ describe('SessionManager: open permission requests live in the view', () => {
     expect(changed.at(-1)!.answeredPermissions).toEqual(['r1'])
   })
 
+  it("the console's title spinner makes the session busy, and its end makes it ready (a finished turn)", async () => {
+    const { manager, changed, emit } = harness()
+    const v = await manager.start({ profileId: null, agentKey: 'claude', cwd: '/w/acme/api', mode: 'console' })
+    const console = `${v.id}:console`
+    emit({ sessionId: console, type: 'state', state: 'ready' })
+    emit({ sessionId: console, type: 'output', data: '\x1b]0;✳ Claude Code\x07' })
+    expect(changed.at(-1)!.state).toBe('ready')
+    emit({ sessionId: console, type: 'output', data: '\x1b]0;⠂ Fixing the parser\x07' })
+    expect(changed.at(-1)!.state).toBe('busy')
+    const count = changed.length
+    emit({ sessionId: console, type: 'output', data: '\x1b]0;⠐ Fixing the parser\x07' })
+    expect(changed.length).toBe(count)
+    emit({ sessionId: console, type: 'output', data: '\x1b]0;✳ Claude Code\x07' })
+    expect(changed.at(-1)!.state).toBe('ready')
+  })
+
+  it("a spinner in the console's output does not wake a session that is not ready (starting, stopped)", async () => {
+    const { manager, changed, emit } = harness()
+    const v = await manager.start({ profileId: null, agentKey: 'claude', cwd: '/w/acme/api', mode: 'console' })
+    const console = `${v.id}:console`
+    emit({ sessionId: console, type: 'state', state: 'stopped' })
+    emit({ sessionId: console, type: 'output', data: '\x1b]0;⠂ Working\x07' })
+    expect(changed.at(-1)!.state).toBe('stopped')
+  })
+
   it("the console's permission prompt sets consoleAsking (with its time) until Enter is typed or the console stops", async () => {
     const { manager, changed, emit } = harness()
     const v = await manager.start({ profileId: null, agentKey: 'claude', cwd: '/w/acme/api', mode: 'console' })

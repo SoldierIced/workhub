@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appTokens, contrast, findTerminalTheme, isDarkTheme, mix, searchTerminalThemes, TERMINAL_THEMES, terminalFontStack, xtermTheme } from '../src/renderer/lib/terminalThemes'
+import { appTokens, appXtermTheme, contrast, findTerminalTheme, isDarkTheme, mix, searchTerminalThemes, TERMINAL_THEMES, terminalFontStack, xtermTheme } from '../src/renderer/lib/terminalThemes'
 import { resolveAppearance } from '../src/renderer/lib/appearance'
 
 describe('terminal themes', () => {
@@ -52,5 +52,23 @@ describe('terminal themes', () => {
     expect(resolveAppearance({ theme: 'dark', themeApp: true, terminalTheme: 'Catppuccin Latte' }, true)).toBe('light')
     expect(resolveAppearance({ theme: 'dark', themeApp: false, terminalTheme: 'Catppuccin Latte' }, true)).toBe('dark')
     expect(resolveAppearance({ theme: 'system', themeApp: true, terminalTheme: '' }, false)).toBe('light')
+  })
+})
+
+describe('terminal colors without a terminal theme', () => {
+  it("takes the app's tokens and selects with the accent at 30 %, visible on light and dark", () => {
+    expect(appXtermTheme({ background: '#f5f6f8', foreground: '#14171c', accent: '#0d9488' })).toEqual({
+      background: '#f5f6f8',
+      foreground: '#14171c',
+      cursor: '#0d9488',
+      selectionBackground: '#0d94884d'
+    })
+  })
+})
+
+describe('terminal theme selection', () => {
+  it('is written as #rrggbbaa, which xterm reads (it ignores rgb(r g b / a))', () => {
+    const th = findTerminalTheme(TERMINAL_THEMES[0]!.name)!
+    expect(xtermTheme(th).selectionBackground).toMatch(/^#[0-9a-f]{8}$/)
   })
 })
