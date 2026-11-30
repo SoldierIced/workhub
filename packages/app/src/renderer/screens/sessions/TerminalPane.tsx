@@ -4,7 +4,8 @@ import '@xterm/xterm/css/xterm.css'
 import { useEffect, useRef } from 'react'
 import { attachOutput } from '../../store'
 import { readPrefs, usePrefs } from '../../lib/prefs'
-import { findTerminalTheme, terminalFontStack, xtermTheme } from '../../lib/terminalThemes'
+import { appXtermTheme, findTerminalTheme, terminalFontStack, xtermTheme } from '../../lib/terminalThemes'
+import { agentTerminalKey } from '../../lib/terminalKeys'
 
 /** xterm colors: the chosen terminal theme (Settings → Appearance), else the app theme's tokens. */
 function terminalTheme(): ITheme {
@@ -12,7 +13,7 @@ function terminalTheme(): ITheme {
   if (chosen) return xtermTheme(chosen)
   const css = getComputedStyle(document.documentElement)
   const v = (name: string) => css.getPropertyValue(name).trim()
-  return { background: v('--wh-bg'), foreground: v('--wh-text'), cursor: v('--wh-accent'), selectionBackground: v('--wh-accent-soft') }
+  return appXtermTheme({ background: v('--wh-bg'), foreground: v('--wh-text'), accent: v('--wh-accent') })
 }
 
 /**
@@ -51,6 +52,16 @@ export function TerminalPane({ channel, visible, theme, label }: { channel: stri
     term.current = t
     const detach = attachOutput(channel, { write: (d) => t.write(d), reset: () => t.reset() })
     t.onData((d) => window.hub.sessions.write(channel, d))
+    // In the agent's console, Shift+Return adds a line instead of sending (the shell keeps xterm's keys).
+    if (channel.endsWith(':console')) {
+      t.attachCustomKeyEventHandler((e) => {
+        const override = agentTerminalKey(e)
+        if (!override) return true
+        e.preventDefault()
+        if (override.send) window.hub.sessions.write(channel, override.send)
+        return false
+      })
+    }
     let sent = ''
     let frame = 0
     const fit = () => {

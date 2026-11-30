@@ -49,6 +49,12 @@ On macOS the modifier is ⌘. On Windows and Linux use Ctrl in its place.
 | @ | Open the file menu (a path after the `@`): ↑/↓ choose, Return or Tab inserts the path, Esc closes it |
 | / | At the start of the composer: the command menu, with the same keys |
 
+## Terminal
+
+| Shortcut | Action |
+|---|---|
+| Shift+Return | In the agent's Terminal view: new line in its prompt (sent as Alt+Return) |
+
 ## Other
 
 | Shortcut | Action |

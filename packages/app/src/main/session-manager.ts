@@ -48,7 +48,7 @@ import {
 } from '@workhub/core'
 import { terminalChannel, type PendingPermission, type SessionMode, type SessionView, type SetModeOptions, type StartSessionInput } from '../shared/api'
 import { JOURNAL_MAX_ENTRIES } from './chat-journal'
-import { ConsoleActivity } from './console-activity'
+import { ConsoleActivity, isSpinner } from './console-activity'
 import { NO_CONTROL_ENV } from './control-server'
 import { pathInsideFolder } from './reveal'
 import { elsewhere, hostLabel, type HostControlInfo, type HostTarget } from './hosts'
@@ -1285,7 +1285,14 @@ export class SessionManager {
       // The view carries what waits, so a window or device that connects later shows it (and one answered elsewhere goes away).
       if (e.type === 'permission' || s.openPermissions.size !== before) this.update(s.view.id, { pendingPermissions: [...s.openPermissions.values()] })
     } else if (channel === 'console' && s.engine === 'console' && e.type === 'output') {
-      if (s.console.feed(e.data) && s.console.asking !== (s.view.consoleAsking ?? false)) this.update(s.view.id, { consoleAsking: s.console.asking, consoleAskingSince: s.console.asking ? Date.now() : undefined })
+      if (!s.console.feed(e.data)) return
+      const patch: Partial<SessionView> = {}
+      if (s.console.asking !== (s.view.consoleAsking ?? false)) Object.assign(patch, { consoleAsking: s.console.asking, consoleAskingSince: s.console.asking ? Date.now() : undefined })
+      // The title's spinner is the console's turn: busy while it spins, ready once it stops, so the
+      // sidebar shows the work and its end notifies like a chat turn's (busy → ready).
+      const working = isSpinner(s.console.title)
+      if ((s.view.state === 'ready' && working) || (s.view.state === 'busy' && !working)) patch.state = working ? 'busy' : 'ready'
+      if (Object.keys(patch).length) this.update(s.view.id, patch)
     }
   }
 

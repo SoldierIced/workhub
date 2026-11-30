@@ -56,6 +56,10 @@ middle of a turn, the switch waits for it ("Switches to Terminal when the turn e
 answer questions in the meantime; **Switch now** stops the turn and switches immediately, **Cancel**
 stays in the current view.
 
+In the **Terminal** view the session shows **Working** while the agent's terminal title spins (Claude Code does it during a turn), and when it stops you get the same "replied" mark and notification as a chat turn.
+
+In the **Terminal** view, **Shift+Return** adds a line to the agent's prompt (Workhub sends it as Alt+Return, which Claude Code and other terminal UIs read as a new line); the **Shell** keeps the terminal's own keys.
+
 Each terminal keeps 10,000 lines to scroll back through (change it in **Settings → General → Text size → Adjust…**, from 1,000 to 100,000). Workhub sends a
 terminal's output to the screen in batches of about one frame, so a command that prints without pause (a long build log) does not slow the app down.
 

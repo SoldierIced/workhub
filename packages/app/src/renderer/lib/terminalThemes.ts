@@ -67,9 +67,10 @@ export function mix(a: string, b: string, t: number): string {
   return toHex([0, 1, 2].map((i) => ca[i]! + (cb[i]! - ca[i]!) * t) as [number, number, number])
 }
 
+/** `color` with opacity `a` (0..1), as `#rrggbbaa`: CSS takes it, and so does xterm, which does not read `rgb(r g b / a)`. */
 export function alpha(color: string, a: number): string {
-  const [r, g, b] = rgb(color)
-  return `rgb(${r} ${g} ${b} / ${a})`
+  const byte = Math.round(Math.min(1, Math.max(0, a)) * 255)
+  return `${toHex(rgb(color))}${byte.toString(16).padStart(2, '0')}`
 }
 
 /** WCAG contrast ratio between two colors. */
@@ -84,6 +85,14 @@ export function contrast(a: string, b: string): number {
   }
   const [hi, lo] = [rel(a), rel(b)].sort((x, y) => y - x) as [number, number]
   return (hi + 0.05) / (lo + 0.05)
+}
+
+/**
+ * xterm's colors when no terminal theme is chosen: the app theme's tokens. The selection is the
+ * accent at 30 %: the app's soft accent (10-12 %) is too faint to see what a drag selected.
+ */
+export function appXtermTheme(tokens: { background: string; foreground: string; accent: string }): ITheme {
+  return { background: tokens.background, foreground: tokens.foreground, cursor: tokens.accent, selectionBackground: alpha(tokens.accent, 0.3) }
 }
 
 /** xterm's colors for a theme. */
