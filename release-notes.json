@@ -1,6 +1,45 @@
 {
   "releases": [
     {
+      "version": "2.0.0-alpha.48",
+      "date": "2026-11-30",
+      "items": [
+        {
+          "kind": "fixed",
+          "title": {
+            "en": "Shift+Return adds a line in the Terminal view",
+            "es": "Mayús+Retorno agrega una línea en la vista Terminal"
+          },
+          "body": {
+            "en": "In an agent's Terminal view, Shift+Return now starts a new line in its prompt instead of sending it.",
+            "es": "En la vista Terminal de un agente, Mayús+Retorno ahora empieza una línea nueva en su prompt en lugar de enviarlo."
+          }
+        },
+        {
+          "kind": "fixed",
+          "title": {
+            "en": "See what you select in a terminal",
+            "es": "Ves lo que seleccionas en una terminal"
+          },
+          "body": {
+            "en": "Text you drag over in a terminal is now clearly highlighted, so you can select and copy it.",
+            "es": "El texto que arrastras en una terminal ahora se resalta bien, así puedes seleccionarlo y copiarlo."
+          }
+        },
+        {
+          "kind": "fixed",
+          "title": {
+            "en": "Know when an agent in the Terminal view finishes",
+            "es": "Sabes cuándo termina un agente en la vista Terminal"
+          },
+          "body": {
+            "en": "A session in the Terminal view shows Working while the agent works, and you get the same mark and notification as in the chat when it replies.",
+            "es": "Una sesión en la vista Terminal muestra Trabajando mientras el agente trabaja, y cuando responde recibes la misma marca y notificación que en el chat."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.0.0-alpha.47",
       "date": "2026-11-28",
       "items": [
