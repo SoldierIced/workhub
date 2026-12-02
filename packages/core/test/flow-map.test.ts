@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { edgeId, flowColumns, flowCoverage, flowEntry, flowMeasures, flowPartLabel, formatMs, layoutFlowMap, matchFlowTrace, parseFlowMap, pathMidpoint, pathPointAt, placeFlowLabels, rankFlowParts, routeFlowEdge, type FlowMap, type FlowMapReading, type FlowTraceDoc } from '../src'
+import { edgeId, FLOW_TEXT_MAX, flowColumns, flowCoverage, flowEntry, flowMeasures, flowPartLabel, formatMs, layoutFlowMap, matchFlowTrace, parseFlowMap, pathMidpoint, pathPointAt, placeFlowLabels, rankFlowParts, routeFlowEdge, type FlowMap, type FlowMapReading, type FlowTraceDoc } from '../src'
 
 /** A synthetic checkout flow: a BFF, an orchestrator, a payment service, an acquirer and a queue to fulfilment. */
 const checkout = {
@@ -37,6 +37,14 @@ describe('parseFlowMap', () => {
     expect(r.map.nodes[2]).toMatchObject({ kind: 'service' })
     expect(r.map.edges[0]).toMatchObject({ kind: 'sync', emphasis: false, entry: 'side' })
     expect(r.map.lanes[2]).toMatchObject({ kind: 'exception' })
+  })
+
+  it('accepts a description and node notes up to FLOW_TEXT_MAX characters', () => {
+    const long = 'x'.repeat(FLOW_TEXT_MAX)
+    expect(parseFlowMap({ ...checkout, description: long, nodes: checkout.nodes.map((n) => ({ ...n, note: long })) }).ok).toBe(true)
+    const tooLong = parseFlowMap({ ...checkout, description: long + 'x', nodes: [{ ...checkout.nodes[0], note: long + 'x' }, ...checkout.nodes.slice(1)] })
+    expect(tooLong.ok).toBe(false)
+    if (!tooLong.ok) expect(tooLong.errors).toEqual(expect.arrayContaining([expect.stringContaining('description'), expect.stringContaining('note')]))
   })
 
   it('names schema errors by path and catches dangling references', () => {

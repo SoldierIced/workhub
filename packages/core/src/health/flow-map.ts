@@ -19,6 +19,9 @@ const measure = z.discriminatedUnion('type', [
   z.object({ type: z.literal('apm.span'), service: z.string().min(1), destination: z.string().min(1) })
 ])
 
+/** Longest `description` of a map and `note` of a node, in characters. */
+export const FLOW_TEXT_MAX = 2000
+
 const id = z.string().regex(/^[a-z0-9][a-z0-9-_.]*$/i, 'an id uses letters, digits, "-", "_" or "."')
 
 const lane = z.object({
@@ -39,7 +42,7 @@ const node = z.object({
   /** Where the node sits left to right; computed from the edges when unset. */
   column: z.number().int().min(0).max(20).optional(),
   /** Longer text shown on hover. */
-  note: z.string().max(400).optional(),
+  note: z.string().max(FLOW_TEXT_MAX).optional(),
   measure: measure.optional()
 })
 
@@ -74,7 +77,7 @@ export const flowMapSchema = z.object({
   version: z.literal(FLOW_MAP_VERSION),
   id,
   name: z.string().min(1).max(80),
-  description: z.string().max(400).optional(),
+  description: z.string().max(FLOW_TEXT_MAX).optional(),
   /** The heading the map is listed under on the Flow maps screen (a domain, say "Payments"); maps without one are listed last. */
   group: z.string().trim().min(1).max(40).optional(),
   /** The health environment (by id) whose data measures the map; the screen asks when unset. */

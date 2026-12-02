@@ -229,12 +229,12 @@ See `docs/examples/flow-maps/checkout.json` for a complete, synthetic example.
 | Field | Meaning |
 |---|---|
 | `version` | `1`. |
-| `id`, `name`, `description` | The id names the file (`letters, digits, - _ .`). |
+| `id`, `name`, `description` | The id names the file (`letters, digits, - _ .`). The name takes up to 80 characters, the description up to 2000. |
 | `group` | Optional: the heading the map is listed under, such as `Payments` (up to 40 characters). |
 | `environmentId` | Optional: the Health environment the map belongs to; listed under every environment when unset. |
 | `phases` | Optional headers over the columns: `{ label, fromColumn, toColumn }`. |
 | `lanes` | Rows, top to bottom: `{ id, label, kind }`, `kind: "exception"` draws the lane dashed (external systems, queues). |
-| `nodes` | `{ id, lane, label, subtitle?, kind?, column?, note?, measure? }`. Kinds: `app`, `service`, `orchestrator`, `worker`, `queue`, `external`, `datastore` (the colour). The column is computed from the edges when unset: a node sits one column after the farthest node that reaches it. |
+| `nodes` | `{ id, lane, label, subtitle?, kind?, column?, note?, measure? }`: label up to 40 characters, subtitle up to 60, `note` (shown on hover) up to 2000. Kinds: `app`, `service`, `orchestrator`, `worker`, `queue`, `external`, `datastore` (the colour). The column is computed from the edges when unset: a node sits one column after the farthest node that reaches it. |
 | `edges` | `{ from, to, label?, kind?, emphasis?, entry?, measure? }`. Kinds: `sync` (a call that waits), `async` (a message, dashed), `wait` (time in a queue, red). `entry: "top"` enters the target from above instead of from the side, for a hop that would otherwise cross a node. |
 | `stages` | Optional checkpoints drawn as chips in `stagesLane` (a saga's steps): `{ id, label, measure? }`. |
 | `entry` | Optional: the `apm.transaction` measure that starts the flow, used to list its executions. When unset, the leftmost node with a transaction measure is the entry. |
