@@ -63,6 +63,11 @@ board panel shows the job: its stages, the decisions with why each was taken and
 the checks with their results, the agents with their model, and a log. The board says **paused**
 while the agent waits for your answer and **finished** at the end.
 
+The graph keeps the whole job, also once it is finished: every agent that took part, with the tokens
+and the time it spent when the agent knows them, and an arrow for each piece of work handed over. A
+second read is a box of its own ("Reviewer, round 2"); each fix says who wrote it, the main agent or
+a sub-agent; and a request you add later shows up as a stage of its own with the agents it started.
+
 With Live boards off, the agent works the same and tells you once that the board could not be shown.
 
 ## What it costs, and when it pays

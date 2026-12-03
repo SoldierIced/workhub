@@ -210,6 +210,20 @@ describe('the examples of the workhub-cooking skill', () => {
     expect(examples.length).toBeGreaterThan(0)
     for (const doc of examples) expect(parseBoard(doc)).toMatchObject({ ok: true })
   })
+
+  it('teaches tokens and time on an agent that handed in, and an edge to every agent', async () => {
+    const { readFileSync } = await import('node:fs')
+    const text = readFileSync(new URL('../../../skills/workhub-cooking/SKILL.md', import.meta.url), 'utf8')
+    const board = JSON.parse(/```json\r?\n([\s\S]*?)```/.exec(text)![1]!) as { blocks: { type: string; nodes?: { id: string; state?: string; tokens?: number; startedAt?: number; endedAt?: number }[]; edges?: { to: string }[] }[] }
+    const graph = board.blocks.find((b) => b.type === 'graph')!
+    const done = graph.nodes!.filter((n) => n.state === 'done')
+    expect(done.length).toBeGreaterThan(0)
+    for (const n of done) expect([n.tokens, n.startedAt, n.endedAt].every((v) => typeof v === 'number')).toBe(true)
+    const reached = new Set(graph.edges!.map((e) => e.to))
+    for (const n of graph.nodes!) if (n.id !== 'lead') expect(reached.has(n.id)).toBe(true)
+    // The rules that keep the history on the finished board are in the text the agent reads.
+    expect(text).toContain('Every node and edge sent once is in every later send')
+  })
 })
 
 describe('a filter that leaves a block empty', () => {

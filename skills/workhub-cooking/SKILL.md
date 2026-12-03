@@ -89,8 +89,9 @@ reviewer before the next phase); collect each piece yourself (its checks in its 
 its diff, then apply it); then steps 4 to 6 on the whole.
 
 **A request that arrives while a job is open** is added to the job as a piece or queued for after
-it: say which. **When the conversation is resumed** (a restart, a new day), send the board again
-with the agents that are gone no longer active, and go on from its stages.
+it: say which, and show it on the board (below). **When the conversation is resumed** (a restart, a
+new day), send the board again with every node and edge it had, the agents that are gone no longer
+active, and go on from its stages.
 
 **At the end:** when Workhub's review is available (the `workhub-review` skill, `review_open`),
 open it on the change; otherwise list the changed files. The work stays uncommitted.
@@ -118,9 +119,10 @@ right after each wait for a sub-agent, and when it ends. It travels whole each t
       "steps": [
         { "label": "Size and contract", "state": "done" },
         { "label": "Write", "state": "done" },
-        { "label": "Run and check", "state": "current" },
-        { "label": "Review", "state": "upcoming" },
-        { "label": "Fixes", "state": "upcoming" },
+        { "label": "Run and check", "state": "done" },
+        { "label": "Review", "state": "done" },
+        { "label": "Fixes", "state": "current" },
+        { "label": "Review, round 2", "state": "upcoming" },
         { "label": "Report", "state": "upcoming" }
       ]
     },
@@ -145,22 +147,29 @@ right after each wait for a sub-agent, and when it ends. It travels whole each t
       "columns": [{ "label": "Check", "width": 2 }, { "label": "Result" }, { "label": "Detail", "width": 3 }],
       "rows": [
         { "cells": ["The real command on a built case", "passed", "cancel, add, cancel: the right slot goes"], "tone": "good" },
-        { "cells": ["Tests", "running", ""], "tone": "info" }
+        { "cells": ["Tests", "passed", "412 passed"], "tone": "good" },
+        { "cells": ["Fix 1: an empty slot list is refused", "fixed", "by the orchestrator, test added"], "tone": "good", "agent": "lead" }
       ]
     },
     {
       "type": "graph",
       "title": "Who reads whom",
       "nodes": [
-        { "id": "lead", "label": "Orchestrator", "detail": "writes", "model": "opus", "state": "active", "col": 0, "row": 0 },
-        { "id": "review", "label": "Reviewer", "detail": "reads the change", "model": "opus", "state": "idle", "col": 1, "row": 0 }
+        { "id": "lead", "label": "Orchestrator", "detail": "writes and fixes", "model": "opus", "startedAt": 1767224700000, "state": "active", "col": 0, "row": 0 },
+        { "id": "review", "label": "Reviewer, round 1", "detail": "read the change: 1 to fix, 1 can wait", "model": "opus", "tokens": 84200, "startedAt": 1767225000000, "endedAt": 1767225420000, "state": "done", "col": 1, "row": 0 },
+        { "id": "review2", "label": "Reviewer, round 2", "detail": "will read what the fixes changed", "model": "opus", "state": "placeholder", "col": 1, "row": 1 }
       ],
-      "edges": [{ "from": "lead", "to": "review", "label": "change", "state": "idle" }]
+      "edges": [
+        { "from": "lead", "to": "review", "label": "change", "state": "idle" },
+        { "from": "lead", "to": "review2", "label": "fixes", "state": "idle" }
+      ]
     },
     {
       "type": "log",
       "title": "Log",
       "entries": [
+        { "at": 1767225600000, "text": "Fix 1 written by the orchestrator, test added.", "agent": "lead" },
+        { "at": 1767225420000, "text": "1 to fix, 1 can wait.", "agent": "review" },
         { "at": 1767224880000, "text": "Test written and seen failing.", "agent": "lead" },
         { "at": 1767224700000, "text": "Job started: short path.", "agent": "lead" }
       ]
@@ -174,10 +183,24 @@ right after each wait for a sub-agent, and when it ends. It travels whole each t
 - Decisions: what in `label` (80 characters), why and what it was chosen over in `detail` (200), how
   to change it in `text`. A decision that replaces another keeps the old one, marked as replaced.
 - Checks: each with its real result; a failure stays on the board until it passes.
-- The graph has one node per agent of the job, with its model; add readers and cooks as they start,
-  mark them `done` when they hand in. Each node needs a cell of its own: you at `col` 0, `row` 0, and
-  every other agent in `col` 1 on the next free `row` (0 to 11). A node's `label` holds 40 characters
-  and its `detail` 60.
+- The graph is the job's history, not only its present. One node per agent, with its `model`, and an
+  edge from whoever sent the work to whoever got it, labelled with what went (`contract`, `change`,
+  `piece: web`, `fixes`). Every node and edge sent once is in every later send, the `finished` one
+  too: an agent that handed in stays as `done`, never removed. Each node needs a cell of its own:
+  you at `col` 0, `row` 0, and every other agent in `col` 1 on the next free `row` (0 to 11). A
+  node's `label` holds 40 characters and its `detail` 60: put what the agent found in `detail` when
+  it hands in.
+- Tokens and time: a node gets `startedAt` when its agent starts, and `endedAt` and `tokens` when it
+  hands in, with the tokens the tool reports for that agent (in Claude Code, the usage at the end of
+  the sub-agent's result). Your own node: `startedAt` when the job starts, `endedAt` when it ends,
+  `tokens` only when you know them. Tokens you do not know stay out, never 0. An edge is `flowing`
+  while the job waits on that agent, `idle` once it is back.
+- Who did what stays visible. A second read is a new node ("Reviewer, round 2"), never the first one
+  reused; a read that is planned but not started yet is a `placeholder`. Each fix is a row of Checks
+  with `agent` set to whoever wrote it (`lead` when you did) and a log entry from that agent; a fix
+  given to a sub-agent is its own node with a `fixes` edge. A request that arrives while the job is
+  open, or after it ended in the same conversation, adds a stage ("Request 2: what it asks") and the
+  nodes and edges of the work it starts; a `finished` board goes back to `live` with the same `id`.
 - Keep the last 40 log entries.
 - `status`: `live` while it runs, `paused` while it waits for the user's answer, `finished` or
   `failed` at the end.
