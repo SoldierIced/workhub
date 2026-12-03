@@ -137,7 +137,10 @@ its permission requests; prefer an agent with a read-only mode for reviewing.
 
 ## Review changes: review it yourself
 
-**Review changes** in the header opens a window with the session's local changes. It lists the
+**Review changes** in the header opens a window with the session's local changes. Its header names
+the chat it belongs to, as the sidebar does (the name you gave it, its agent's title, or what you first
+asked, read again each time the window comes to the front; hover it for the agent and the folder), and **Go to chat** brings that chat up: its own window
+when it has one, otherwise the main window on it. It lists the
 repositories of the session's folder that the session changed. For an agent that reports what it
 changed (Claude Code today) those are the repositories where it edited or wrote a file with its file
 tools, ran a git command that writes (commit, push, merge, rebase, cherry-pick, revert, am, apply,

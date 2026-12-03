@@ -1,4 +1,4 @@
-import { AppWindow, ExternalLink, FileText, FolderGit2, GitPullRequest, Search, Undo2, X } from 'lucide-react'
+import { AppWindow, ExternalLink, FileText, FolderGit2, GitPullRequest, MessageSquare, Search, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   branchLine,
@@ -199,8 +199,15 @@ function Review({ sessionId }: { sessionId: string }) {
     [sessionId]
   )
 
+  // The chat's name (a rename, the agent's title, what was first asked) is read again whenever the window comes to the front.
   useEffect(() => {
-    document.title = session ? `${t('localReview.title')} · ${session.label}` : t('localReview.title')
+    const refresh = () => void window.hub.localReview.chatName(sessionId).then((name) => name && setSession((s) => (s && s.name !== name ? { ...s, name } : s)))
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [sessionId])
+
+  useEffect(() => {
+    document.title = session ? `${t('localReview.title')} · ${session.name}` : t('localReview.title')
   }, [session, t])
 
   const review: LocalReview | null = result?.ok ? result.review : null
@@ -337,9 +344,15 @@ function Review({ sessionId }: { sessionId: string }) {
           <div className="flex min-w-0 items-center gap-2">
             <h1 className="text-lg font-semibold">{t('localReview.title')}</h1>
             {session && (
-              <Badge className="min-w-0" title={session.cwd}>
-                <span className="truncate">{t('localReview.session', { name: session.label })}</span>
-              </Badge>
+              <>
+                <Badge className="min-w-0" title={t('localReview.sessionHint', { agent: session.label, folder: session.cwd })} data-testid="review-chat-name">
+                  <span className="truncate">{t('localReview.session', { name: session.name })}</span>
+                </Badge>
+                <Button size="sm" variant="secondary" className="shrink-0" onClick={() => void window.hub.localReview.showSession(session.id)} title={t('localReview.goToChatHint')} data-testid="review-go-to-chat">
+                  <MessageSquare className="size-3.5" aria-hidden />
+                  {t('localReview.goToChat')}
+                </Button>
+              </>
             )}
           </div>
           <div className="mt-0.5 text-xs text-muted">

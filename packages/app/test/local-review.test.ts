@@ -9,7 +9,7 @@ import type { HistoryMessage, LocalReview } from '@workhub/core'
 import type { SessionView } from '../src/shared/api'
 import { readForViewer, textPayload } from '../src/main/file-viewer'
 import type { IpcRegistrar } from '../src/main/ipc-guard'
-import { editedPaths, insideRoot, LocalReviewService, opensAsProgram, PENDING_TTL_MS, registerLocalReviewIpc, validComment } from '../src/main/local-review'
+import { editedPaths, goToChat, insideRoot, LocalReviewService, opensAsProgram, PENDING_TTL_MS, registerLocalReviewIpc, validComment } from '../src/main/local-review'
 import { folderLabel, formatBytes, parseFileHash, parseReviewHash, sessionFiles } from '../src/renderer/lib/localReview'
 import type { ChatItem } from '../src/renderer/store'
 import { ElsewhereBar } from '../src/renderer/screens/LocalReviewWindow'
@@ -439,6 +439,55 @@ describe('the session split of the review', () => {
     const res = await service.load('s1', 'branch')
     expect(res.ok && res.untouched?.map((r) => r.root)).toEqual(['/w/b'])
     expect(res.ok && res.elsewhere?.map((r) => r.root)).toEqual(['/scratch/clone'])
+  })
+
+  it('names the review after its chat, as the sidebar does', async () => {
+    const emptyReview: LocalReview = { folder: '/w/app', scope: 'branch', repos: [], scannedRepos: 1 }
+    const sessions = [view({ id: 'named', name: 'Fix the login', agentTitle: 'Login bug' }), view({ id: 'titled', agentTitle: 'Login bug' }), view({ id: 'asked' }), view({ id: 'bare', cwd: '/w/bare' })]
+    const service = new LocalReviewService({
+      sessions: { list: () => sessions },
+      deliver: async () => 'delivered',
+      changes: { load: vi.fn(async () => emptyReview) },
+      emit: () => undefined,
+      firstPrompt: (id) => (id === 'asked' ? 'Add a dark mode toggle\nwith tests' : undefined)
+    })
+    const nameOf = async (id: string) => {
+      const r = await service.load(id, 'branch')
+      return r.ok ? r.session.name : null
+    }
+    expect(await nameOf('named')).toBe('Fix the login')
+    expect(await nameOf('titled')).toBe('Login bug')
+    expect(await nameOf('asked')).toBe('Add a dark mode toggle')
+    expect(await nameOf('bare')).toBe('bare')
+    expect(service.chatName('asked')).toBe('Add a dark mode toggle')
+    expect(service.chatName('gone')).toBeNull()
+  })
+
+  it('goes to the chat over IPC with the session id', async () => {
+    const handlers = new Map<string, (...args: any[]) => unknown>()
+    const ipc: IpcRegistrar = { handle: (c, l) => void handlers.set(c, l), on: () => undefined }
+    const showSession = vi.fn()
+    registerLocalReviewIpc(ipc, {} as LocalReviewService, { openWindow: () => undefined, openPath: async () => '', showItemInFolder: () => undefined, showSession })
+    await handlers.get('localReview:showSession')!({}, 's1')
+    expect(showSession).toHaveBeenCalledWith('s1')
+  })
+
+  it('goes to the chat in its own window, else in the main window, and nowhere once it is gone', () => {
+    const calls: string[] = []
+    const deps = { listed: (id: string) => id !== 'gone', detached: () => ['own'], openOwnWindow: (id: string) => void calls.push(`own:${id}`), showMainOn: (id: string) => void calls.push(`main:${id}`) }
+    goToChat('own', deps)
+    goToChat('docked', deps)
+    goToChat('gone', deps)
+    expect(calls).toEqual(['own:own', 'main:docked'])
+  })
+
+  it('answers the chat name over IPC', async () => {
+    const handlers = new Map<string, (...args: any[]) => unknown>()
+    const ipc: IpcRegistrar = { handle: (c, l) => void handlers.set(c, l), on: () => undefined }
+    const chatName = vi.fn(() => 'Fix the login')
+    registerLocalReviewIpc(ipc, { chatName } as unknown as LocalReviewService, { openWindow: () => undefined, openPath: async () => '', showItemInFolder: () => undefined })
+    expect(await handlers.get('localReview:chatName')!({}, 's1')).toBe('Fix the login')
+    expect(chatName).toHaveBeenCalledWith('s1')
   })
 
   it('takes the whole-folder flag over IPC as a fifth argument, only when it is true', async () => {

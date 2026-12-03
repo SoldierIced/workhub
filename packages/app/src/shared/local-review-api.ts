@@ -5,6 +5,8 @@ import type { LocalReview, LocalReviewDelivery, LocalReviewFiles, LocalReviewOth
 export interface LocalReviewSession {
   id: string
   label: string
+  /** The chat's name as the sidebar shows it: the name the user gave it, its agent's title, what was first asked, else its folder. */
+  name: string
   agentName: string
   cwd: string
   /** Why comments cannot reach the session (closed, read-only reviewer); absent when they can. */
@@ -46,6 +48,10 @@ export interface LocalReviewApi {
   onDelivery(cb: (sessionId: string, delivery: LocalReviewDelivery) => void): () => void
   /** The review in its own window (one per session; an open one is focused). */
   openWindow(sessionId: string): Promise<void>
+  /** "Go to chat": focuses the chat's own window, or brings the main window up on the chat. */
+  showSession(sessionId: string): Promise<void>
+  /** The chat's name as the sidebar shows it, to follow a rename or a first prompt; null once the session is gone. */
+  chatName(sessionId: string): Promise<string | null>
   /** Opens a file of a reviewed repo in its default app; false when it is not there. */
   openFile(sessionId: string, repoRoot: string, path: string): Promise<boolean>
   /**

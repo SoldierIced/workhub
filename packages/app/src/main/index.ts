@@ -101,7 +101,7 @@ import { SessionDriver } from './session-driver'
 import { OwnerStarts } from './owner-starts'
 import { resolveChoice, SessionManager, ticketPrefixes } from './session-manager'
 import { registerLinksIpc } from './links'
-import { LocalReviewService, registerLocalReviewIpc } from './local-review'
+import { goToChat, LocalReviewService, registerLocalReviewIpc } from './local-review'
 import { CONTROL_ENV_KEYS, controlEnv, controlSocketPath, linkedMainOf, newControlToken, reviewPathOutside, serveControl, startControlServer, startLoopbackControlServer, usesLoopbackControl, type ControlDeps, type ControlEndpoint } from './control-server'
 import { createAnalyticsControl } from './analytics-control'
 import { ControlTokens } from './control-auth'
@@ -1159,6 +1159,7 @@ const localReview = new LocalReviewService({
   },
   emit: (sessionId, delivery) => broadcast.toWindows('localReview:delivery', sessionId, delivery),
   history: (sessionId) => sessions.history(sessionId),
+  firstPrompt: (sessionId) => chatJournal.firstPrompt(sessionId),
   changePaths: (sessionId) => sessions.changePathsOf(sessionId),
   touchedRepos: async (sessionId) => {
     const cwd = sessions.cwdOf(sessionId)
@@ -1580,6 +1581,17 @@ function registerIpc(): void {
   registerAgentReviewIpc(ipc, agentReview, reviewLoopWindows((hash, title) => createAuxWindow(hash, title, REVIEW_LOOP_WINDOW_SIZE)))
   registerLocalReviewIpc(ipc, localReview, {
     openWindow: openLocalReviewWindow,
+    // The main window opens on the chat as a notification's click does.
+    showSession: (sessionId) =>
+      goToChat(sessionId, {
+        listed: (id) => sessions.list().some((v) => v.id === id),
+        detached: () => sessionWindows.detached(),
+        openOwnWindow: (id) => sessionWindows.open(id),
+        showMainOn: (id) => {
+          showMain()
+          windows.liveMain()?.webContents.send('notifications:open', id)
+        }
+      }),
     openPath: (path) => shell.openPath(path),
     showItemInFolder: (path) => shell.showItemInFolder(path),
     hostOf: (sessionId) => hosts.hostFor({ profileId: sessions.list().find((v) => v.id === sessionId)?.profileId ?? null })

@@ -8,7 +8,7 @@
 import { realpath } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, posix, relative, resolve } from 'node:path'
 import type { LocalChanges, LocalReverter } from '@workhub/adapters/git-review'
-import { onlySessionFiles, validRevertTarget, type HistoryMessage, type LocalRevertAnswer, type LocalRevertRequest, type LocalReviewDelivery, type LocalReviewFiles, type LocalReviewScope, type PullRequestItem, type RepoChanges, type ReviewComment } from '@workhub/core'
+import { onlySessionFiles, resolveSessionName, validRevertTarget, type HistoryMessage, type LocalRevertAnswer, type LocalRevertRequest, type LocalReviewDelivery, type LocalReviewFiles, type LocalReviewScope, type PullRequestItem, type RepoChanges, type ReviewComment } from '@workhub/core'
 import type { SessionView } from '../shared/api'
 import type { LocalReviewElsewhere, LocalReviewLoad, LocalReviewSession } from '../shared/local-review-api'
 import { localStat, type HostFolders } from './hosts'
@@ -40,6 +40,8 @@ export interface LocalReviewDeps {
   hostOf?(sessionId: string): LocalReviewHost | null | undefined
   /** Every repo the session changed something in (the session bar's count), wherever it is. */
   touchedRepos?(sessionId: string): Promise<RepoChanges[]>
+  /** What the user first asked in the session, to name the review after its chat like the sidebar does. */
+  firstPrompt?(sessionId: string): string | undefined
   /** The absolute paths the session's agent changed (what it reports; Claude today); undefined when unknown. */
   changePaths?(sessionId: string): string[] | undefined
   now?: () => number
@@ -144,7 +146,17 @@ export class LocalReviewService {
 
   sessionInfo(v: SessionView): LocalReviewSession {
     const blocker = v.readOnly ? 'readOnly' : !isLive(v) ? 'closed' : undefined
-    return { id: v.id, label: v.label, agentName: v.agentName, cwd: v.cwd, ...(blocker ? { blocker } : {}) }
+    return { id: v.id, label: v.label, name: this.nameOf(v), agentName: v.agentName, cwd: v.cwd, ...(blocker ? { blocker } : {}) }
+  }
+
+  /** The chat's name as the sidebar shows it; null for a session no longer listed. */
+  chatName(sessionId: string): string | null {
+    const v = this.view(sessionId)
+    return v ? this.nameOf(v) : null
+  }
+
+  private nameOf(v: SessionView): string {
+    return resolveSessionName({ name: v.name, title: v.agentTitle, firstPrompt: this.deps.firstPrompt?.(v.id), cwd: v.cwd }).title
   }
 
   /** A tool in the session asked for a review of these repos: the next loads include them. */
@@ -379,11 +391,28 @@ export function opensAsProgram(path: string, file: { isDirectory?: boolean; mode
 
 export interface LocalReviewIpcDeps {
   openWindow(sessionId: string): void
+  /** "Go to chat": the chat's own window, or the main window on the chat. */
+  showSession?(sessionId: string): void
   openPath(path: string): Promise<string>
   /** Shows a file in its folder: used instead of `openPath` for anything that could run (`opensAsProgram`). */
   showItemInFolder(path: string): void
   /** The host a session's folders live on, to look at a file before opening it; this computer when not given. */
   hostOf?: (sessionId: string) => Pick<HostFolders, 'stat'>
+}
+
+/** What "Go to chat" reaches: the session list, the chats in windows of their own, and the main window. */
+export interface GoToChatDeps {
+  listed(sessionId: string): boolean
+  detached(): string[]
+  openOwnWindow(sessionId: string): void
+  showMainOn(sessionId: string): void
+}
+
+/** "Go to chat": a chat in a window of its own comes to the front; else the main window opens on it. Nothing for a session no longer listed. */
+export function goToChat(sessionId: string, deps: GoToChatDeps): void {
+  if (!deps.listed(sessionId)) return
+  if (deps.detached().includes(sessionId)) return deps.openOwnWindow(sessionId)
+  deps.showMainOn(sessionId)
 }
 
 export function registerLocalReviewIpc(ipc: IpcRegistrar, service: LocalReviewService, deps: LocalReviewIpcDeps): void {
@@ -397,6 +426,8 @@ export function registerLocalReviewIpc(ipc: IpcRegistrar, service: LocalReviewSe
   ipc.handle('localReview:send', (_e, sessionId: string, text: unknown) => service.send(String(sessionId), String(text ?? '')))
   ipc.handle('localReview:delivery', (_e, sessionId: string) => service.delivery(String(sessionId)))
   ipc.handle('localReview:openWindow', (_e, sessionId: string) => deps.openWindow(String(sessionId)))
+  ipc.handle('localReview:showSession', (_e, sessionId: string) => deps.showSession?.(String(sessionId)))
+  ipc.handle('localReview:chatName', (_e, sessionId: string) => service.chatName(String(sessionId)))
   ipc.handle('localReview:revert', (_e, sessionId: string, request: unknown) => service.revert(String(sessionId), request))
   ipc.handle('localReview:includeElsewhere', (_e, sessionId: string) => service.includeElsewhere(String(sessionId)))
   ipc.handle('localReview:filePath', (_e, sessionId: string, repoRoot: string, path: string) => service.filePath(String(sessionId), String(repoRoot), String(path)))
