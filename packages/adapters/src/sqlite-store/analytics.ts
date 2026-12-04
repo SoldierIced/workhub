@@ -732,7 +732,7 @@ export function schemaDescription(): SchemaTable[] {
         c('cache_read_tokens', 'INTEGER', 'Input tokens read from the prompt cache.', { unit: 'tokens' }),
         c('usd', 'REAL', 'Cost at list prices, in dollars.', { unit: 'usd', nullable: 'the model has no known price (always for Kiro, which bills credits)' }),
         c('cwd', 'TEXT', 'The folder the session was working in at that message (moved by its edits and cd commands).'),
-        c('project', 'TEXT', "The project of cwd: the deepest profile project folder holding it (a worktree counts for its repository), else its repository's root, else cwd."),
+        c('project', 'TEXT', "The project of cwd: the deepest profile project folder holding it (a worktree counts for its repository), else its repository's root, else cwd; symbolic links followed. A turn outside the folder its session started in (sessions.cwd) counts for that folder's project, unless the session started in the home folder or a temporary folder."),
         c('turn_ms', 'INTEGER', 'Agent time: from the prompt or the previous reply to this message, at most 30 minutes; 0 for sub-agents.', { unit: 'ms' }),
         c('sidechain', 'INTEGER', '1 for a sub-agent message (its time runs inside the parent turn), else 0.')
       ]

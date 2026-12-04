@@ -1,4 +1,4 @@
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
@@ -14,12 +14,15 @@ import {
   repoProjects,
   runCursor,
   schemaDescription,
+  scratchFolders,
+  sessionProjects,
   SessionRecords,
   sessionsTable,
   spendSeries,
   spendTotals,
   Timelines,
   transcriptSessionId,
+  TURN_PROJECTS_KEY,
   TurnIngest,
   UNKNOWN_ACCOUNT,
   weeklySummary,
@@ -307,6 +310,79 @@ describe('TurnIngest', () => {
     expect(transcriptSessionId('claude', '/c/projects/-w/abc/subagents/agent-1.jsonl')).toBe('abc')
     expect(transcriptSessionId('codex', '/x/rollout-2026-10-26T09-00-00-0199aaaa-bbbb-4ccc-8ddd-eeeeffff0000.jsonl.zst')).toBe('0199aaaa-bbbb-4ccc-8ddd-eeeeffff0000')
     expect(transcriptSessionId('kiro', '/k/sessions/cli/k1.json')).toBe('k1')
+  })
+})
+
+describe('the project of work outside the folder a session started in', () => {
+  const byRepo = async (paths: readonly string[]) => Object.fromEntries(paths.map((p) => [p, p.startsWith('/w/acme') ? '/w/acme' : p]))
+  const never = () => false
+
+  it('counts work outside the start folder for its project, and work inside it for its own', async () => {
+    const got = await sessionProjects(['/w/acme/api', '/scratch/clone', '/u/.claude/state'], '/w/acme/api', byRepo, never)
+    expect(got).toEqual({ '/w/acme/api': '/w/acme', '/scratch/clone': '/w/acme', '/u/.claude/state': '/w/acme' })
+    // A container folder: each repository below it keeps its own project.
+    const deeper = await sessionProjects(['/w/shop', '/scratch/pr-1'], '/w', async (p) => Object.fromEntries(p.map((x) => [x, x])), never)
+    expect(deeper).toEqual({ '/w/shop': '/w/shop', '/scratch/pr-1': '/w' })
+  })
+
+  it('counts each folder for its own project when the start says nothing (home, a temporary folder) or is unknown', async () => {
+    const scratch = scratchFolders('/u')
+    expect(await sessionProjects(['/w/acme', '/w/web'], '/u', byRepo, scratch)).toEqual({ '/w/acme': '/w/acme', '/w/web': '/w/web' })
+    expect(await sessionProjects(['/w/web'], '/tmp/run', byRepo, scratch)).toEqual({ '/w/web': '/w/web' })
+    expect(await sessionProjects(['/w/web'], null, byRepo, scratch)).toEqual({ '/w/web': '/w/web' })
+    expect(['/u', '/tmp', '/private/tmp/x', '/u/work'].map(scratch)).toEqual([true, true, true, false])
+  })
+
+  it.skipIf(process.platform === 'win32')('follows symbolic links, so one folder reached by two paths is one project', async () => {
+    const root = tmp()
+    const repo = join(root, 'acme')
+    mkdirSync(join(repo, '.git'), { recursive: true })
+    mkdirSync(join(repo, 'api'))
+    const link = join(root, 'link')
+    symlinkSync(repo, link)
+    const got = await sessionProjects([join(link, 'api'), join(repo, 'api')], link, (p) => repoProjects(p), never)
+    expect(got).toEqual({ [join(link, 'api')]: realpathSync(repo), [join(repo, 'api')]: realpathSync(repo) })
+  })
+
+  it('stores turns in a scratch clone and a sub-agent read before its parent under the project the session started in', async () => {
+    const h = fakeHome()
+    const file = claudeFile(h, 'ffff.jsonl')
+    writeFileSync(file, lines(prompt(T0), reply('m1', T0 + MIN, 1), reply('m2', T0 + 2 * MIN, 1, '/scratch/acme-clone')))
+    const sub = join(h.claude, 'projects', '-w-acme', 'ffff', 'subagents')
+    mkdirSync(sub, { recursive: true })
+    const agent = join(sub, 'agent-y.jsonl')
+    writeFileSync(agent, lines(prompt(T0 + MIN, '/scratch/acme-clone', { isSidechain: true }), reply('s1', T0 + 2 * MIN, 1, '/scratch/acme-clone', { isSidechain: true })))
+    // The sub-agent's file is older, so it is read first, before the session's start is known.
+    utimesSync(agent, new Date(T0), new Date(T0))
+    const db = openDb()
+    await new TurnIngest(db, { projects: byRepo, scratch: never }).scan(sources(h))
+    expect(all(db, 'SELECT msg_key, cwd, project FROM turns ORDER BY msg_key')).toEqual([
+      { msg_key: 'm1', cwd: '/w/acme', project: '/w/acme' },
+      { msg_key: 'm2', cwd: '/scratch/acme-clone', project: '/w/acme' },
+      { msg_key: 's1', cwd: '/scratch/acme-clone', project: '/w/acme' }
+    ])
+    expect(all(db, "SELECT cwd, project FROM sessions WHERE id = 'ffff'")).toEqual([{ cwd: '/w/acme', project: '/w/acme' }])
+  })
+
+  it('counts the stored turns again once, daily sums included', async () => {
+    const db = openDb()
+    db.raw.prepare("INSERT INTO sessions (id, agent, cwd, project, source, updated_at) VALUES ('s1', 'claude', '/w/acme', '/scratch/clone', 'workhub', 0)").run()
+    const turn = db.raw.prepare("INSERT INTO turns (session_id, agent, msg_key, at, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens, cwd, project, turn_ms, sidechain) VALUES ('s1', 'claude', ?, ?, 1, 1, 0, 0, ?, ?, 0, 0)")
+    turn.run('a', T0, '/scratch/clone', '/scratch/clone')
+    turn.run('b', T0 + MIN, '/scratch/clone', '/scratch/clone')
+    turn.run('c', T0 + 2 * MIN, '/w/acme', '/w/acme')
+    db.raw.prepare("INSERT INTO turns_daily (day, session_id, agent, cwd, project, priced, at, last_at, turns) VALUES (0, 's1', 'claude', '/scratch/clone', '/scratch/clone', 0, 0, 0, 3)").run()
+    const logs: string[] = []
+    const ingest = new TurnIngest(db, { projects: byRepo, scratch: never, log: (m) => logs.push(m) })
+    await ingest.scan(sources(fakeHome()))
+    expect(all(db, 'SELECT DISTINCT project FROM turns UNION SELECT project FROM turns_daily')).toEqual([{ project: '/w/acme' }])
+    expect(all(db, "SELECT project FROM sessions WHERE id = 's1'")).toEqual([{ project: '/w/acme' }])
+    expect(all(db, 'SELECT key FROM kv_state WHERE key = ?', TURN_PROJECTS_KEY)).toHaveLength(1)
+    expect(logs).toContain('turns: 1 sessions counted again for the folder they started in')
+    // Once: a turn stored by hand afterwards is left alone.
+    turn.run('d', T0 + 3 * MIN, '/scratch/clone', '/scratch/clone')
+    await ingest.scan(sources(fakeHome()))
+    expect(all(db, "SELECT project FROM turns WHERE msg_key = 'd'")).toEqual([{ project: '/scratch/clone' }])
   })
 })
 

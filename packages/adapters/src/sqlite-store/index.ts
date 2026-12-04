@@ -9,7 +9,7 @@ export { describeImport, flowMapIdFromFileName, IMPORT_DONE_KEY, importLegacyJso
 export { BACKUP_FOLDER, BACKUPS_KEPT, backupDatabase, backupPath, listBackups, manualBackupPath } from './backup'
 export { beforeRestorePath, listRestorePoints, swapInBackup, verifyBackup, type RestoreCheck, type RestoreFailure, type RestorePoint, type RestorePointKind, type RestoreSwap, type SwapOptions } from './restore'
 export { BackgroundRuns, type BackgroundRun } from './background-runs'
-export { HEAD_BYTES, refreshSessionTotals, repoProjects, transcriptSessionId, TURN_SCAN_KEY, TurnIngest, UNKNOWN_ACCOUNT, type ProjectResolver, type TurnAgent, type TurnIngestOptions, type TurnScanResult } from './turns'
+export { HEAD_BYTES, refreshSessionTotals, repoProjects, scratchFolders, sessionProjects, transcriptSessionId, TURN_PROJECTS_KEY, TURN_SCAN_KEY, TurnIngest, UNKNOWN_ACCOUNT, type ProjectResolver, type TurnAgent, type TurnIngestOptions, type TurnScanResult } from './turns'
 export {
   AutomationRunLog,
   normalizeTag,

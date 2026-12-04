@@ -194,7 +194,12 @@ To report time and spend per project, ticket, pull request, account, agent, mode
 reads the transcripts Claude, Codex and Kiro write on your computer (the same ones the token spend
 comes from) and keeps one row per assistant message with token usage in its database: when it was
 written, the model, the tokens, the cost at list prices, the folder it worked in and the project
-that folder belongs to. It keeps no prompt or reply text; session titles and automation failure
+that folder belongs to. Work outside the folder the session started in (a scratch copy in a
+temporary folder, a settings folder) counts for the project of the start folder, since the agent
+left its project to work for it; work below the start folder keeps its own project, so a session
+started in a folder of several repositories still counts each one. A session started in your home
+folder or a temporary folder counts each folder for its own project. Symbolic links are followed,
+so a folder reached by two paths is one project. It keeps no prompt or reply text; session titles and automation failure
 reasons are kept as the app shows them. Sub-agents' tokens count, their time does not (it runs
 inside the parent's reply). The
 first scan after an update reads every transcript there is (the main log shows its progress);

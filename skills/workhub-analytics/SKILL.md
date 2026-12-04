@@ -99,6 +99,9 @@ and the Usage screen show; cache reads (`cacheRead`, `cache_read_tokens`) are ap
 
 A **project** is the deepest project folder of a Workhub profile holding the folder a turn worked
 in (a worktree counts for its repository), else the git repository root, else the folder itself.
+A turn outside the folder its session started in (`sessions.cwd`; a scratch clone in a temporary
+folder) counts for the start folder's project instead, unless the session started in the home folder
+or a temporary folder. Symbolic links are followed first.
 `cwd`, `work_path` and `project` are folders on the user's computer: show their last part unless
 the user wants the path.
 

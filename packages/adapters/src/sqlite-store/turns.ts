@@ -8,10 +8,10 @@
  * again never counts a turn twice. Transcripts are read where they are; nothing is sent anywhere.
  */
 import { createHash } from 'node:crypto'
-import { open, readdir, stat } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { basename, dirname, join, relative } from 'node:path'
-import { aliasPath, type SpendBuckets } from '@workhub/core'
+import { open, readdir, realpath, stat } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
+import { basename, dirname, isAbsolute, join, relative } from 'node:path'
+import { aliasPath, isThrowawayFolder, type SpendBuckets } from '@workhub/core'
 import { claudeFiles, codexFiles, readLinesFrom, type SpendSources } from '../token-spend/scanner'
 import { claudeSpendLine, codexSpendLine, kiroSpendFile, type ClaudeSpendState, type CodexSpendState, type SpendTurn } from '../token-spend/parsers'
 import { repoRootOf, worktreeAliases, type WorktreeLink } from '../token-spend/git-worktree'
@@ -28,6 +28,9 @@ export const UNKNOWN_ACCOUNT = 'unknown'
 export const HEAD_BYTES = 4096
 /** The `kv_state` key that marks the first (backfill) scan as done. */
 export const TURN_SCAN_KEY = 'turn-scan'
+/** The `kv_state` key that marks the stored turns as attributed by the folder their session started in (see `sessionProjects`). */
+export const TURN_PROJECTS_KEY = 'turn-projects'
+const TURN_PROJECTS_VERSION = 1
 const YIELD_LINES = 2_000
 
 /** Maps folders to their project (see `repoProjects`); called with the folders of one transcript at a time. */
@@ -46,6 +49,8 @@ export interface TurnIngestOptions {
   home?: string
   /** Files between two progress lines of a first (backfill) scan. */
   progressEvery?: number
+  /** Whether a folder a session started in says nothing about its project; the home folder and temporary folders by default. */
+  scratch?: (folder: string) => boolean
 }
 
 export interface TurnScanResult {
@@ -107,6 +112,48 @@ export async function repoProjects(paths: readonly string[], cache: Map<string, 
     out[p] = (await repoRootOf(moved)) ?? p
   }
   return out
+}
+
+/** Whether `path` is `root` or inside it. */
+function isUnder(path: string, root: string): boolean {
+  const r = relative(root, path)
+  return r === '' || (!r.startsWith('..') && !isAbsolute(r))
+}
+
+/** The folder with every symbolic link followed; the folder itself when it is gone. */
+const realFolder = (path: string): Promise<string> => realpath(path).catch(() => path)
+
+/**
+ * The project of each folder a session's turns worked in, as the reports count it. Work inside the
+ * folder the session started in counts for its own project (a repository below a folder of many);
+ * work outside it (a scratch clone in a temporary folder, a config folder) counts for the project of
+ * the start folder: the agent left its project to work for it. A session started where nothing says
+ * which project it is for (see `scratch`), or whose start is not known, counts each folder for its
+ * own project. Symbolic links are followed first, so one folder reached by two paths is one project.
+ */
+export async function sessionProjects(
+  paths: readonly string[],
+  launch: string | null,
+  resolve: ProjectResolver,
+  scratch: (folder: string) => boolean
+): Promise<Record<string, string>> {
+  const real = new Map<string, string>()
+  for (const p of new Set([...paths, ...(launch ? [launch] : [])])) real.set(p, await realFolder(p))
+  const start = launch && !scratch(launch) && !scratch(real.get(launch)!) ? launch : null
+  const resolved = await resolve([...new Set([...paths, ...(start ? [start] : [])].map((p) => real.get(p)!))])
+  const projectOf = (p: string) => resolved[real.get(p)!] ?? real.get(p)!
+  const out: Record<string, string> = {}
+  for (const p of paths) {
+    const inside = !start || isUnder(p, start) || isUnder(real.get(p)!, real.get(start)!)
+    out[p] = projectOf(inside ? p : start)
+  }
+  return out
+}
+
+/** The home folder and temporary folders: a session started there says nothing about its project. */
+export function scratchFolders(home: string): (folder: string) => boolean {
+  const roots = [home, tmpdir()]
+  return (folder) => isThrowawayFolder(folder) || roots.some((r) => relative(r, folder) === '') || isUnder(folder, tmpdir())
 }
 
 /** The hash of the first `length` bytes of a file; null when it cannot be read. */
@@ -180,6 +227,8 @@ export class TurnIngest {
     for (const p of gone) if (await stat(p).then(() => false, () => true)) this.db.raw.prepare('DELETE FROM turn_files WHERE path = ?').run(p)
     const backfill = !this.db.raw.prepare('SELECT 1 FROM kv_state WHERE key = ?').get(TURN_SCAN_KEY)
     const every = this.options.progressEvery ?? 200
+    const moved = await this.reattribute()
+    if (moved) log(`turns: ${moved} sessions counted again for the folder they started in`)
     if (backfill && files.size) log(`turns: first scan, reading ${files.size} transcripts`)
     let read = 0
     let written = 0
@@ -262,15 +311,20 @@ export class TurnIngest {
     }
     const rows = [...turns.values()].map((t) => (sidechainFile ? { ...t, sidechain: true, ms: 0 } : t))
     const agent = agentOf(kind)
-    const projects = rows.length ? await (this.options.projects ?? ((p) => repoProjects(p, this.worktrees)))([...new Set(rows.map((t) => t.cwd))]) : {}
     const st = state as { cwd?: string; firstCwd?: string; firstPromptAt?: number }
     const cwd = st.firstCwd ?? st.cwd ?? rows[0]?.cwd
+    // A sub-agent starts where its parent was working, not where the session started: the parent's transcript says that.
+    const launch = this.storedLaunch(sessionId) ?? (sidechainFile ? null : (cwd ?? null))
+    const stored = rows.length ? this.storedCwds(sessionId) : []
+    const projects = rows.length ? await this.projectsOf([...new Set([...rows.map((t) => t.cwd), ...stored])], launch) : {}
     const accountId = kind === 'kiro' ? null : this.options.accountOf ? this.options.accountOf(agent, root) : UNKNOWN_ACCOUNT
     const now = this.now()
     if (!this.db.isOpen) return null
-    let stored = 0
+    let written = 0
     this.db.transaction(() => {
       if (rows.length) {
+        // Turns read before the session's start was known (a sub-agent's file read first) move with the rest.
+        this.setProjects(sessionId, Object.fromEntries(stored.map((c) => [c, projects[c]!])))
         const elsewhere = this.db.raw.prepare("SELECT 1 FROM turns WHERE agent = 'claude' AND msg_key = ? AND session_id <> ? LIMIT 1")
         const upsert = this.db.raw.prepare(
           `INSERT INTO turns (session_id, agent, msg_key, at, model, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens, usd, cwd, project, turn_ms, sidechain)
@@ -286,7 +340,7 @@ export class TurnIngest {
           // A Claude message already counted under another session (a fork, a rewind) is not counted again.
           if (agent === 'claude' && elsewhere.get(t.key, sessionId)) continue
           upsert.run(sessionId, agent, t.key, t.at, t.model ?? null, t.input, t.output, t.cacheWrite, t.cacheRead, t.usd ?? null, t.cwd, projects[t.cwd] ?? t.cwd, t.ms, t.sidechain ? 1 : 0)
-          stored++
+          written++
         }
         this.db.raw
           .prepare(
@@ -295,7 +349,7 @@ export class TurnIngest {
                cwd = COALESCE(sessions.cwd, excluded.cwd), started_at = COALESCE(MIN(sessions.started_at, excluded.started_at), sessions.started_at, excluded.started_at),
                updated_at = excluded.updated_at`
           )
-          .run(sessionId, agent, accountId, cwd ? (this.options.profileOf?.(cwd) ?? null) : null, cwd ?? null, sidechainFile ? null : (st.firstPromptAt ?? null), now)
+          .run(sessionId, agent, accountId, cwd ? (this.options.profileOf?.(cwd) ?? null) : null, sidechainFile ? null : (cwd ?? null), sidechainFile ? null : (st.firstPromptAt ?? null), now)
         refreshSessionTotals(this.db, sessionId)
       }
       this.db.raw
@@ -306,7 +360,62 @@ export class TurnIngest {
         )
         .run(path, agent, sessionId, accountId, size, mtimeMs, offset, headLen, head, kind === 'claude' || kind === 'codex' ? JSON.stringify(state) : null, now)
     })
-    return stored
+    return written
+  }
+
+  /** The folder a session started in, as stored (by Workhub when it started it, else from its transcript). */
+  private storedLaunch(sessionId: string): string | null {
+    return (this.db.raw.prepare('SELECT cwd FROM sessions WHERE id = ?').get(sessionId) as { cwd: string | null } | undefined)?.cwd ?? null
+  }
+
+  /** The folders a session's stored turns and daily sums worked in. */
+  private storedCwds(sessionId: string): string[] {
+    const rows = this.db.raw.prepare('SELECT cwd FROM turns WHERE session_id = ?1 UNION SELECT cwd FROM turns_daily WHERE session_id = ?1').all(sessionId) as { cwd: string | null }[]
+    return rows.flatMap((r) => (r.cwd ? [r.cwd] : []))
+  }
+
+  private projectsOf(paths: readonly string[], launch: string | null): Promise<Record<string, string>> {
+    const resolve = this.options.projects ?? ((p) => repoProjects(p, this.worktrees))
+    return sessionProjects(paths, launch, resolve, this.options.scratch ?? scratchFolders(this.options.home ?? homedir()))
+  }
+
+  /** Sets the project of a session's stored turns and daily sums per folder; whether any changed. */
+  private setProjects(sessionId: string, projects: Readonly<Record<string, string>>): boolean {
+    const turns = this.db.raw.prepare('UPDATE turns SET project = ?1 WHERE session_id = ?2 AND cwd = ?3 AND project IS NOT ?1')
+    const daily = this.db.raw.prepare('UPDATE turns_daily SET project = ?1 WHERE session_id = ?2 AND cwd = ?3 AND project IS NOT ?1')
+    let changed = false
+    for (const [cwd, project] of Object.entries(projects)) {
+      if (Number(turns.run(project, sessionId, cwd).changes) + Number(daily.run(project, sessionId, cwd).changes) > 0) changed = true
+    }
+    return changed
+  }
+
+  /**
+   * Attributes the turns stored before turns counted for the folder their session started in (see
+   * `sessionProjects`) once, session by session; returns how many sessions changed.
+   */
+  private async reattribute(): Promise<number> {
+    const done = this.db.raw.prepare('SELECT value FROM kv_state WHERE key = ?').get(TURN_PROJECTS_KEY) as { value: string } | undefined
+    if (done && (JSON.parse(done.value) as { version?: number }).version === TURN_PROJECTS_VERSION) return 0
+    const ids = (this.db.raw.prepare('SELECT session_id FROM turns UNION SELECT session_id FROM turns_daily').all() as { session_id: string }[]).map((r) => r.session_id)
+    let changed = 0
+    for (const id of ids) {
+      if (!this.db.isOpen) return changed
+      const cwds = this.storedCwds(id)
+      if (!cwds.length) continue
+      const projects = await this.projectsOf(cwds, this.storedLaunch(id))
+      if (!this.db.isOpen) return changed
+      this.db.transaction(() => {
+        if (this.setProjects(id, projects)) {
+          refreshSessionTotals(this.db, id)
+          changed++
+        }
+      })
+    }
+    this.db.raw
+      .prepare('INSERT INTO kv_state (key, value, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at')
+      .run(TURN_PROJECTS_KEY, JSON.stringify({ version: TURN_PROJECTS_VERSION, at: this.now() }), this.now())
+    return changed
   }
 }
 
