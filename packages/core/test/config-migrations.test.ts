@@ -9,10 +9,11 @@ import v4 from './fixtures/config/v4.json'
 import v5 from './fixtures/config/v5.json'
 import v6 from './fixtures/config/v6.json'
 import v7 from './fixtures/config/v7.json'
+import v8 from './fixtures/config/v8.json'
 
 // One minimal document per past version. When CONFIG_VERSION grows, add the new last version's
 // file here: the length check below fails until you do.
-const fixtures: unknown[] = [v0, v1, v2, v3, v4, v5, v6, v7]
+const fixtures: unknown[] = [v0, v1, v2, v3, v4, v5, v6, v7, v8]
 
 describe('config fixtures', () => {
   it('has one document per past version, 0 up to the current one minus 1', () => {

@@ -15,6 +15,7 @@ import { setPrefs, usePrefs } from '../../lib/prefs'
 import { FlowMapList, groupFlowMaps, type FlowMapCardDetail } from './FlowMapList'
 import { FlowMapView, type FlowMenuItem } from './FlowMapView'
 import { Segmented } from './Segmented'
+import { takeFlowMapRequest } from '../../lib/flowMapFocus'
 
 export interface FlowMapsScreenProps {
   profile: Profile | undefined
@@ -154,7 +155,7 @@ function MapsForEnvironment({
   const [cards, setCards] = useState<Record<string, { map?: FlowMap; digest?: FlowMapDigest | null; standing?: FlowStanding | null }>>({})
   const favorites = usePrefs().favoriteFlowMaps
   const [error, setError] = useState<string>()
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useState<string | null>(takeFlowMapRequest)
   const [query, setQuery] = useState('')
   useEffect(() => {
     let alive = true

@@ -65,8 +65,8 @@ const control = (name: string) => {
 describe('Settings → Connections model', () => {
   it('groups the connections by kind, in the order of the section', () => {
     const groups = groupConnections(config().connections)
-    expect(groups.map((g) => g.id)).toEqual(['code', 'tickets', 'calendars', 'slack', 'health'])
-    expect(groups.map((g) => g.connections.map((c) => c.id))).toEqual([['acme-github', 'acme-gitlab'], ['acme-jira'], ['work-calendar'], [], ['elastic']])
+    expect(groups.map((g) => g.id)).toEqual(['code', 'tickets', 'calendars', 'slack', 'health', 'metrics'])
+    expect(groups.map((g) => g.connections.map((c) => c.id))).toEqual([['acme-github', 'acme-gitlab'], ['acme-jira'], ['work-calendar'], [], ['elastic'], []])
   })
 
   it('lists which profiles use a connection, and for which screen', () => {
@@ -98,7 +98,7 @@ describe('Settings → Connections section', () => {
 
   it('renders one group per kind, a card per connection with its users, and the app-wide parts once', () => {
     const html = render()
-    expect([...html.matchAll(/data-group="(\w+)"/g)].map((m) => m[1])).toEqual(['code', 'tickets', 'calendars', 'slack', 'health'])
+    expect([...html.matchAll(/data-group="(\w+)"/g)].map((m) => m[1])).toEqual(['code', 'tickets', 'calendars', 'slack', 'health', 'metrics'])
     expect(html.match(/data-testid="connection-card"/g)).toHaveLength(5)
     expect(html).toContain('Used by Acme web · Pull requests, Side project · Pull requests')
     expect(html).toContain('Used by Acme web · Tickets')

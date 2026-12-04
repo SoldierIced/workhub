@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { seriesColor } from '../../components/molecules/StackedBarChart'
+import { CHART_INK, HBar, seriesColor, Swatch } from '../../components/molecules/charts'
 import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
 import { coverage, GROUP_LABEL, GROUP_SLOT, type BranchRow, type RepoRow } from '../../lib/mergedStats'
@@ -18,9 +18,9 @@ export function Lines({ additions, deletions, reported, count }: { additions: nu
   )
 }
 
-/** The bar of a table row: its length relative to the largest row, like the Usage share bars. */
+/** The bar of a table row: its length relative to the largest row on a light track, like the Usage share bars. */
 function Bar({ value, max, color }: { value: number; max: number; color: string }) {
-  return <span className="block h-2 min-w-0.5 rounded-r" style={{ width: `${Math.max(2, max > 0 ? (value / max) * 90 : 0)}px`, background: color }} aria-hidden />
+  return <HBar fraction={max > 0 ? value / max : 0} color={color} className="w-[90px] shrink-0" />
 }
 
 function Frame({ label, children }: { label: string; children: ReactNode }) {
@@ -55,15 +55,15 @@ export function BranchTable({ rows, total }: { rows: BranchRow[]; total: number 
           <tr key={r.key} className="border-b border-border last:border-b-0" data-testid="merged-branch-row">
             <th scope="row" className={cn(TD, 'text-left font-normal')}>
               <span className={cn('flex items-center gap-2 font-mono text-xs', r.branch && 'pl-5')}>
-                <span className="size-2.5 shrink-0 rounded-sm" style={{ background: seriesColor(GROUP_SLOT[r.group]) }} aria-hidden />
+                <Swatch color={seriesColor(GROUP_SLOT[r.group])} />
                 {r.branch ?? t(GROUP_LABEL[r.group])}
               </span>
             </th>
             <td className={TD}>
               <span className="flex items-center gap-2">
                 <Bar value={r.count} max={max} color={seriesColor(GROUP_SLOT[r.group])} />
-                <span className="tabular-nums">{formatNumber(r.count)}</span>
-                <span className="text-subtle tabular-nums">{percent(r.count)}</span>
+                <span className="font-semibold tabular-nums">{formatNumber(r.count)}</span>
+                <span className="text-muted tabular-nums">{percent(r.count)}</span>
               </span>
             </td>
             <td className={cn(TD, 'text-right')}>
@@ -97,8 +97,8 @@ export function RepoTable({ rows }: { rows: RepoRow[] }) {
             <th scope="row" className={cn(TD, 'text-left font-mono text-xs font-normal')}>{r.key}</th>
             <td className={TD}>
               <span className="flex items-center gap-2">
-                <Bar value={r.count} max={max} color="var(--wh-border-strong)" />
-                <span className="tabular-nums">{formatNumber(r.count)}</span>
+                <Bar value={r.count} max={max} color={CHART_INK.muted} />
+                <span className="font-semibold tabular-nums">{formatNumber(r.count)}</span>
               </span>
             </td>
             <td className={cn(TD, 'text-right')}>

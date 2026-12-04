@@ -1,0 +1,21 @@
+{
+  "version": 8,
+  "connections": [
+    {
+      "id": "team-calendar",
+      "kind": "calendar",
+      "provider": "ics",
+      "secretRef": "connection/team-calendar",
+      "settings": {}
+    }
+  ],
+  "agents": [],
+  "accounts": [],
+  "profiles": [
+    {
+      "id": "acme",
+      "name": "Acme"
+    }
+  ],
+  "activeProfileId": "acme"
+}

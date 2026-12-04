@@ -37,10 +37,13 @@ import { PromptsSection } from "./settings/PromptsSection";
 import { RemoteSection } from "./settings/RemoteSection";
 import type { Run } from "./settings/run";
 import {
+  HEALTH_PAGE_GROUP,
+  healthPageOfGroup,
   isProfileScreen,
   issueSection,
   issueTarget,
   sectionMeta,
+  type HealthPage,
   type ProfileScreen,
   type ProfileTab,
   type SettingsNavGroup,
@@ -164,8 +167,13 @@ function SettingsBody({
   } | null>(() =>
     spotlight && isProfileScreen(spotlight.group)
       ? { key: spotlight.group, at: spotlight.at }
-      : null,
+      : spotlight && healthPageOfGroup(spotlight.group)
+        ? { key: "health", at: spotlight.at }
+        : null,
   );
+
+  // The page of Health's settings that shows, while Health is open (null: closed; the navigation lists the pages while one is set).
+  const [healthPage, setHealthPage] = useState<HealthPage | null>(() => healthPageOfGroup(spotlight?.group) ?? (spotlight?.group === "health" ? "general" : null));
 
   // A deleted (or unknown) profile goes back to the list; a request made before the config loaded opens now.
   useEffect(() => {
@@ -256,9 +264,14 @@ function SettingsBody({
   // A `section#anchor` target (the menu bar's "Check for updates…"): point at the group once it shows.
   useEffect(() => {
     if (!spotlight) return;
+    const page = healthPageOfGroup(spotlight.group);
     if (isProfileScreen(spotlight.group))
       setOpenScreen({ key: spotlight.group, at: spotlight.at });
-    setPendingFocus({ group: spotlight.group, nonce: spotlight.at });
+    else if (page) setOpenScreen({ key: "health", at: spotlight.at });
+    if (page) setHealthPage(page);
+    else if (spotlight.group === "health") setHealthPage((p) => p ?? "general");
+    // A Health page is pointed at by the Health row that holds it.
+    setPendingFocus({ group: page ? HEALTH_PAGE_GROUP.general : spotlight.group, nonce: spotlight.at });
   }, [spotlight]);
 
   /** Goes to a place (a section, a profile and its tab, a group); the drafts are asked about first. */
@@ -268,6 +281,7 @@ function SettingsBody({
       focus?: IssueTarget | null;
       label?: string;
       screen?: ProfileScreen;
+      healthPage?: HealthPage;
       rowId?: string;
     } = {},
   ) =>
@@ -282,13 +296,20 @@ function SettingsBody({
         const id = resolveProfile(target.profile.id, openProfile);
         setOpenProfile(id ? { id, tab: target.profile.tab } : null);
       } else setOpenProfile(null);
+      const page = opts.healthPage ?? healthPageOfGroup(target.group);
       const screen =
         opts.screen ??
-        (isProfileScreen(target.group) ? target.group : undefined);
+        (isProfileScreen(target.group)
+          ? target.group
+          : page
+            ? "health"
+            : undefined);
       if (screen) setOpenScreen({ key: screen, at: now });
+      // Health open keeps (or starts on) a page; anywhere else it is closed.
+      setHealthPage(page ?? (screen === "health" ? (healthPage ?? "general") : null));
       if (opts.label) setPendingFocus({ label: opts.label, nonce: now });
       else if (target.group)
-        setPendingFocus({ group: target.group, nonce: now });
+        setPendingFocus({ group: page ? HEALTH_PAGE_GROUP.general : target.group, nonce: now });
       content.current?.scrollTo({ top: 0 });
     });
   const fix = (target: IssueTarget) =>
@@ -319,12 +340,27 @@ function SettingsBody({
     navigate(target, {
       label,
       ...(entry.screen ? { screen: entry.screen } : {}),
+      ...(entry.healthPage ? { healthPage: entry.healthPage } : {}),
     });
+  };
+  /** Shows a page of Health's settings (the navigation's entries and the page tabs): no drafts are asked about, the pages keep theirs. */
+  const showHealthPage = (page: HealthPage | null, scroll = false) => {
+    setHealthPage(page);
+    if (!page) return;
+    setOpenProfile((o) => (o && o.id ? { ...o, tab: "screens" } : o));
+    setOpenScreen({ key: "health", at: Date.now() });
+    // From the navigation the page may be far below: bring its tabs to the top once it shows.
+    if (scroll)
+      window.setTimeout(
+        () => content.current?.querySelector("[data-testid='health-page-tabs']")?.scrollIntoView({ block: "start" }),
+        80,
+      );
   };
   const openProfileAt = (next: OpenProfile | null, direct = false) => {
     const apply = () => {
       setIssues([]);
       setFocus(null);
+      setHealthPage(null);
       setOpenProfile(next);
       content.current?.scrollTo({ top: 0 });
     };
@@ -444,6 +480,8 @@ function SettingsBody({
             onTab={(tab) => setOpenProfile((o) => (o ? { ...o, tab } : o))}
             openScreen={openScreen}
             focusHealthSecret={focus?.tab === "health"}
+            healthPage={healthPage}
+            onHealthPage={(page) => showHealthPage(page)}
           />
         );
       case "prompts":
@@ -504,6 +542,9 @@ function SettingsBody({
               profile: { id, tab: shownProfile?.tab ?? "folders" },
             })
           }
+          openProfileTab={shownProfile?.tab}
+          healthPage={healthPage}
+          onHealthPage={(page) => showHealthPage(page, true)}
           query={query}
           onQuery={setQuery}
           onSearchKey={onSearchKey}

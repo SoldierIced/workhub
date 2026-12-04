@@ -19,7 +19,7 @@ import { CodexPlanUsageReader, CodexTranscriptReader } from '@workhub/adapters/t
 import { KiroPlanUsageReader, KiroTranscriptReader, readKiroCreditEntries } from '@workhub/adapters/transcript-kiro'
 import { GitReview, LocalChanges, LocalReverter } from '@workhub/adapters/git-review'
 import { GitWorktrees } from '@workhub/adapters/git-worktree'
-import { AutomationRunLog, BackgroundRuns, BACKUP_FOLDER, backupDatabase, DB_FILE, describeImport, importLegacyJson, listBackups, SessionRecords, SqliteFlowMaps, SqliteHistoryIndex, SqliteMergedStore, SqlitePrEventStore, Timelines, TurnIngest, repoProjects, WorkhubDb, type ProjectResolver } from '@workhub/adapters/sqlite-store'
+import { AutomationRunLog, BackgroundRuns, BACKUP_FOLDER, backupDatabase, DB_FILE, describeImport, importLegacyJson, listBackups, SessionRecords, SqliteFlowMaps, SqliteHistoryIndex, SqliteMetricHistory, SqliteMetricSets, SqliteMergedStore, SqlitePrEventStore, Timelines, TurnIngest, repoProjects, WorkhubDb, type ProjectResolver } from '@workhub/adapters/sqlite-store'
 import { DemoCalendarSource, IcsCalendarSource } from '@workhub/adapters/calendar-ics'
 import { OpenCodeTranscriptReader } from '@workhub/adapters/transcript-opencode'
 import { composeExecutionServices, wslInputRunner, wslRunner } from '@workhub/adapters/host'
@@ -43,6 +43,7 @@ import {
   usageAccountKey,
   validateConfig,
   quietNow,
+  METRICS_SOURCE,
   moduleScreens,
   type BoardsState,
   type CreditSpend,
@@ -75,6 +76,14 @@ import { CodeHostService, registerCodeHostIpc } from './codehost'
 import { PullRequestCreateService, registerPullRequestCreateIpc } from './pull-request-create'
 import { ContinuityService, type ContinuityDeps } from './continuity'
 import { HealthService } from './health-service'
+import { METRIC_BUDGETS, MetricsService, type MetricsRuntimeState } from './metrics-service'
+import { createMetricsControl } from './metrics-control'
+import { MetricsInsight, type CampaignsStored } from './metrics-insight'
+import { registerMetricsIpc } from './metrics-ipc'
+import { buildMetricProvider } from './metrics-providers'
+import { McpOAuth } from './mcp-oauth'
+import { mixpanelSignIn, registerMixpanelSignInIpc } from './mixpanel-signin'
+import { DemoMetricProvider } from '@workhub/adapters/metrics-demo'
 import { guardIpc, isTrustedRendererUrl } from './ipc-guard'
 import { timeIpc } from './ipc-timing'
 import { recordIpc, RemoteActivityLog, RemoteHub, RemoteService, type RemoteHubDeps, type RemoteState } from './remote'
@@ -375,6 +384,11 @@ const send = broadcast.send
 const configChanged = () => {
   broadcast.toWindowsAndDevices('config:changed')
   void configuration.current().then(readProfileHosts)
+  // A deleted profile takes its metrics file with it.
+  void configuration
+    .current()
+    .then((config) => metrics.pruneProfiles(config.profiles.map((p) => p.id)))
+    .catch(() => undefined)
 }
 // Every write tells every window (`config:changed`): a change in the Settings window shows in the main window.
 const configPath = join(dataDir, 'config.json')
@@ -410,7 +424,47 @@ const boards = createBoards({
   stateFor: (profileId) => db.state<BoardsState>('boards:' + profileId, 5000),
   changed: (profileId, boardId) => broadcast.toWindows('boards:changed', profileId, boardId)
 })
-const health = new HealthService({ configuration, secrets, demo: process.env['WORKHUB_DEMO_HEALTH'] === '1', flowMaps, flowHistory })
+// The metrics of each profile's metrics file (a product event, a campaign statistic, a count of Elastic documents),
+// kept per day in the database: a source is only asked for the days that are not final, inside its hourly budget.
+// WORKHUB_DEMO_HEALTH=1 reads a synthetic file from a synthetic provider.
+// "Sign in with Mixpanel": a Mixpanel connection that reads as the user's own account (OAuth through Mixpanel's MCP server).
+// Its tokens live in the encrypted secret store only; the browser opens through the system's default handler.
+mixpanelSignIn.configure({ oauth: new McpOAuth({ secrets, openExternal: (url) => shell.openExternal(url) }), config: () => configuration.current() })
+const metricHistory = new SqliteMetricHistory(db)
+if (firstInstance) metricHistory.prune()
+const metrics: MetricsService = new MetricsService({
+  configuration,
+  secrets,
+  sets: new SqliteMetricSets(db),
+  history: metricHistory,
+  providerFor: (connection, secret, options) => buildMetricProvider(connection, secret, undefined, options),
+  enabled: async (profileId) => {
+    const profile = (await configuration.current()).profiles.find((p) => p.id === profileId)
+    return profile ? moduleScreens(profile.modules).includes('health') : false
+  },
+  forget: (profileId, metricIds) => metricAlerts.forget(profileId, METRICS_SOURCE, metricIds),
+  // The Metrics tab and the maps redraw, and the alert rules score the new days.
+  changed: (profileId) => {
+    broadcast.toWindows('metrics:changed', profileId)
+    void metricAlerts.refresh(profileId).catch(() => undefined)
+  },
+  state: db.state<MetricsRuntimeState>('metrics-runtime', 1_000),
+  ...(process.env['WORKHUB_DEMO_HEALTH'] === '1' ? { demoProvider: new DemoMetricProvider() } : {})
+})
+// A profile deleted while the app was closed takes its metrics file with it too (a config that failed to load has no profiles, and prunes nothing).
+if (firstInstance) {
+  void Promise.resolve(configuration.current())
+    .then((config) => metrics.pruneProfiles(config.profiles.map((p) => p.id)))
+    .catch(() => undefined)
+}
+const health = new HealthService({
+  configuration,
+  secrets,
+  demo: process.env['WORKHUB_DEMO_HEALTH'] === '1',
+  flowMaps,
+  flowHistory,
+  flowMetrics: (profileId, environmentId, map) => metrics.flowMetrics(profileId, environmentId, map)
+})
 // WORKHUB_DEMO_TICKETS=1 serves synthetic tickets, so the UI can be shown without credentials.
 const ticketService = new TicketService(configuration, secrets, process.env['WORKHUB_DEMO_TICKETS'] === '1', undefined, scenario ?? undefined, undefined, (target) => hosts.hostFor(target))
 // WORKHUB_DEMO_CALENDAR=1 serves synthetic meetings around now, so Plan can be shown without a calendar address.
@@ -1291,6 +1345,7 @@ const agentTools = new AgentToolsService({
   config: () => configuration.current(),
   home: homedir(),
   skillsDir: app.isPackaged ? join(process.resourcesPath, 'skills') : join(repoRoot, 'skills'),
+  ownSkillsDir: join(dataDir, 'skills-own'),
   node: process.execPath,
   script: join(bridgeDir, WORKHUB_MCP_SCRIPT),
   socket: () => (controlEndpoint && 'socket' in controlEndpoint ? controlEndpoint.socket : null),
@@ -1565,6 +1620,27 @@ function registerIpc(): void {
     }
   })
   registerMetricAlertsIpc(ipc, metricAlerts)
+  registerMixpanelSignInIpc(ipc, mixpanelSignIn)
+  registerMetricsIpc(ipc, {
+    service: metrics,
+    insight: new MetricsInsight(metrics.insightAccess(), db.state<CampaignsStored>('metrics-campaigns', 1_000)),
+    pickFile: async () => {
+      const r = await dialog.showOpenDialog(windows.main()!, { properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }], defaultPath: homedir() })
+      return r.canceled ? null : (r.filePaths[0] ?? null)
+    },
+    saveFile: async (name, text) => {
+      const r = await dialog.showSaveDialog(windows.main()!, { defaultPath: join(homedir(), name), filters: [{ name: 'JSON', extensions: ['json'] }] })
+      if (r.canceled || !r.filePath) return null
+      await writeFile(r.filePath, text, { encoding: 'utf8' })
+      return r.filePath
+    },
+    saveImage: async (name, png) => {
+      const r = await dialog.showSaveDialog(windows.main()!, { defaultPath: join(homedir(), name), filters: [{ name: 'PNG', extensions: ['png'] }] })
+      if (r.canceled || !r.filePath) return null
+      await writeFile(r.filePath, png)
+      return r.filePath
+    }
+  })
   registerRemoteAccessIpc(ipc, { remoteService, sessions, remoteActivity, localReview, aiReview, agentReview })
   registerChatIpc(ipc, { slack, automations, configuration, guarded })
   // The chat's Listen button: a long agent message is summarized (one small Haiku query) before it is read aloud.
@@ -1670,7 +1746,7 @@ const productMetricSource = new ProductMetricSource(async (profileId) => (await 
 // WORKHUB_DEMO_HEALTH=1 adds a month of synthetic product metrics, so the Alerts tab has something to show.
 const metricAlerts = new MetricAlertService({
   profiles: metricAlertProfiles,
-  sources: () => (demoHealth ? [healthMetricSource, demoMetricSource, ...(scenario ? [productMetricSource] : [])] : [healthMetricSource]),
+  sources: (profileId) => [...(demoHealth ? [healthMetricSource, demoMetricSource, ...(scenario ? [productMetricSource] : [])] : [healthMetricSource]), metrics.sourceFor(profileId)],
   store: db.state<MetricAlertsState>('metric-alerts', 1_000),
   notify: metricAlertNotification,
   changed: (profileId) => send('metricAlerts:changed', profileId),
@@ -1686,7 +1762,7 @@ const planner = new PlannerService({
   changed: (profileId) => broadcast.toWindowsAndDevices('planner:changed', profileId)
 })
 // What agents change over the control endpoint, kept for Keep or Revert on Home (desktop windows only).
-const agentChanges = createAgentChanges({ store: db.state<AgentChangeState>('agent-changes', 0), changed: (list) => broadcast.toWindows('agentChanges:changed', list), automations, flowMaps, planner, sessions: () => sessions.list() })
+const agentChanges = createAgentChanges({ store: db.state<AgentChangeState>('agent-changes', 0), changed: (list) => broadcast.toWindows('agentChanges:changed', list), automations, flowMaps, planner, metrics, sessions: () => sessions.list() })
 
 const ticketWatcher = new TicketWatcher({
   activeProfileId: async () => (await configuration.current()).activeProfileId ?? null,
@@ -1867,6 +1943,17 @@ void app.whenReady().then(async () => {
       runs: (query) => automationRuns.list(query)
     }),
     analytics: createAnalyticsControl({ ...controlProfiles, db, queries: analyticsQueries, log: (m) => diagnostics.log.info(m) }),
+    // The profile's metrics file, through the same import as Settings; journaled for Keep or Revert.
+    metrics: createMetricsControl({
+      ...controlProfiles,
+      store: metrics,
+      connections: async () => (await configuration.current()).connections,
+      enabled: async (profileId) => {
+        const profile = (await configuration.current()).profiles.find((p) => p.id === profileId)
+        return profile ? moduleScreens(profile.modules).includes('health') : false
+      },
+      budgets: METRIC_BUDGETS
+    }),
     sessions: sessionRequests,
     log: (m) => diagnostics.log.warn(m)
   }, agentChanges)
@@ -1938,7 +2025,11 @@ void app.whenReady().then(async () => {
     aiReview: () => aiReview.start(),
     healthWatcher: () => healthWatcher.start(),
     flowAlertWatcher: () => flowAlertWatcher.start(),
-    metricAlerts: () => metricAlerts.start(),
+    // The metric reads run with the alert engine that scores them.
+    metricAlerts: () => {
+      metricAlerts.start()
+      metrics.start()
+    },
     ticketWatcher: () => ticketWatcher.start(),
     trayLocale: tray.adoptSystemLocale,
     calendarWatcher: () => calendarWatcher.start(),
@@ -2007,7 +2098,10 @@ app.on('before-quit', (event) => {
     controlServer: () => controlServer?.close(),
     healthWatcher: () => healthWatcher.stop(),
     flowAlertWatcher: () => flowAlertWatcher.stop(),
-    metricAlerts: () => metricAlerts.stop(),
+    metricAlerts: () => {
+      metrics.stop()
+      metricAlerts.stop()
+    },
     ticketWatcher: () => ticketWatcher.stop(),
     calendarWatcher: () => calendarWatcher.stop(),
     planner: () => planner.stop(),

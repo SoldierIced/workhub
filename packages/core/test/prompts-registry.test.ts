@@ -58,7 +58,7 @@ describe('prompt registry', () => {
   })
 
   it('loads a config with a bad prompt entry without losing the rest, and keeps texts of prompts this version does not know', () => {
-    const parsed = configSchema.parse({ version: 8, options: { confirmQuit: false, prompts: { 'later.prompt': 'Mine', other: 5 } } })
+    const parsed = configSchema.parse({ version: 9, options: { confirmQuit: false, prompts: { 'later.prompt': 'Mine', other: 5 } } })
     expect(parsed.options?.confirmQuit).toBe(false)
     expect(parsed.options?.prompts).toEqual({ 'later.prompt': 'Mine' })
   })

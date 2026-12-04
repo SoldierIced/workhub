@@ -3,9 +3,11 @@ import { AGENTS_INDEX } from "./agents-index";
 import { CONNECTIONS_INDEX } from "./connections-index";
 import { NOTIFICATIONS_INDEX } from "./notifications-index";
 import {
+  HEALTH_PAGE_LABEL,
   PROFILE_SCREEN_LABEL,
   PROFILE_TABS,
   SETTINGS_SECTIONS,
+  type HealthPage,
   type ProfileScreen,
   type ProfileTab,
   type SettingsNavGroup,
@@ -28,6 +30,8 @@ export interface SettingsIndexEntry {
   subgroup?: MessageKey;
   tab?: ProfileTab;
   screen?: ProfileScreen;
+  /** The page of Health's settings that holds the row (with `screen: 'health'`). */
+  healthPage?: HealthPage;
   /** A row of one profile (the profile's own entry): the hit opens that profile, not the open one. */
   profileId?: string;
   /** A label that is not an i18n key (a profile's name); `label` is then only the row's key. */
@@ -38,7 +42,7 @@ export interface SettingsIndexEntry {
 
 type Row = readonly [label: MessageKey, hint?: MessageKey, help?: MessageKey];
 type Extra = Partial<
-  Pick<SettingsIndexEntry, "tab" | "screen" | "focus">
+  Pick<SettingsIndexEntry, "tab" | "screen" | "healthPage" | "focus">
 >;
 
 const rows = (
@@ -62,7 +66,13 @@ const profileRows = (
   subgroup: MessageKey | undefined,
   list: readonly Row[],
   screen?: ProfileScreen,
-) => rows("profiles", subgroup, list, { tab, ...(screen ? { screen } : {}) });
+  healthPage?: HealthPage,
+) =>
+  rows("profiles", subgroup, list, {
+    tab,
+    ...(screen ? { screen } : {}),
+    ...(healthPage ? { healthPage } : {}),
+  });
 
 export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   // Remote access
@@ -263,6 +273,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
       ["health.settings.fingerprint", "health.settings.fingerprintHint"],
     ],
     "health",
+    "elastic",
   ),
   ...profileRows(
     "screens",
@@ -278,12 +289,57 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
       ["health.settings.kubeState", "health.settings.kubeStateHint"],
     ],
     "health",
+    "general",
+  ),
+  ...profileRows(
+    "screens",
+    "healthPages.elastic",
+    [
+      ["healthPages.elastic", "healthPages.elastic.hint"],
+      ["healthPages.logs", "healthPages.logsHint"],
+    ],
+    "health",
+    "elastic",
+  ),
+  ...profileRows(
+    "screens",
+    "healthPages.mixpanel",
+    [
+      ["healthPages.mixpanel", "healthPages.mixpanel.hint"],
+      ["settingsConnections.add.mixpanel", "healthPages.mixpanel.connectionsHint"],
+      ["healthPages.users", "healthPages.usersHint"],
+    ],
+    "health",
+    "mixpanel",
+  ),
+  ...profileRows(
+    "screens",
+    "healthPages.moengage",
+    [
+      ["healthPages.moengage", "healthPages.moengage.hint"],
+      ["settingsConnections.add.moengage", "healthPages.moengage.connectionsHint"],
+    ],
+    "health",
+    "moengage",
+  ),
+  ...profileRows(
+    "screens",
+    "metrics.settings.title",
+    [
+      ["metrics.settings.import", "healthPages.file.intro"],
+      ["metrics.settings.paste"],
+      ["metrics.settings.export"],
+      ["metrics.settings.example", "metrics.settings.exampleHint"],
+    ],
+    "health",
+    "file",
   ),
   ...profileRows(
     "screens",
     "alertsSettings.health.title",
     [["alertsSettings.health.title", undefined, "alertsSettings.health.help"]],
     "health",
+    "general",
   ),
   ...profileRows(
     "screens",
@@ -297,12 +353,14 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
       ["metricAlerts.settings.businessDays"],
     ],
     "health",
+    "general",
   ),
   ...profileRows(
     "screens",
     "alertsSettings.quiet.title",
     [["alertsSettings.quiet.on", undefined, "alertsSettings.quiet.help"]],
     "health",
+    "general",
   ),
   ...profileRows(
     "screens",
@@ -501,7 +559,12 @@ export function entryBreadcrumb(
     t(meta.label),
     ...(tab ? [t(tab.label)] : []),
     ...(screen && screen !== entry.label ? [t(screen)] : []),
-    ...(entry.subgroup && entry.subgroup !== entry.label
+    ...(entry.healthPage && HEALTH_PAGE_LABEL[entry.healthPage] !== entry.label
+      ? [t(HEALTH_PAGE_LABEL[entry.healthPage])]
+      : []),
+    ...(entry.subgroup &&
+    entry.subgroup !== entry.label &&
+    !(entry.healthPage && entry.subgroup === HEALTH_PAGE_LABEL[entry.healthPage])
       ? [t(entry.subgroup)]
       : []),
   ];
@@ -562,6 +625,7 @@ export const hitKey = (entry: SettingsIndexEntry) =>
     entry.section,
     entry.tab ?? "",
     entry.screen ?? "",
+    entry.healthPage ?? "",
     entry.profileId ?? "",
     entry.label,
   ].join("\u0000");

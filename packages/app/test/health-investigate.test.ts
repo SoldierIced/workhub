@@ -10,9 +10,9 @@ import {
   type TrendStats
 } from '@workhub/core'
 import type { HealthDetailResult, HealthEnvironmentView } from '../src/shared/health-api'
-import { errorsPrompt, flowPrompt, podPrompt, silence, togetherPrompt } from '../src/renderer/lib/healthPrompts'
+import { errorsPrompt, flowPrompt, podPrompt, togetherPrompt } from '../src/renderer/lib/healthPrompts'
 import { investigateRow, investigateTogether } from '../src/renderer/lib/healthInvestigate'
-import { infraRequest, leadGroupText, noPodMetrics, shortType, verdictText, whyText } from '../src/renderer/lib/health'
+import { infraRequest, leadGroup, leadGroupText, noPodMetrics, shortType, splitType, verdictText, whyText } from '../src/renderer/lib/health'
 import { translate, translatePlural } from '../src/renderer/i18n/translate'
 
 const words = (locale: 'en' | 'es') => ({
@@ -157,11 +157,6 @@ describe('Health prompts', () => {
     expect(text).not.toContain(translate('en', 'healthPrompt.ask'))
     expect(text.endsWith(translate('en', 'healthPrompt.together.ask'))).toBe(true)
   })
-  it('words a silence in minutes, hours or days', () => {
-    expect(silence(45)).toBe('45 min')
-    expect(silence(180)).toBe('3 h')
-    expect(silence(3000)).toBe('2 d')
-  })
 })
 
 type Detail = (request: HealthDetailRequest) => Promise<HealthDetailResult>
@@ -232,8 +227,17 @@ describe('Health drill-down words', () => {
   it('shortens exception types and words the lead group', () => {
     expect(shortType('System.NullReferenceException')).toBe('NullReferenceException')
     expect(shortType('Some message with spaces')).toBe('Some message with spaces')
+    expect(shortType('Acme\\Billing\\Exception\\PaymentException')).toBe('PaymentException')
+    expect(splitType('Acme\\Billing\\Exception\\PaymentException')).toEqual({ name: 'PaymentException', namespace: 'Acme\\Billing\\Exception' })
+    expect(splitType('ActiveRecord::RecordNotFound')).toEqual({ name: 'RecordNotFound', namespace: 'ActiveRecord' })
+    expect(splitType('TimeoutException')).toEqual({ name: 'TimeoutException', namespace: '' })
+    expect(splitType('Handler in Handle')).toEqual({ name: 'Handler in Handle', namespace: '' })
     expect(leadGroupText(errorDetails.groups, 2380, words('en'))).toContain('81%')
     expect(leadGroupText([], 10, words('en'))).toBeNull()
+    // The sentence keeps the short name; the full path goes to its tooltip.
+    const php = [{ ...errorDetails.groups[0]!, exceptionType: 'Acme\\Accounts\\Exception\\DuplicateEntityException', endpoint: undefined }]
+    expect(leadGroup(php, php[0]!.recent, words('en'))).toEqual({ before: '', type: 'DuplicateEntityException', fullType: 'Acme\\Accounts\\Exception\\DuplicateEntityException', after: ' is 100% of them.' })
+    expect(leadGroupText(php, php[0]!.recent, words('es'))).toBe('DuplicateEntityException es el 100% de ellos.')
   })
   it('asks infra for the pod metrics, naming the streams when there is a suffix', () => {
     const text = infraRequest({ name: 'Production', k8sIndexSuffix: 'prod' }, words('en').t)

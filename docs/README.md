@@ -19,6 +19,8 @@ Start with [Getting started](user-guide/getting-started.md), or browse the [user
 | [Tickets](user-guide/tickets.md) | Jira, Linear and GitHub Issues |
 | [Slack](user-guide/slack.md) | Watched channels and followed threads |
 | [Health](user-guide/health.md) | Errors, pods and slow endpoints from Elasticsearch |
+| [Metric sources](user-guide/metrics.md) | Daily numbers from Mixpanel, MoEngage and Elasticsearch counts, named in a metrics file per profile: shown in Health, scored by its alerts and placed on flow maps, read with a local history so the sources are asked little |
+| [Let an agent set up metrics](user-guide/metrics-agents.md) | An agent in a Workhub session finds a flow's reports, logs and campaigns and writes them into the metrics file as one view (`skills/workhub-metrics`) |
 | [Remote access](user-guide/remote-access.md) | Workhub on your phone: pairing, what it can do, self-hosting the relay |
 | [Flow maps](user-guide/flow-maps.md) | Diagrams of a business flow across services (⌘7), measured from APM, with its real executions; written by you or by an agent (`skills/workhub-flow-map`) |
 | [Plan](user-guide/plan.md) | Today's and tomorrow's meetings from your calendars (⌘9), reminders, agent-prepared meeting briefs, the people you meet, milestones and an inbox; agents read and update it (`skills/workhub-plan`) |

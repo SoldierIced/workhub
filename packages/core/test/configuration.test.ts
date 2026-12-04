@@ -346,6 +346,18 @@ describe('secretForConnectionTest', () => {
     expect(await secretForConnectionTest(cfg, secrets, { ...saved, endpoint: undefined }, { action: 'keep' })).toEqual({ ok: false, error: RETYPE_SECRET_TO_TEST })
     expect(await secretForConnectionTest(cfg, secrets, { ...saved, id: 'other', secretRef: 'connection/other' }, { action: 'keep' })).toEqual({ ok: true, secret: null })
   })
+
+  it('takes an empty address and the default address of the provider for the same one, and never another provider', async () => {
+    const analytics = { id: 'acme-analytics', kind: 'metrics' as const, provider: 'mixpanel', settings: {}, secretRef: 'connection/acme-analytics' }
+    const kept = new MemorySecrets()
+    kept.values.set('connection/acme-analytics', 'stored')
+    const withIt = config({ connections: [analytics] })
+    // Saved with no address (the default region), tested with that region picked by name, and the other way round.
+    expect(await secretForConnectionTest(withIt, kept, { ...analytics, endpoint: 'https://mixpanel.com' }, { action: 'keep' })).toEqual({ ok: true, secret: 'stored' })
+    expect(await secretForConnectionTest(config({ connections: [{ ...analytics, endpoint: 'https://mixpanel.com' }] }), kept, analytics, { action: 'keep' })).toEqual({ ok: true, secret: 'stored' })
+    expect(await secretForConnectionTest(withIt, kept, { ...analytics, endpoint: 'https://eu.mixpanel.com' }, { action: 'keep' })).toEqual({ ok: false, error: RETYPE_SECRET_TO_TEST })
+    expect(await secretForConnectionTest(withIt, kept, { ...analytics, provider: 'moengage' }, { action: 'keep' })).toEqual({ ok: false, error: RETYPE_SECRET_TO_TEST })
+  })
 })
 
 describe('schema rules inside validation', () => {

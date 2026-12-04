@@ -7,6 +7,7 @@ import { useI18n } from '../../i18n/I18nProvider'
 import type { MessageKey } from '../../i18n/translate'
 import { formatTokens } from '../../lib/home'
 import { formatUsd } from '../../lib/usageReports'
+import { HBar, seriesColor } from '../molecules/charts'
 
 const AGENT_NAME: Record<string, MessageKey> = { claude: 'agentUsage.agent.claude', codex: 'agentUsage.agent.codex', kiro: 'agentUsage.agent.kiro' }
 const ROWS = 7
@@ -50,9 +51,7 @@ export function TokenSpendCard({ spend, apiSpend = [], onOpenSettings }: { spend
             return (
               <li key={`${f.root ? 'root' : 'dir'}:${f.path}`} className="grid grid-cols-[9.5rem_1fr_4.5rem] items-center gap-2.5 text-sm" title={`${f.path}\n${split}`}>
                 <span className="truncate">{name}</span>
-                <span className="h-2.5 overflow-hidden rounded-full bg-surface-hover" aria-hidden>
-                  <span className="brand-gradient block h-full rounded-full" style={{ width: `${Math.max(2, (f.tokens / top) * 100)}%` }} />
-                </span>
+                <HBar fraction={f.tokens / top} color={seriesColor(1)} />
                 <span className="text-right text-xs tabular-nums text-muted">
                   {formatTokens(f.tokens, locale)}
                   {f.cacheRead > 0 && (

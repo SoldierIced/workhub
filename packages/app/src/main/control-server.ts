@@ -67,6 +67,14 @@
  *     -H 'content-type: application/json' -d '{"session":"'"$WORKHUB_SESSION"'","sql":"SELECT cwd, TOTAL(usd) FROM turns GROUP BY cwd"}'
  *   curl --unix-socket "$WORKHUB_SOCKET" "http://workhub/v1/analytics/report?session=$WORKHUB_SESSION&kind=spend_by_project"
  *
+ * And it lets an agent read and change its profile's metrics file: metrics, log sources, people
+ * sources and views, merged by id, validated and stored like Settings' import (`metrics-control.ts`;
+ * the `workhub-metrics` skill). Each change is journaled for Keep or Revert:
+ *
+ *   curl --unix-socket "$WORKHUB_SOCKET" "http://workhub/v1/metrics?session=$WORKHUB_SESSION"
+ *   curl --unix-socket "$WORKHUB_SOCKET" -X POST http://workhub/v1/metrics \
+ *     -H 'content-type: application/json' -d '{"views":[{"id":"checkout","label":"Checkout","metrics":["checkout-completed"]}],"remove":{"metrics":["old"]}}'
+ *
  * And it lets an agent see the other sessions of its profile and, with the user's approval, start
  * or message one, and notify the user (`session-control.ts`; the `workhub-sessions` skill):
  *
@@ -88,6 +96,7 @@ import { isAbsolute, join, posix, relative } from 'node:path'
 import type { AnalyticsControl } from './analytics-control'
 import { authorizeControl, bindBody, type ControlAuth, type ControlCaller } from './control-auth'
 import type { AutomationControl } from './automation-control'
+import type { MetricsControl } from './metrics-control'
 import type { PlanControl } from './plan-control'
 import type { SessionControl } from './session-control'
 
@@ -133,6 +142,8 @@ export interface ControlDeps {
   analytics?: AnalyticsControl
   /** The other sessions of the caller's profile: list, propose one, message one, and notify the user (`session-control.ts`). */
   sessions?: SessionControl
+  /** The profile's metrics file: read it with the connections it may name, add, replace and remove its items (`metrics-control.ts`). */
+  metrics?: MetricsControl
   log?: (message: string) => void
 }
 
@@ -535,6 +546,15 @@ export async function serveControl(deps: ControlDeps, req: ControlRequest, isDir
     if (!route) return json(404, { ok: false, error: 'unknown endpoint' })
     if (req.method !== 'GET') return json(405, { ok: false, error: 'use GET' })
     return fromReply(await deps.analytics[route](url.searchParams))
+  }
+  if (url.pathname === '/v1/metrics') {
+    if (!deps.metrics) return json(404, { ok: false, error: 'the metrics file is not available' })
+    if (!caller) return json(401, { ok: false, error: 'this needs the session token: send X-Workhub-Token: $WORKHUB_SESSION_TOKEN' })
+    if (req.method === 'GET') return fromReply(await deps.metrics.get(url.searchParams))
+    if (req.method !== 'POST') return json(405, { ok: false, error: 'use GET or POST' })
+    const read = readBody(req, caller)
+    if (!read.ok) return json(read.tooLarge ? 413 : read.status, { ok: false, error: read.tooLarge ? 'the request is over 256 KB: send fewer items at a time' : read.error })
+    return fromReply(await deps.metrics.save(read.body, url.searchParams))
   }
   const message = /^\/v1\/sessions\/([^/]{1,200})\/message$/.exec(url.pathname)
   if (url.pathname === '/v1/sessions' || url.pathname === '/v1/notify' || message) {

@@ -69,7 +69,7 @@ export function readableValue(value: unknown, words: ValueWords): string | null 
 
 /** How many changes wait per kind, in a fixed order, kinds with none left out. */
 export function countsByKind(changes: readonly AgentChange[]): { kind: AgentChange['kind']; count: number }[] {
-  const order: AgentChange['kind'][] = ['automation', 'flowMap', 'milestone', 'inboxItem']
+  const order: AgentChange['kind'][] = ['automation', 'flowMap', 'milestone', 'inboxItem', 'metricsFile']
   return order.map((kind) => ({ kind, count: changes.filter((c) => c.kind === kind).length })).filter((k) => k.count > 0)
 }
 

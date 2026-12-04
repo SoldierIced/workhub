@@ -3,6 +3,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { FLOW_TRACE_SORTS, flowPartLabel, formatMs, type FlowMap, type FlowPartRef, type FlowTrace, type FlowTraceHop, type FlowTraceLog, type FlowTraceSort, type FlowTraceSummary } from '@workhub/core'
 import type { FlowTraceLogsResult, FlowTraceResult, FlowTracesResult } from '@shared/health-api'
 import { Badge, Button, IconButton, Spinner } from '../../components/atoms'
+import { HBar, seriesColor, TONE_COLOR } from '../../components/molecules/charts'
 import { CopyButton } from '../../components/molecules'
 import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
@@ -147,9 +148,9 @@ export function ExecutionList({ traces, selectedId, onSelect, usualMs, detail }:
                   <td className="whitespace-nowrap px-3 py-1.5 tabular-nums">{when(tr.at)}</td>
                   <td className="px-3 py-1.5">
                     <span className="flex items-center gap-2.5">
-                      <span className="relative h-2 w-full max-w-72 rounded-full bg-border" aria-hidden>
-                        <span className={cn('absolute inset-y-0 left-0 rounded-full', failed ? 'bg-danger' : slow ? 'bg-warning' : 'bg-accent')} style={{ width: `${Math.max(1, (tr.durationMs / longest) * 100)}%` }} />
-                        {usualMs !== undefined && <span className="absolute -inset-y-1 w-px bg-muted" style={{ left: `${(usualMs / longest) * 100}%` }} data-testid="flow-execution-mark" />}
+                      <span className="relative block w-full max-w-72" aria-hidden>
+                        <HBar fraction={tr.durationMs / longest} color={failed ? TONE_COLOR.danger : slow ? TONE_COLOR.warning : seriesColor(1)} height={8} />
+                        {usualMs !== undefined && <span className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-text/60" style={{ left: `${(usualMs / longest) * 100}%` }} data-testid="flow-execution-mark" />}
                       </span>
                       <span className={cn('w-14 shrink-0 font-medium tabular-nums', failed ? 'text-danger' : slow ? 'text-warning' : '')}>{formatMs(tr.durationMs)}</span>
                     </span>
@@ -273,7 +274,7 @@ export function TraceDetail({ map, trace, logs, loadingLogs, picked, onPick, onA
               >
                 <span className={cn('truncate pl-1', h.of === 'edges' ? 'text-muted' : 'font-medium')}>{label}</span>
                 <span className="relative h-2.5" style={{ backgroundImage: 'linear-gradient(to right, var(--color-border) 1px, transparent 1px)', backgroundSize: `${((ticks[1] ?? total) / total) * 100}% 100%` }}>
-                  <span className={cn('absolute inset-y-0 rounded-sm', h.failed ? 'bg-danger' : 'bg-accent')} style={{ left: pct(h.startMs), width: `max(3px, ${pct(h.durationMs)})` }} />
+                  <span className="absolute inset-y-0 rounded-[3px]" style={{ left: pct(h.startMs), width: `max(3px, ${pct(h.durationMs)})`, background: h.failed ? TONE_COLOR.danger : seriesColor(1) }} />
                   {h.failed && errorAt !== undefined && <span className="absolute -inset-y-1.5 border-l border-dashed border-danger" style={{ left: pct(errorAt) }} />}
                 </span>
                 <span className={cn('whitespace-nowrap pr-1 text-right tabular-nums', h.failed ? 'text-danger' : 'text-muted')}>

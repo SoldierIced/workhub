@@ -1,6 +1,7 @@
 import { Check, TriangleAlert } from 'lucide-react'
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import type { BoardGraphBlock, BoardNode, BoardNodeState } from '@workhub/core'
+import { useChartTip } from '../../components/molecules/charts'
 import { useI18n } from '../../i18n/I18nProvider'
 import type { MessageKey } from '../../i18n/translate'
 import { charsIn, clip, GRAPH, layoutGraph, placeLabels, type GraphOverrides } from '../../lib/boardGraph'
@@ -63,6 +64,7 @@ export function nodeFacts(node: BoardNode, now: number, locale: string, tokensLa
  */
 export function BoardGraph({ block, number, now, picked, onPick, overrides, onMove }: BoardGraphProps) {
   const { t, locale } = useI18n()
+  const { tip, bind, hide } = useChartTip()
   const svg = useRef<SVGSVGElement>(null)
   type Drag = { id: string; startX: number; startY: number; box: { x: number; y: number }; moved: boolean; pos: { x: number; y: number } }
   // The drag lives in a ref (read by the next pointer event even before React renders) and in state (to draw it).
@@ -156,12 +158,8 @@ export function BoardGraph({ block, number, now, picked, onPick, overrides, onMo
               markerEnd={`url(#board-arrow-${state})`}
               opacity={touches(shape.from, shape.to) ? 1 : 0.2}
               className={cn(EDGE_STROKE[state], state === 'flowing' && 'board-edge-flowing', state === 'returning' && 'board-edge-returning')}
-            >
-              <title>
-                {t('boards.graph.edge', { from: nodeById.get(shape.from)?.label ?? shape.from, to: nodeById.get(shape.to)?.label ?? shape.to })}
-                {edge.label ? `: ${edge.label}` : ''}
-              </title>
-            </path>
+              {...bind({ title: t('boards.graph.edge', { from: nodeById.get(shape.from)?.label ?? shape.from, to: nodeById.get(shape.to)?.label ?? shape.to }), rows: edge.label ? [{ value: edge.label }] : [] }, { focusable: false, label: false })}
+            />
           )
         })}
         {layout.boxes.map((box, i) => {
@@ -174,6 +172,7 @@ export function BoardGraph({ block, number, now, picked, onPick, overrides, onMo
           // Model, then tokens and time, then the detail: on their own lines, so a long model name never hides the time.
           const lines = [...facts, node.detail ?? ''].filter(Boolean)
           const top = box.y + box.h / 2 - (19 + lines.length * 14) / 2
+          const hover = bind({ title: node.label, rows: [{ value: t(NODE_STATE[state]) }, ...lines.map((value) => ({ value }))], ...(node.hint ? { note: node.hint } : {}) }, { focusable: false, label: false }) as { onPointerMove: (e: PointerEvent) => void; onPointerLeave: () => void; onFocus: (e: unknown) => void; onBlur: () => void }
           return (
             <g
               key={node.id}
@@ -184,20 +183,28 @@ export function BoardGraph({ block, number, now, picked, onPick, overrides, onMo
               data-node={node.id}
               opacity={picked === null || isPicked ? 1 : 0.45}
               className={cn('cursor-grab outline-none [&:focus-visible>rect:first-of-type]:stroke-accent', drag?.id === node.id && drag.moved && 'cursor-grabbing')}
-              onPointerDown={(e) => down(e, node.id)}
-              onPointerMove={move}
+              onPointerDown={(e) => {
+                hide()
+                down(e, node.id)
+              }}
+              onPointerMove={(e) => {
+                move(e)
+                if (!dragRef.current?.moved) hover.onPointerMove(e)
+              }}
+              onPointerLeave={hover.onPointerLeave}
+              onFocus={hover.onFocus}
+              onBlur={hover.onBlur}
               onPointerUp={(e) => up(node, e)}
               onPointerCancel={() => setDrag(null)}
               onKeyDown={(e) => key(e, node)}
             >
-              <title>{[node.label, ...lines, node.hint].filter(Boolean).join('\n')}</title>
               <rect x={box.x} y={box.y} width={box.w} height={box.h} rx={9} strokeWidth={isPicked ? 2.5 : 1.25} className={cn(NODE_RECT[state], isPicked && 'stroke-accent')} />
               <rect x={box.x + 1} y={box.y + 8} width={3} height={box.h - 16} rx={1.5} className={NODE_BAR[state]} />
               <text x={textX} y={top} fontSize={GRAPH.labelFont} fontWeight={600} dominantBaseline="hanging" fill="currentColor" className={state === 'placeholder' ? 'text-muted' : 'text-text'}>
                 {clip(node.label, charsIn(room, LABEL_CHAR))}
               </text>
               {lines.map((line, n) => (
-                <text key={n} x={textX} y={top + 18 + n * 14} fontSize={SMALL_FONT} dominantBaseline="hanging" fill="currentColor" className="text-muted">
+                <text key={n} x={textX} y={top + 18 + n * 14} fontSize={SMALL_FONT} dominantBaseline="hanging" fill="currentColor" className="text-muted tabular-nums">
                   {clip(line, charsIn(box.w - 24, SMALL_CHAR))}
                 </text>
               ))}
@@ -211,16 +218,16 @@ export function BoardGraph({ block, number, now, picked, onPick, overrides, onMo
           const edge = edges[l.index]!
           const w = l.text.length * GRAPH.edgeCharW + 8
           return (
-            <g key={l.index} opacity={touches(edge.from, edge.to) ? 1 : 0.2} aria-hidden>
+            <g key={l.index} opacity={touches(edge.from, edge.to) ? 1 : 0.2} aria-hidden {...(l.cut && edge.label ? bind({ title: '', rows: [{ value: edge.label }] }, { focusable: false, label: false }) : {})}>
               <rect x={l.x - w / 2} y={l.y - 8} width={w} height={16} rx={8} strokeWidth={0.8} className={cn('fill-surface', edge.state === 'returning' ? 'stroke-danger' : 'stroke-border')} />
               <text x={l.x} y={l.y} textAnchor="middle" dominantBaseline="central" fontSize={GRAPH.edgeFont} className={edge.state === 'returning' ? 'fill-danger' : 'fill-muted'}>
                 {l.text}
-                {l.cut && <title>{edge.label}</title>}
               </text>
             </g>
           )
         })}
       </svg>
+      {tip}
     </div>
   )
 }

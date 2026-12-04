@@ -1,4 +1,4 @@
-import { Activity, BellRing, ListChecks, RotateCcw, Sparkles, Star } from 'lucide-react'
+import { Activity, BarChart3, BellRing, ListChecks, RotateCcw, Sparkles, Star, UserSearch } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { folderForEvent, folderForPod, folderName, matchFolder, moduleScreens, pruneSelection, selectableItems, toggleItem, workloadName, type HealthItemId, type Profile } from '@workhub/core'
 import type { HealthEnvironmentView, HealthState } from '@shared/health-api'
@@ -15,10 +15,13 @@ import { relativeTime } from '../lib/pullRequests'
 import { EnvironmentPanel } from './health/EnvironmentPanel'
 import { HealthRowsProvider, type HealthRowActions } from './health/HealthRows'
 import { MetricAlertsPanel } from './health/MetricAlertsPanel'
+import { MetricsPanel } from './health/MetricsPanel'
+import { PeoplePanel, type PersonRequest } from './health/PeoplePanel'
 import { useMetricAlerts, useMetricAlertsOpen } from '../metricAlertsStore'
 import { openAlerts } from '../lib/metricAlerts'
 import { boardServices, favoriteServices, healthFavoriteKey, toggleKey } from '../lib/healthBoard'
-import { readPrefs, setPrefs, usePrefs } from '../lib/prefs'
+import { healthTabShown, type HealthTab } from '../lib/metricsPrefs'
+import { readPrefs, rememberHealthTab, setPrefs, usePrefs } from '../lib/prefs'
 import { currentPromptOverrides } from '../lib/promptText'
 
 const STATUS_COPY: Partial<Record<HealthState, { title: MessageKey; hint: MessageKey }>> = {
@@ -37,6 +40,8 @@ export interface HealthScreenProps {
    */
   projectFolders?: readonly string[]
   onOpenSettings: (tab?: string) => void
+  /** Opens the Flow maps screen on this map. */
+  onOpenFlowMap?: (id: string) => void
   /** Opens a new Claude session in `folder` (the profile's first one when undefined) with the draft in its composer; it is never sent. */
   onInvestigate: (draft: string, folder: string | undefined) => Promise<void> | void
 }
@@ -58,14 +63,25 @@ function rowTarget(row: HealthRow, folders: string[]): { name: string; folder?: 
 }
 
 /** Health (⌘8): the environments of the active profile, each with its verdict and the signals behind it. */
-export function HealthScreen({ profile, projectFolders, onOpenSettings, onInvestigate }: HealthScreenProps) {
+export function HealthScreen({ profile, projectFolders, onOpenSettings, onOpenFlowMap, onInvestigate }: HealthScreenProps) {
   const { t, tn, locale } = useI18n()
   const toast = useToast()
   const enabled = Boolean(profile && moduleScreens(profile.modules).includes('health'))
   const { view, loading, error, refresh } = useHealth(profile?.id, enabled)
-  // Environments (the live read) or Alerts (the metric alert engine); a clicked alert notification opens Alerts.
-  const [tab, setTab] = useState<'environments' | 'alerts'>('environments')
-  useMetricAlertsOpen(profile?.id, useCallback(() => setTab('alerts'), []))
+  // Environments (the live read), Alerts (the metric alert engine), Metrics or People: the tab last
+  // looked at in this profile; a clicked alert notification opens Alerts.
+  const prefs = usePrefs()
+  // With the module off there are no tabs: the screen stays on the one that says so.
+  const tab = healthTabShown(prefs.healthTab, profile?.id, enabled)
+  const profileId = profile?.id
+  const setTab = useCallback((next: HealthTab) => (profileId ? rememberHealthTab(profileId, next) : undefined), [profileId])
+  // A person asked for from a day's chips: the People tab opens with this id and searches it.
+  const [personRequest, setPersonRequest] = useState<PersonRequest | null>(null)
+  const lookupPerson = useCallback((id: string) => {
+    setPersonRequest((r) => ({ id, nonce: (r?.nonce ?? 0) + 1 }))
+    setTab('people')
+  }, [setTab])
+  useMetricAlertsOpen(profile?.id, useCallback(() => setTab('alerts'), [setTab]))
   const alertsView = useMetricAlerts(enabled ? profile?.id : null).view
   const openCount = openAlerts(alertsView?.alerts ?? []).length
   const [selected, setSelected] = useState<string | null>(null)
@@ -76,7 +92,6 @@ export function HealthScreen({ profile, projectFolders, onOpenSettings, onInvest
   }, [selected, environments])
 
   // The board: starred services (per profile, in prefs) first, then the rest of the environment's services.
-  const prefs = usePrefs()
   const favoriteNames = useMemo(() => favoriteServices(prefs.favoriteHealthServices, profile?.id ?? ''), [prefs.favoriteHealthServices, profile?.id])
   const favoriteSet = useMemo(() => new Set(favoriteNames), [favoriteNames])
   const services = useMemo(() => (current ? boardServices(current, favoriteNames, alertsView?.alerts ?? []) : []), [current, favoriteNames, alertsView])
@@ -170,7 +185,7 @@ export function HealthScreen({ profile, projectFolders, onOpenSettings, onInvest
 
       {enabled && profile && (
         <div role="tablist" aria-label={t('health.sections')} className="flex gap-1 border-b border-border">
-          {(['environments', 'alerts'] as const).map((id) => (
+          {(['environments', 'alerts', 'metrics', 'people'] as const).map((id) => (
             <button
               key={id}
               type="button"
@@ -183,7 +198,9 @@ export function HealthScreen({ profile, projectFolders, onOpenSettings, onInvest
               )}
             >
               {id === 'alerts' && <BellRing className="size-3.5" aria-hidden />}
-              {t(id === 'alerts' ? 'health.tab.alerts' : 'health.tab.environments')}
+              {id === 'metrics' && <BarChart3 className="size-3.5" aria-hidden />}
+              {id === 'people' && <UserSearch className="size-3.5" aria-hidden />}
+              {t(id === 'alerts' ? 'health.tab.alerts' : id === 'metrics' ? 'health.tab.metrics' : id === 'people' ? 'health.tab.people' : 'health.tab.environments')}
               {id === 'alerts' && openCount > 0 && <Badge tone="danger">{openCount}</Badge>}
             </button>
           ))}
@@ -191,6 +208,8 @@ export function HealthScreen({ profile, projectFolders, onOpenSettings, onInvest
       )}
 
       {enabled && profile && tab === 'alerts' && <MetricAlertsPanel profileId={profile.id} />}
+      {enabled && profile && tab === 'metrics' && <MetricsPanel key={profile.id} profileId={profile.id} onOpenSettings={onOpenSettings} onOpenAlerts={() => setTab('alerts')} onInvestigate={(draft) => onInvestigate(draft, undefined)} onLookupPerson={lookupPerson} onOpenFlowMap={onOpenFlowMap} />}
+      {enabled && profile && tab === 'people' && <PeoplePanel key={profile.id} profileId={profile.id} request={personRequest} onConsumed={() => setPersonRequest(null)} onOpenSettings={onOpenSettings} onInvestigate={(draft) => onInvestigate(draft, undefined)} />}
 
       {tab === 'environments' && (
         <>
@@ -216,7 +235,8 @@ export function HealthScreen({ profile, projectFolders, onOpenSettings, onInvest
           title={t(copy.title)}
           description={t(copy.hint)}
           action={
-            <Button variant="primary" onClick={() => onOpenSettings('health')}>
+            // A missing or unusable Elasticsearch connection is fixed on the Elastic page; anything else on General.
+            <Button variant="primary" onClick={() => onOpenSettings(enabled && view && ['noConnection', 'incomplete', 'unsupported'].includes(view.state) ? 'healthElastic' : 'health')}>
               {t('health.openSettings')}
             </Button>
           }

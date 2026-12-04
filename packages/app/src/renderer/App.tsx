@@ -51,6 +51,7 @@ import { SlackScreen } from './screens/SlackScreen'
 import { UsageReportsScreen } from './screens/UsageReportsScreen'
 import { HistoryScreen } from './screens/HistoryScreen'
 import { HealthScreen } from './screens/HealthScreen'
+import { requestFlowMap } from './lib/flowMapFocus'
 import { FlowMapsScreen } from './screens/flowMaps/FlowMapsScreen'
 import { PlanScreen } from './screens/plan/PlanScreen'
 import { HomeScreen, type HomeScreenProps } from './screens/HomeScreen'
@@ -570,7 +571,7 @@ function Shell() {
                   onNavigate={navigate}
                 />
               ) : route === 'health' ? (
-                <HealthScreen profile={profile} projectFolders={projectFolders} onOpenSettings={openSettings} onInvestigate={investigate} />
+                <HealthScreen profile={profile} projectFolders={projectFolders} onOpenSettings={openSettings} onOpenFlowMap={(id) => (requestFlowMap(id), navigate('flowMaps'))} onInvestigate={investigate} />
               ) : route === 'plan' ? (
                 <PlanScreen profile={profile} onOpenSession={openSession} onOpenSettings={openSettings} />
               ) : route === 'flowMaps' ? (

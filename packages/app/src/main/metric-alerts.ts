@@ -196,6 +196,29 @@ export class MetricAlertService {
     })
   }
 
+  /**
+   * Drops the stored series, coverage and alerts of metrics of one source, given by the ids their
+   * file names them (the engine's definition id is `<source>.<id>`, see `metricDefinitionId`): the numbers are no
+   * longer what they were (the metric was removed or now reads something else). Alerts are removed,
+   * open or closed. Runs in the service's queue, so it never races an evaluation.
+   */
+  forget(profileId: string, source: string, metricIds: readonly string[]): Promise<void> {
+    return this.serial(async () => {
+      const ids = new Set(metricIds.map((id) => `${source}.${id}`))
+      const current = this.state.profiles[profileId]
+      if (!current || ids.size === 0) return
+      const series: MetricSeriesStore = {}
+      for (const [key, s] of Object.entries(current.series)) if (!(s.source === source && ids.has(s.metric))) series[key] = s
+      const alerts = current.alerts.filter((a) => !(a.source === source && ids.has(a.metric)))
+      const coverage = current.coverage ? Object.fromEntries(Object.entries(current.coverage).filter(([key]) => ![...ids].some((id) => key.startsWith(`${source}|${id}|`)))) : undefined
+      const touched = alerts.length !== current.alerts.length || Object.keys(series).length !== Object.keys(current.series).length || (coverage && Object.keys(coverage).length !== Object.keys(current.coverage!).length)
+      if (!touched) return
+      this.state.profiles[profileId] = { ...current, series, ...(coverage ? { coverage } : {}), alerts }
+      this.deps.store.save(this.state)
+      this.deps.changed(profileId)
+    })
+  }
+
   private viewOf(profileId: string, enabled: boolean): MetricAlertsView {
     const p = this.state.profiles[profileId] ?? EMPTY_PROFILE
     return { enabled, demo: this.deps.demo === true, alerts: sortAlerts(p.alerts), ...(p.updatedAt ? { updatedAt: p.updatedAt } : {}) }

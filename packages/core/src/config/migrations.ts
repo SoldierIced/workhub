@@ -42,7 +42,11 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   // (`profiles[].planner`), the `calendar` connection kind and the meeting reminder switch
   // (`options.notifyMeetings`). All optional and default, so the document is unchanged; the bump
   // keeps an older Workhub from loading the file and dropping them on its next save.
-  7: (raw) => raw
+  7: (raw) => raw,
+  // 8 -> 9: the `metrics` connection kind (metric sources named by a profile's metrics file). The
+  // document is unchanged; the bump makes an older Workhub say the file is newer instead of
+  // refusing the connection kind it does not know.
+  8: (raw) => raw
 }
 
 export class ConfigVersionError extends Error {

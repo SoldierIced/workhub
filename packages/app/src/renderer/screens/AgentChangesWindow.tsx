@@ -17,7 +17,8 @@ const KIND: Record<AgentChange['kind'], MessageKey> = {
   automation: 'agentChanges.kind.automation',
   flowMap: 'agentChanges.kind.flowMap',
   milestone: 'agentChanges.kind.milestone',
-  inboxItem: 'agentChanges.kind.inboxItem'
+  inboxItem: 'agentChanges.kind.inboxItem',
+  metricsFile: 'agentChanges.kind.metricsFile'
 }
 
 const ACTION: Record<AgentChange['action'], MessageKey> = {

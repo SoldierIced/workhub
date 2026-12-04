@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import type { MergedPullRequest } from '@workhub/core'
 import { FILTER_ITEM, FILTER_MENU } from '../../components/molecules/FilterChip'
 import { ActiveFilterChips, FilterOption, FiltersPopover, type ActiveFilter } from '../../components/molecules/FiltersPopover'
-import { seriesColor } from '../../components/molecules/StackedBarChart'
+import { seriesColor } from '../../components/molecules/charts'
 import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
 import {

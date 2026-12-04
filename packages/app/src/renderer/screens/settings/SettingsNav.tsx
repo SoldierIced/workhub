@@ -1,9 +1,9 @@
-import { Bell, Bot, Languages, MessageSquareText, Plug, Search, SlidersHorizontal, Smartphone, Users } from 'lucide-react'
+import { Bell, Bot, ChevronDown, ChevronRight, Languages, MessageSquareText, Plug, Search, SlidersHorizontal, Smartphone, Users } from 'lucide-react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
 import { profileColor, type Profile } from '@workhub/core'
 import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
-import { SETTINGS_GROUPS, SETTINGS_SECTIONS, type SettingsNavGroup, type SettingsSectionId } from './sections'
+import { HEALTH_PAGES, HEALTH_PAGE_LABEL, SETTINGS_GROUPS, SETTINGS_SECTIONS, type HealthPage, type ProfileTab, type SettingsNavGroup, type SettingsSectionId } from './sections'
 
 const ICON: Record<SettingsSectionId, ReactNode> = {
   general: <Languages className="size-4" aria-hidden />,
@@ -27,6 +27,12 @@ export interface SettingsNavProps {
   openProfileId: string | null | undefined
   /** Opens one profile (a sub-item of Profiles). */
   onProfile: (id: string) => void
+  /** The tab of the open profile: Health's pages are listed under it while it is Screens. */
+  openProfileTab?: ProfileTab
+  /** The Health page open (null: Health closed, its pages not listed). */
+  healthPage?: HealthPage | null
+  /** Shows a Health page (the Screens tab, Health open on it); null closes the list. */
+  onHealthPage?: (page: HealthPage | null) => void
   query: string
   onQuery: (query: string) => void
   onSearchKey: (e: KeyboardEvent<HTMLInputElement>) => void
@@ -87,6 +93,7 @@ export function SettingsNav(props: SettingsNavProps) {
                               <span className="min-w-0 flex-1 truncate">{p.name || p.id}</span>
                               {p.id === props.activeProfileId && <span className="text-xs text-subtle">{t('settingsV2.nav.activeMark')}</span>}
                             </button>
+                            {open && props.openProfileTab === 'screens' && props.onHealthPage && <HealthNav page={props.healthPage ?? null} onPage={props.onHealthPage} />}
                           </li>
                         )
                       })}
@@ -106,5 +113,33 @@ export function SettingsNav(props: SettingsNavProps) {
         )
       })}
     </nav>
+  )
+}
+
+/**
+ * Health under the open profile's Screens: it opens into its pages (General, one per metric
+ * source, the metrics file). Closed, only Health shows; the current page is marked.
+ */
+function HealthNav({ page, onPage }: { page: HealthPage | null; onPage: (page: HealthPage | null) => void }) {
+  const { t } = useI18n()
+  const expanded = page !== null
+  return (
+    <div className="flex flex-col gap-0.5 pl-3" data-testid="settings-nav-health">
+      <button type="button" aria-expanded={expanded} onClick={() => onPage(expanded ? null : 'general')} data-testid="settings-nav-health-toggle" className={cn(itemClass(false), 'w-full')}>
+        <span className="text-subtle">{expanded ? <ChevronDown className="size-3.5" aria-hidden /> : <ChevronRight className="size-3.5" aria-hidden />}</span>
+        <span className="min-w-0 flex-1 truncate">{t('module.health')}</span>
+      </button>
+      {expanded && (
+        <ul className="flex flex-col gap-0.5 pl-4">
+          {HEALTH_PAGES.map((id) => (
+            <li key={id}>
+              <button type="button" aria-current={page === id ? 'page' : undefined} onClick={() => onPage(id)} data-testid={`settings-nav-health-${id}`} className={cn(itemClass(page === id), 'w-full')}>
+                <span className="min-w-0 flex-1 truncate">{t(HEALTH_PAGE_LABEL[id])}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }

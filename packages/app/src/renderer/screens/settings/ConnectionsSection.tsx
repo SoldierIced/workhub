@@ -9,11 +9,17 @@ import {
   findProvider,
   HEALTH_CONNECTION_SETTINGS,
   HEALTH_FLOOR_CHOICES,
+  METRIC_CONNECTION_SETTINGS,
+  METRIC_REFRESH_CHOICES,
+  MIXPANEL_AUTH,
+  MOENGAGE_AUTH,
+  metricRefreshMinutes,
   type Connection,
   type ConnectionKind,
   type SecretChange
 } from '@workhub/core'
 import type { ConfigSnapshot } from '@shared/api'
+import type { MetricsConnectionUse } from '@shared/metrics-api'
 import { Button, Input, Select, Spinner, Switch, Textarea } from '../../components/atoms'
 import { Card, Field, HelpTip, SwitchRow } from '../../components/molecules'
 import { DeleteButton, useUnsavedChanges, useUnsavedForm } from '../../components/organisms/UnsavedChanges'
@@ -26,8 +32,9 @@ import { isDirty, type SaveOutcome } from '../../lib/unsavedChanges'
 import { ProtectedBranchesRows } from '../ProtectedBranchesRows'
 import { SlackSettings } from '../SlackSettings'
 import { CONNECTIONS_ROW_IDS } from './connections-index'
-import { connectionProblem, connectionToSave, connectionUses, groupConnections, newConnection, type ConnectionGroupId } from './connections-model'
+import { connectionIdProblem, connectionProblem, connectionToSave, connectionUses, groupConnections, MIXPANEL_HOSTS, mixpanelAuthMode, mixpanelHost, moengageAuthMode, newConnection, withMixpanelAuthMode, type ConnectionGroupId } from './connections-model'
 import { ROW_HIGHLIGHT_MS } from './focusRow'
+import { MixpanelSignInField } from './MixpanelSignInField'
 import type { Run } from './run'
 import { fromLines, toLines, type SectionProps } from './shared'
 
@@ -53,7 +60,46 @@ const GROUP_TEXT: Record<ConnectionGroupId, { title: MessageKey; help: MessageKe
   },
   calendars: { title: 'settingsConnections.group.calendars', help: 'settingsConnections.group.calendarsHelp', rowId: CONNECTIONS_ROW_IDS.calendars, add: [{ provider: 'ics', label: 'settingsConnections.add.calendar' }] },
   slack: { title: 'settingsConnections.group.slack', help: 'settingsConnections.group.slackHelp', rowId: CONNECTIONS_ROW_IDS.slack, add: [] },
-  health: { title: 'settingsConnections.group.health', help: 'settingsConnections.group.healthHelp', rowId: CONNECTIONS_ROW_IDS.health, add: [{ provider: 'elastic-apm', label: 'settingsConnections.add.health' }] }
+  health: { title: 'settingsConnections.group.health', help: 'settingsConnections.group.healthHelp', rowId: CONNECTIONS_ROW_IDS.health, add: [{ provider: 'elastic-apm', label: 'settingsConnections.add.health' }] },
+  metrics: {
+    title: 'settingsConnections.group.metrics',
+    help: 'settingsConnections.group.metricsHelp',
+    rowId: CONNECTIONS_ROW_IDS.metrics,
+    add: [
+      { provider: 'mixpanel', label: 'settingsConnections.add.mixpanel' },
+      { provider: 'moengage', label: 'settingsConnections.add.moengage' }
+    ]
+  }
+}
+
+/** Which profiles' metrics files name which connections; read again when a file changes. Empty while unknown or when the bridge fails. */
+export function useMetricsUsage(): MetricsConnectionUse[] {
+  const [uses, setUses] = useState<MetricsConnectionUse[]>([])
+  useEffect(() => {
+    let alive = true
+    const load = () => {
+      try {
+        window.hub.metrics.usage().then(
+          (u) => alive && setUses(u),
+          () => undefined
+        )
+      } catch {
+        // No bridge (a window without it): the profiles' own picks are still listed.
+      }
+    }
+    load()
+    let off: (() => void) | undefined
+    try {
+      off = window.hub.metrics.onChanged(load)
+    } catch {
+      off = undefined
+    }
+    return () => {
+      alive = false
+      off?.()
+    }
+  }, [])
+  return uses
 }
 
 /** What the section has open: one connection's form (`id` null: a new one of `provider`). */
@@ -87,6 +133,7 @@ export function ConnectionsSection({ snap, run, initialId }: SectionProps & { in
   }, [initialId])
 
   const groups = groupConnections(config.connections)
+  const metricUses = useMetricsUsage()
   const editorFor = (c: Connection | null, kind: ConnectionKind, provider: string) => (
     <ConnectionEditor key={c?.id ?? `new:${provider}`} snap={snap} run={run} connection={c} kind={kind} provider={provider} focusSecret={c !== null && c.id === initialId} onClose={close} />
   )
@@ -119,7 +166,7 @@ export function ConnectionsSection({ snap, run, initialId }: SectionProps & { in
                   const isOpen = editing?.id === c.id
                   return (
                     <div key={c.id} data-testid="connection-card" data-connection={c.id}>
-                      <ConnectionRow connection={c} uses={<UsesLine snap={snap} id={c.id} />} expanded={isOpen} onToggle={() => open(isOpen ? null : { id: c.id, kind: c.kind })} />
+                      <ConnectionRow connection={c} uses={<UsesLine snap={snap} id={c.id} metricUses={metricUses} />} expanded={isOpen} onToggle={() => open(isOpen ? null : { id: c.id, kind: c.kind })} />
                       {isOpen && <div className="pb-3">{editorFor(c, c.kind, c.provider)}</div>}
                     </div>
                   )
@@ -160,10 +207,14 @@ export function ConnectionsSection({ snap, run, initialId }: SectionProps & { in
   )
 }
 
-/** "Used by Acme web · Pull requests, Side project · Pull requests", or that no profile uses it. */
-function UsesLine({ snap, id }: { snap: ConfigSnapshot; id: string }) {
+/** "Used by Acme web · Pull requests, Side project · Pull requests", or that no profile uses it (a metrics file naming it counts). */
+export function UsesLine({ snap, id, metricUses }: { snap: ConfigSnapshot; id: string; metricUses: readonly MetricsConnectionUse[] }) {
   const { t } = useI18n()
-  const uses = connectionUses(snap.config, id)
+  const uses = connectionUses(snap.config, id, metricUses)
+  // A metric source is not picked by a profile: a profile's metrics file names it by its id.
+  if (!uses.length && snap.config.connections.find((c) => c.id === id)?.kind === 'metrics') {
+    return <span data-testid="connection-used-by">{t('metrics.conn.usedByNone', { id })}</span>
+  }
   return (
     <span data-testid="connection-used-by">
       {uses.length ? t('settingsConnections.usedBy', { uses: uses.map((u) => t('settingsConnections.useItem', { profile: u.profileName, screen: t(u.screen) })).join(', ') }) : t('settingsConnections.usedByNone')}
@@ -171,7 +222,7 @@ function UsesLine({ snap, id }: { snap: ConfigSnapshot; id: string }) {
   )
 }
 
-function ConnectionRow({ connection: c, uses, expanded, onToggle }: { connection: Connection; uses: ReactNode; expanded: boolean; onToggle: () => void }) {
+export function ConnectionRow({ connection: c, uses, expanded, onToggle }: { connection: Connection; uses: ReactNode; expanded: boolean; onToggle: () => void }) {
   const { t } = useI18n()
   const name = c.name || c.id
   const provider = findProvider(c.provider)?.name ?? c.provider
@@ -247,7 +298,7 @@ export function ConnectionEditor({
 
   const save = async (): Promise<SaveOutcome> => {
     const c = current()
-    const gap = connectionProblem(c, secret, stored && !clearSecret)
+    const gap = connectionIdProblem(c, isNew, takenIds) ?? connectionProblem(c, secret, stored && !clearSecret)
     if (gap) {
       setProblem(gap)
       return { ok: false, problem: t(gap) }
@@ -287,7 +338,7 @@ export function ConnectionEditor({
       const r = await window.hub.plan.test(probe, secretChange())
       return setTest(r.ok ? { state: 'ok', text: t('plan.settings.testOk', { upcoming: r.upcoming, total: r.total }) } : { state: 'failed', text: `${t(CALENDAR_FAILURE_KEY[r.failure])}${r.detail ? ` (${r.detail})` : ''}` })
     }
-    const r = kind === 'health' ? await window.hub.health.test(probe, secretChange()) : await window.hub.tickets.test(probe, secretChange())
+    const r = kind === 'health' ? await window.hub.health.test(probe, secretChange()) : kind === 'metrics' ? await window.hub.metrics.test(probe, secretChange()) : await window.hub.tickets.test(probe, secretChange())
     setTest(r.ok ? { state: 'ok', text: t('settingsConnections.testOk', { account: r.account }) } : { state: 'failed', text: t('settingsConnections.testFailed', { error: r.error }) })
   }
 
@@ -310,7 +361,7 @@ export function ConnectionEditor({
   }
   const providerSelect = (choices: { value: string; label: string }[]) => (
     <Field label={t('settingsConnections.service')}>
-      <Select aria-label={t('settingsConnections.service')} value={draft.provider} disabled={!isNew} onChange={(v) => set({ provider: v })} options={choices} />
+      <Select aria-label={t('settingsConnections.service')} value={draft.provider} disabled={!isNew} onChange={(v) => set(kind === 'metrics' ? { provider: v, endpoint: undefined } : { provider: v })} options={choices} />
     </Field>
   )
 
@@ -383,6 +434,92 @@ export function ConnectionEditor({
               </>
             )}
             {refreshField('tracker')}
+          </>
+        )
+      }
+      case 'metrics': {
+        const mixpanel = draft.provider === 'mixpanel'
+        const authMode = mixpanelAuthMode(draft)
+        const host = mixpanelHost(draft)
+        const hosts: { value: string; label: string }[] = MIXPANEL_HOSTS.map((h) => ({ value: h.value, label: t(h.label) }))
+        // A host stored by hand (a proxy, a newer region) stays selectable instead of being replaced.
+        if (!hosts.some((h) => h.value === host)) hosts.push({ value: host, label: host })
+        return (
+          <>
+            {providerSelect([
+              { value: 'mixpanel', label: 'Mixpanel' },
+              { value: 'moengage', label: 'MoEngage' }
+            ])}
+            {nameField(t(mixpanel ? 'metrics.conn.name.mixpanel' : 'metrics.conn.name.moengage'))}
+            <Field label={t('settings.id')} hint={t(isNew ? 'metrics.conn.idHint' : 'metrics.conn.idFixedHint')}>
+              <Input aria-label={t('settings.id')} value={draft.id} onChange={(e) => set({ id: e.target.value })} readOnly={!isNew} placeholder={mixpanel ? 'acme-analytics' : 'acme-campaigns'} spellCheck={false} autoComplete="off" data-testid="metrics-connection-id" />
+            </Field>
+            {mixpanel ? (
+              <>
+                <Field label={t('settingsConnections.mixpanel.auth')} hint={t('settingsConnections.mixpanel.authHint')} className="col-span-2">
+                  <Select
+                    aria-label={t('settingsConnections.mixpanel.auth')}
+                    value={authMode}
+                    onChange={(v) => set(withMixpanelAuthMode(draft, v === MIXPANEL_AUTH.signIn ? MIXPANEL_AUTH.signIn : MIXPANEL_AUTH.serviceAccount))}
+                    options={[
+                      { value: MIXPANEL_AUTH.serviceAccount, label: t('settingsConnections.mixpanel.auth.serviceAccount') },
+                      { value: MIXPANEL_AUTH.signIn, label: t('settingsConnections.mixpanel.auth.signIn') }
+                    ]}
+                  />
+                </Field>
+                <Field label={t('metrics.conn.region')} hint={t('settingsConnections.mixpanel.regionHelp')} className="col-span-2">
+                  <Select aria-label={t('metrics.conn.region')} value={host} onChange={(v) => set({ endpoint: v })} options={hosts} />
+                </Field>
+                {authMode === MIXPANEL_AUTH.serviceAccount && (
+                  <Field label={t('metrics.conn.mixpanelUser')} hint={t('settingsConnections.mixpanel.userHelp')}>
+                    <Input aria-label={t('metrics.conn.mixpanelUser')} value={draft.settings[METRIC_CONNECTION_SETTINGS.username] ?? ''} onChange={(e) => setSetting(METRIC_CONNECTION_SETTINGS.username, e.target.value)} placeholder="reader.1a2b3c.mp-service-account" spellCheck={false} autoComplete="off" />
+                  </Field>
+                )}
+                <Field label={t('metrics.conn.projectId')} hint={t('settingsConnections.mixpanel.projectIdHelp')}>
+                  <Input aria-label={t('metrics.conn.projectId')} inputMode="numeric" value={draft.settings[METRIC_CONNECTION_SETTINGS.projectId] ?? ''} onChange={(e) => setSetting(METRIC_CONNECTION_SETTINGS.projectId, e.target.value)} placeholder="1234567" spellCheck={false} autoComplete="off" />
+                </Field>
+                {authMode === MIXPANEL_AUTH.serviceAccount ? (
+                  secretInput(t('metrics.conn.mixpanelSecret'), t('metrics.conn.mixpanelSecretHint'))
+                ) : (
+                  <MixpanelSignInField connectionId={isNew ? null : draft.id} saveFirst={async () => !dirty || (await save()).ok} />
+                )}
+              </>
+            ) : (
+              <>
+                <Field label={t('settingsConnections.moengage.auth')} hint={t('settingsConnections.moengage.authHint')} className="col-span-2">
+                  <Select
+                    aria-label={t('settingsConnections.moengage.auth')}
+                    value={moengageAuthMode(draft)}
+                    onChange={(v) => set(withMixpanelAuthMode(draft, v === MOENGAGE_AUTH.signIn ? MOENGAGE_AUTH.signIn : MOENGAGE_AUTH.key))}
+                    options={[
+                      { value: MOENGAGE_AUTH.key, label: t('settingsConnections.moengage.auth.key') },
+                      { value: MOENGAGE_AUTH.signIn, label: t('settingsConnections.moengage.auth.signIn') }
+                    ]}
+                  />
+                </Field>
+                {moengageAuthMode(draft) === MOENGAGE_AUTH.key ? (
+                  <>
+                    <Field label={t('metrics.conn.moengageHost')} hint={t('metrics.conn.moengageHostHint')} className="col-span-2">
+                      <Input aria-label={t('metrics.conn.moengageHost')} value={draft.endpoint ?? ''} onChange={(e) => set({ endpoint: e.target.value })} placeholder="https://api-01.moengage.com" spellCheck={false} autoComplete="off" />
+                    </Field>
+                    <Field label={t('metrics.conn.workspaceId')} hint={t('metrics.conn.workspaceIdHint')} className="col-span-2">
+                      <Input aria-label={t('metrics.conn.workspaceId')} value={draft.settings[METRIC_CONNECTION_SETTINGS.workspaceId] ?? ''} onChange={(e) => setSetting(METRIC_CONNECTION_SETTINGS.workspaceId, e.target.value)} placeholder="ABC123XYZ" spellCheck={false} autoComplete="off" />
+                    </Field>
+                    {secretInput(t('metrics.conn.moengageSecret'), t('metrics.conn.moengageSecretHint'))}
+                  </>
+                ) : (
+                  <MixpanelSignInField vendor="moengage" connectionId={isNew ? null : draft.id} saveFirst={async () => !dirty || (await save()).ok} />
+                )}
+              </>
+            )}
+            <Field label={t('settingsConnections.refresh')} hint={t('metrics.conn.refreshHint')}>
+              <Select
+                aria-label={t('settingsConnections.refresh')}
+                value={String(metricRefreshMinutes(draft))}
+                onChange={(v) => setSetting(METRIC_CONNECTION_SETTINGS.refreshMinutes, v)}
+                options={METRIC_REFRESH_CHOICES.map((m) => ({ value: String(m), label: t('settingsConnections.refreshMinutes', { count: m }) }))}
+              />
+            </Field>
           </>
         )
       }
@@ -481,7 +618,7 @@ export function ConnectionEditor({
     else setText(toLines(draft.settings))
     setAsText(!asText)
   }
-  const testable = kind === 'tracker' || kind === 'health' || kind === 'calendar'
+  const testable = kind === 'tracker' || kind === 'health' || kind === 'calendar' || kind === 'metrics'
 
   return (
     <div className="flex flex-col gap-4 rounded-md border border-accent/40 p-3" data-testid="connection-editor" data-kind={kind}>

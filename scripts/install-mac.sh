@@ -6,15 +6,18 @@
 #
 # WORKHUB_KEEP_RUNNING=1 swaps the bundle without quitting a running copy, which keeps its
 # sessions; the new version starts the next time the app is opened.
+# --fast builds only the app bundle (no DMG or ZIP installers), which is all an install needs.
 # --dry-run prints the steps and changes nothing.
 set -euo pipefail
 
 dry_run=false
+fast=false
 for arg in "$@"; do
   case "$arg" in
     --dry-run) dry_run=true ;;
-    -h | --help) echo "Usage: scripts/install-mac.sh [--dry-run]   (WORKHUB_KEEP_RUNNING=1 swaps the bundle without quitting)"; exit 0 ;;
-    *) echo "Unknown argument: $arg (usage: install-mac.sh [--dry-run])" >&2; exit 2 ;;
+    --fast) fast=true ;;
+    -h | --help) echo "Usage: scripts/install-mac.sh [--fast] [--dry-run]   (WORKHUB_KEEP_RUNNING=1 swaps the bundle without quitting)"; exit 0 ;;
+    *) echo "Unknown argument: $arg (usage: install-mac.sh [--fast] [--dry-run])" >&2; exit 2 ;;
   esac
 done
 
@@ -38,7 +41,7 @@ fi
 
 if $dry_run; then
   echo "dry run: nothing is built, quit or installed"
-  echo "1. build: npm run dist:mac -> $built"
+  if $fast; then echo "1. build: npm run dist:mac -- --dir (app bundle only) -> $built"; else echo "1. build: npm run dist:mac -> $built"; fi
   if [[ "$keep_running" == 1 ]]; then
     echo "2. WORKHUB_KEEP_RUNNING=1: copy to $target.new, move the old bundle aside, move the new one in, delete the old (no quit)"
   else
@@ -49,7 +52,7 @@ if $dry_run; then
   exit 0
 fi
 
-(cd "$root" && npm run dist:mac)
+if $fast; then (cd "$root" && npm run dist:mac -- --dir); else (cd "$root" && npm run dist:mac); fi
 [[ -d "$built" ]] || { echo "install-mac: $built was not built" >&2; exit 1; }
 
 # The running copy has to quit to be replaced (its sessions end; they can be resumed). It is

@@ -2,13 +2,14 @@ import { Copy, EyeOff } from 'lucide-react'
 import { useState } from 'react'
 import { flowKey, isSystemContainer, itemId, podStatusHeadline, type FlowDetails, type K8sEvent, type PodDetails, type PodIssue, type ServiceErrorCount, type ServiceErrorDetails, type ServiceReporting, type SlowTransaction } from '@workhub/core'
 import type { HealthEnvironmentView } from '@shared/health-api'
+import { formatMinutes } from '@shared/duration'
 import { Badge, Button } from '../../components/atoms'
 import { Card, CardBody, CardHeader, useToast } from '../../components/molecules'
 import { useI18n } from '../../i18n/I18nProvider'
-import { formatMs, formatRate, groupTitle, infraRequest, leadGroupText, noPodMetrics, POD_LABEL, POD_TONE, shortType, TREND_LABEL, TREND_TONE, whyText } from '../../lib/health'
+import { formatMs, formatRate, groupTitle, infraRequest, leadGroup, noPodMetrics, POD_LABEL, POD_TONE, shortType, TREND_LABEL, TREND_TONE, whyText } from '../../lib/health'
 import { cn } from '../../lib/cn'
 import { relativeTime } from '../../lib/pullRequests'
-import { DetailFooter, Disclosure, InvestigateButton, KibanaLink, PickRow, useHealthDetail } from './HealthRows'
+import { DetailFooter, Disclosure, InvestigateButton, KibanaLink, LeadSentence, PickRow, TypeName, useHealthDetail } from './HealthRows'
 import { FlowDetailsView } from './FlowDetailsView'
 
 const Empty = ({ children }: { children: string }) => <p className="text-sm text-subtle">{children}</p>
@@ -22,13 +23,13 @@ export function ErrorDetail({ entry, env, className }: { entry: ServiceErrorCoun
   const details = useHealthDetail<ServiceErrorDetails>({ kind: 'errors', service: entry.service }, true)
   const hours = env.errorWindowHours
   const groups = details.value?.groups
-  const lead = groups ? leadGroupText(groups, entry.stats.recent, i18n) : null
+  const lead = groups ? leadGroup(groups, entry.stats.recent, i18n) : null
   return (
     <div className={cn('flex flex-col gap-2 text-sm', className)}>
       <p>{whyText(entry.stats, hours, i18n)}</p>
       {lead && (
         <p className="text-xs text-muted">
-          {lead}
+          <LeadSentence lead={lead} />
           {groups?.[0]?.isNew && groups[0].firstSeen !== undefined ? ` ${t('health.errors.newSince', { time: relativeTime(groups[0].firstSeen, Date.now(), i18n.locale) })}` : ''}
         </p>
       )}
@@ -41,8 +42,8 @@ export function ErrorDetail({ entry, env, className }: { entry: ServiceErrorCoun
             {groups.map((g) => (
               <div key={g.groupingKey} className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate" title={g.exceptionType ?? groupTitle(g)}>
-                    <span className="font-semibold">{shortType(groupTitle(g))}</span>
+                  <p className="truncate" title={groupTitle(g)}>
+                    <TypeName name={shortType(groupTitle(g))} className="font-semibold" />
                     <span className="text-muted">
                       {' · '}
                       {[
@@ -335,7 +336,7 @@ export function SilentRow({ service: s, url }: { service: ServiceReporting; url:
     <PickRow id={itemId('silent', s.service)} label={s.service}>
       <div className="flex items-center gap-2 text-sm">
         <span className="min-w-0 flex-1 truncate font-medium">{s.service}</span>
-        <Badge tone="warning">{t('health.reporting.silent', { minutes: s.silentMinutes })}</Badge>
+        <Badge tone="warning">{t('health.reporting.silent', { duration: formatMinutes(s.silentMinutes, t) })}</Badge>
         <KibanaLink url={url} label={t('health.kibana.service', { service: s.service })} />
         <InvestigateButton rowKey={itemId('silent', s.service)} row={{ kind: 'silent', service: s }} compact />
       </div>

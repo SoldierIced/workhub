@@ -17,7 +17,7 @@ export const STORAGE_ROW_TABLES: Record<StorageGroup, readonly string[]> = {
   historyIndex: ['history_index'],
   events: ['pr_events', 'ticket_events', 'automation_runs'],
   pullRequests: ['merged_prs', 'merged_found', 'merged_coverage'],
-  state: ['kv_state', 'flow_maps', 'flow_history_measures', 'flow_history_hours']
+  state: ['kv_state', 'flow_maps', 'flow_history_measures', 'flow_history_hours', 'metric_sets', 'metric_history_heads', 'metric_history_days']
 }
 
 export interface StorageGroupStats {

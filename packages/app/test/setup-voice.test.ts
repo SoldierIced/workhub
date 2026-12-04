@@ -70,7 +70,7 @@ describe('recheckOnFocus', () => {
 
 describe('SetupService', () => {
   const config: WorkhubConfig = {
-    version: 8,
+    version: 9,
     connections: [],
     agents: [],
     accounts: [{ id: 'work', agentId: 'claude', name: 'Work', configDir: '/tmp/workhub-test-claude-work' }],

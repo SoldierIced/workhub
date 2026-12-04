@@ -168,8 +168,76 @@ export function appTokens(th: TerminalThemeDef): Record<string, string> {
     '--wh-warning-soft': alpha(warning, soft),
     '--wh-danger-soft': alpha(danger, soft),
     '--wh-info-soft': alpha(info, soft),
-    '--wh-focus': accent
+    '--wh-focus': accent,
+    ...chartTokens(th)
   }
+}
+
+/** The app's own chart series (styles.css), for a theme whose palette cannot tell eight series apart. */
+const OWN_SERIES = {
+  dark: ['#3987e5', '#d95926', '#1797b3', '#c98500', '#d55181', '#0ca30c', '#9085e9', '#e66767'],
+  light: ['#2a78d6', '#d4582a', '#0a84a3', '#a87300', '#c74b82', '#2f8a1f', '#6250d6', '#d63c3b']
+} as const
+
+/** A chart mark must read on its surface: 3:1, as the app's own palette was checked. */
+export const CHART_MARK_CONTRAST = 3
+
+/** `color` moved towards white (on a dark surface) or black until it reads on the surface. */
+function legible(color: string, surface: string): string {
+  const pole = luminance(surface) < 0.5 ? '#ffffff' : '#000000'
+  let out = color
+  for (let i = 0; i < 20 && contrast(out, surface) < CHART_MARK_CONTRAST; i++) out = mix(out, pole, 0.12)
+  return out
+}
+
+/** How far apart two colors are, 0 (the same) to about 441. */
+function distance(a: string, b: string): number {
+  const ca = rgb(a)
+  const cb = rgb(b)
+  return Math.hypot(ca[0] - cb[0], ca[1] - cb[1], ca[2] - cb[2])
+}
+
+/** Two series closer than this read as one. */
+const SERIES_MIN_DISTANCE = 36
+
+/**
+ * The chart tokens of a theme, so charts follow "use the theme across the app": eight series from
+ * its ANSI hues in the order of the app's own palette (blue, orange, cyan, yellow, magenta, green,
+ * violet, red), the text that goes on each, the neutral of "Other", a five step ramp of its blue
+ * (the first step the most prominent) and the chart chrome. Every mark reads on the theme's
+ * surface; a palette that cannot tell eight series apart keeps the app's own series.
+ */
+export function chartTokens(th: TerminalThemeDef): Record<string, string> {
+  const bg = th.background
+  const fg = th.foreground
+  const dark = isDarkTheme(th)
+  const p = th.palette
+  const surface = mix(bg, fg, dark ? 0.04 : 0.02)
+  const first = (...candidates: (string | undefined)[]): string => candidates.find((c): c is string => Boolean(c) && contrast(c!, surface) >= CHART_MARK_CONTRAST) ?? candidates.find((c): c is string => Boolean(c)) ?? fg
+  const blue = first(p[4], p[12])
+  const red = first(p[1], p[9])
+  const yellow = first(p[3], p[11])
+  const magenta = first(p[5], p[13])
+  const themed = [blue, mix(red, yellow, 0.5), first(p[6], p[14]), yellow, magenta, first(p[2], p[10]), mix(blue, magenta, 0.5), red].map((c) => legible(c, surface))
+  const apart = themed.every((c, i) => themed.every((other, j) => j <= i || distance(c, other) >= SERIES_MIN_DISTANCE))
+  const series = apart ? themed : OWN_SERIES[dark ? 'dark' : 'light'].map((c) => legible(c, surface))
+  const ramp = [mix(blue, fg, 0.6), mix(blue, fg, 0.3), blue, mix(blue, bg, 0.25), mix(blue, bg, 0.45)].map((c) => legible(c, surface))
+  const tip = dark ? mix(bg, fg, 0.16) : mix(fg, bg, 0.08)
+  // The theme's own text when it reads on the tooltip; a low-contrast theme gets black or white.
+  const wanted = dark ? fg : bg
+  const tipText = contrast(wanted, tip) >= 4.5 ? wanted : contrast(tip, '#000000') >= contrast(tip, '#ffffff') ? '#000000' : '#ffffff'
+  const out: Record<string, string> = {}
+  series.forEach((c, i) => {
+    out[`--wh-series-${i + 1}`] = c
+    out[`--wh-series-ink-${i + 1}`] = contrast(c, '#000000') >= contrast(c, '#ffffff') ? '#000000' : '#ffffff'
+  })
+  out['--wh-series-other'] = legible(mix(fg, bg, 0.5), surface)
+  ramp.forEach((c, i) => (out[`--wh-ramp-${i + 1}`] = c))
+  out['--wh-chart-track'] = mix(surface, fg, dark ? 0.09 : 0.06)
+  out['--wh-chart-tip'] = tip
+  out['--wh-chart-tip-text'] = tipText
+  out['--wh-chart-tip-muted'] = mix(tipText, tip, 0.3)
+  return out
 }
 
 /** Every token `appTokens` sets, to clear them when theming the app is turned off. */

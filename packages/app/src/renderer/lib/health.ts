@@ -126,21 +126,51 @@ export function whyText(stats: TrendStats & { state: TrendState }, hours: number
   }
 }
 
-/** `System.NullReferenceException` -> `NullReferenceException`; a type with spaces is left whole. */
+/** What separates the parts of a qualified type name: `.` (.NET, Java), `\` (PHP), `::` (Ruby, C++), `/` (Go). */
+const TYPE_SEPARATOR = /\\|::|\.|\//
+
+/**
+ * A qualified type name split into its short name and its namespace:
+ * `Acme\Billing\Exception\PaymentException` -> `PaymentException` in `Acme\Billing\Exception`.
+ * A name with spaces is a sentence, not a type: it is left whole, with no namespace.
+ */
+export function splitType(type: string): { name: string; namespace: string } {
+  const trimmed = type.trim()
+  if (trimmed.includes(' ')) return { name: trimmed, namespace: '' }
+  const parts = trimmed.split(TYPE_SEPARATOR)
+  const name = parts.filter(Boolean).pop() ?? trimmed
+  const end = trimmed.lastIndexOf(name)
+  const namespace = trimmed.slice(0, end).replace(/(\\|::|\.|\/)+$/, '')
+  return { name, namespace }
+}
+
+/** `System.NullReferenceException` or `Acme\Billing\PaymentException` -> the last part; a type with spaces is left whole. */
 export function shortType(type: string): string {
-  if (type.includes(' ')) return type
-  return type.split('.').filter(Boolean).pop() ?? type
+  return splitType(type).name
 }
 
 export const groupTitle = (g: Pick<ErrorGroup, 'exceptionType' | 'culprit' | 'groupingKey'>): string => g.exceptionType ?? g.culprit ?? g.groupingKey.slice(0, 8)
 
-/** What the top group explains: "NullReferenceException at POST /orders is 81% of them." Null without groups. */
-export function leadGroupText(groups: ErrorGroup[], total: number, w: Words): string | null {
+/**
+ * What the top group explains, in parts so the type can be drawn as code: the words before it, its
+ * short name, its full name (for a tooltip) and the words after it. Null without groups.
+ */
+export function leadGroup(groups: ErrorGroup[], total: number, w: Words): { before: string; type: string; fullType: string; after: string } | null {
   const top = groups[0]
   if (!top || total <= 0) return null
   const share = formatRate(Math.min(top.recent / total, 1))
-  const type = shortType(groupTitle(top))
-  return top.endpoint ? w.t('health.errors.lead', { type, endpoint: top.endpoint, share }) : w.t('health.errors.leadNoEndpoint', { type, share })
+  const fullType = groupTitle(top)
+  // The type is left out of the interpolation, so its placeholder marks where it goes.
+  const text = top.endpoint ? w.t('health.errors.lead', { endpoint: top.endpoint, share }) : w.t('health.errors.leadNoEndpoint', { share })
+  const at = text.indexOf('{type}')
+  if (at < 0) return { before: `${text} `, type: shortType(fullType), fullType, after: '' }
+  return { before: text.slice(0, at), type: shortType(fullType), fullType, after: text.slice(at + '{type}'.length) }
+}
+
+/** What the top group explains: "NullReferenceException at POST /orders is 81% of them." Null without groups. */
+export function leadGroupText(groups: ErrorGroup[], total: number, w: Words): string | null {
+  const lead = leadGroup(groups, total, w)
+  return lead ? `${lead.before}${lead.type}${lead.after}` : null
 }
 
 /** What "Copy request for infra" copies, for a person at infra, in the interface language. */

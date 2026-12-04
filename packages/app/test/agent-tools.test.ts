@@ -50,7 +50,7 @@ describe("Workhub's MCP server for a session", () => {
 describe('Workhub skills in a Claude folder', () => {
   it('ships the repo skills', () => {
     const names = bundledSkills(resolve(__dirname, '../../../skills')).map((s) => s.name)
-    expect(names).toEqual(expect.arrayContaining(['workhub-analytics', 'workhub-automations', 'workhub-board', 'workhub-cooking', 'workhub-flow-map', 'workhub-plan', 'workhub-sessions']))
+    expect(names).toEqual(expect.arrayContaining(['workhub-analytics', 'workhub-automations', 'workhub-board', 'workhub-cooking', 'workhub-flow-map', 'workhub-metrics', 'workhub-plan', 'workhub-sessions']))
   })
 
   it('installs, updates and removes only its own copies', () => {
@@ -86,6 +86,7 @@ describe('the claude commands of the Workhub tools', () => {
       config: async () => config,
       home: '/tmp/acme-home',
       skillsDir: tmp(),
+      ownSkillsDir: join(tmp(), 'skills-own'),
       node: '/app/Workhub',
       script: '/x.mjs',
       socket: () => '/d/control.sock',
@@ -109,6 +110,7 @@ describe('the claude commands of the Workhub tools', () => {
       config: async () => config,
       home: '/tmp/acme-home',
       skillsDir: tmp(),
+      ownSkillsDir: join(tmp(), 'skills-own'),
       node: '/app/Workhub',
       script: '/x.mjs',
       socket: () => '/d/control.sock',
@@ -157,6 +159,7 @@ describe('Workhub skills for the other agents', () => {
       config: async () => emptyConfig(),
       home,
       skillsDir: shipped,
+      ownSkillsDir: join(tmp(), 'skills-own'),
       node: '/app/Workhub',
       script: '/x.mjs',
       socket: () => null,

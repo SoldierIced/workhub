@@ -74,6 +74,29 @@ export function KibanaLink({ url, label }: { url: string | null | undefined; lab
   )
 }
 
+/**
+ * An exception type inside a sentence: its short name in the code style, the full qualified name
+ * (`Acme\Billing\Exception\PaymentException`) in its tooltip, so a long path never wraps the text.
+ */
+export function TypeName({ name, full, className }: { name: string; full?: string; className?: string }) {
+  return (
+    <code className={cn('rounded-[4px] border border-border bg-surface px-1 py-px font-mono text-[0.88em] font-medium text-text [overflow-wrap:anywhere]', className)} title={full && full !== name ? full : undefined} data-testid="health-type-name">
+      {name}
+    </code>
+  )
+}
+
+/** What the top error group explains, with its type drawn by `TypeName`: "PaymentException at POST /orders is 60% of them." */
+export function LeadSentence({ lead }: { lead: { before: string; type: string; fullType: string; after: string } }) {
+  return (
+    <>
+      {lead.before}
+      <TypeName name={lead.type} full={lead.fullType} />
+      {lead.after}
+    </>
+  )
+}
+
 /** "Investigate with Claude" at the end of a row; icon only where the row is narrow. */
 export function InvestigateButton({ rowKey, row, compact }: { rowKey: string; row: HealthRow; compact?: boolean }) {
   const { t } = useI18n()

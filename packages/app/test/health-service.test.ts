@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { emptyConfig, RETYPE_SECRET_TO_TEST, type Connection, type HealthEnvironment, type Profile, type SecretStore, type WorkhubConfig, DEFAULT_HEALTH_THRESHOLDS, DEFAULT_HEALTH_FLOOR_MINUTES, DEFAULT_OPTIONS } from '@workhub/core'
 import type { HttpClient, HttpRequest } from '@workhub/adapters/http'
+import { SqliteFlowMaps } from '@workhub/adapters/sqlite-store'
+import { FlowHistoryStore } from '../src/main/flow-history'
+import { openTestDb } from './test-db'
 import { buildHealthProvider, HEALTH_DETAIL_LIFETIME_MS, HEALTH_MIN_GAP_MS, HEALTH_RETRY_GAP_MS, HealthService, tlsOf } from '../src/main/health-service'
 
 const elastic: Connection = { id: 'es', kind: 'health', provider: 'elastic-apm', endpoint: 'https://es.example.test:9200', secretRef: 'connection/es', settings: {} }
@@ -243,5 +246,79 @@ describe('HealthService', () => {
     expect(c.calls).toEqual([])
     expect((await s.test({ ...elastic, secretRef: 'connection/other' }, { action: 'keep' })).ok).toBe(true)
     expect(c.calls.map((r) => r.headers['Authorization'])).toEqual(['ApiKey stored-key'])
+  })
+})
+
+describe('HealthService flow-map readings with metric parts', () => {
+  const metricNode = { id: 'orders', lane: 'app', label: 'Orders created', measure: { type: 'metric', id: 'orders.created' } }
+  const apmNode = { id: 'bff', lane: 'app', label: 'shop-bff', measure: { type: 'apm.transaction', service: 'shop-bff', transaction: 'POST /checkout' } }
+  const flow = (id: string, nodes: object[]) => ({ version: 1, id, name: id, lanes: [{ id: 'app', label: 'App' }], nodes })
+  const reading = { id: 'orders.created', label: 'Orders created', kind: 'count' as const, today: 4, yesterday: 5, days: [{ day: '2026-01-14', value: 5 }, { day: '2026-01-15', value: 4 }], fetchedAt: 1 }
+
+  function build(opts: { http?: HttpClient; connections?: Connection[]; metrics?: ReturnType<typeof vi.fn> | undefined } = {}) {
+    const db = openTestDb()
+    const flowMaps = new SqliteFlowMaps(db)
+    flowMaps.put('mixed', JSON.stringify(flow('mixed', [apmNode, metricNode])))
+    flowMaps.put('only-metric', JSON.stringify(flow('only-metric', [metricNode])))
+    flowMaps.put('only-apm', JSON.stringify(flow('only-apm', [apmNode])))
+    const config: WorkhubConfig = { ...emptyConfig(), connections: opts.connections ?? [elastic], profiles: [profile()], activeProfileId: 'work' }
+    const secrets: SecretStore = { get: async () => 'key', set: async () => {}, delete: async () => {}, has: async () => true }
+    const now = Date.UTC(2026, 0, 15, 12, 30)
+    const flowMetrics = opts.metrics ?? vi.fn(async (_p: string, _e: string, map: { nodes: { id: string; measure?: { type: string } }[] }) => ({
+      metrics: Object.fromEntries(map.nodes.filter((n) => n.measure?.type === 'metric').map((n) => [n.id, reading])),
+      errors: {}
+    }))
+    const service = new HealthService({ configuration: { current: async () => config } as never, secrets, demo: false, httpFor: () => opts.http ?? cluster().http, now: () => now, flowMaps, flowHistory: new FlowHistoryStore(db, () => now), flowMetrics: flowMetrics as never })
+    return { service, flowMetrics }
+  }
+
+  it('merges the metric parts into the reading next to the APM parts', async () => {
+    const { service, flowMetrics } = build()
+    const result = await service.flowMap('work', 'dev', 'mixed', 24)
+    expect(result.ok && result.reading?.metrics).toEqual({ orders: reading })
+    expect(result.ok && result.reading?.nodes['bff']).toBeDefined()
+    expect(flowMetrics).toHaveBeenCalledWith('work', 'dev', expect.objectContaining({ id: 'mixed' }))
+  })
+
+  it('carries the errors of metric parts into the reading', async () => {
+    const { service } = build({ metrics: vi.fn(async () => ({ metrics: {}, errors: { orders: 'metric:notRead' } })) })
+    const result = await service.flowMap('work', 'dev', 'mixed', 24)
+    expect(result.ok && result.reading?.errors['orders']).toBe('metric:notRead')
+    expect(result.ok && result.reading?.metrics).toEqual({})
+  })
+
+  it('answers a map of only metric parts with a reading, from the stored view too', async () => {
+    const { service } = build()
+    const full = await service.flowMap('work', 'dev', 'only-metric', 24)
+    expect(full.ok && full.reading?.metrics).toEqual({ orders: reading })
+    const stored = await service.flowMap('work', 'dev', 'only-metric', 24, false, true)
+    expect(stored.ok && stored.reading?.metrics).toEqual({ orders: reading })
+  })
+
+  it('still answers with the metrics when the cluster cannot be reached, and says why the APM part has nothing', async () => {
+    const down: HttpClient = async () => ({ status: 401, text: '{"error":"no"}' })
+    const { service } = build({ http: down })
+    const result = await service.flowMap('work', 'dev', 'mixed', 24)
+    expect(result.ok).toBe(true)
+    expect(result.ok && result.reading?.metrics).toEqual({ orders: reading })
+    expect(result.ok && result.reading?.errors['bff']).toBeTruthy()
+    // Without metric parts the same cluster still fails the whole read, as before.
+    const plain = await service.flowMap('work', 'dev', 'only-apm', 24)
+    expect(plain.ok).toBe(false)
+  })
+
+  it('does not ask for metrics for a map without metric parts', async () => {
+    const { service, flowMetrics } = build()
+    const result = await service.flowMap('work', 'dev', 'only-apm', 24)
+    expect(result.ok && result.reading?.metrics).toBeUndefined()
+    expect(flowMetrics).not.toHaveBeenCalled()
+  })
+
+  it('gives no reading to a profile without a Health connection', async () => {
+    const { service, flowMetrics } = build({ connections: [] })
+    const result = await service.flowMap('work', 'dev', 'only-metric', 24)
+    expect(result).toMatchObject({ ok: true, map: { id: 'only-metric' } })
+    expect(result.ok && result.reading).toBeUndefined()
+    expect(flowMetrics).not.toHaveBeenCalled()
   })
 })

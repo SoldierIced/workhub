@@ -35,8 +35,15 @@ import { ModuleOffNote } from './settings/shared'
 
 const THRESHOLD_KEYS = Object.keys(HEALTH_THRESHOLD_RANGES) as (keyof typeof HEALTH_THRESHOLD_RANGES)[]
 
-/** Settings → Health: the Elasticsearch connection of a profile (the active one unless given), its refresh interval and the environments to watch. */
-export function HealthSettings({ snap, run, focusSecret, profileId, onOpenModules }: { snap: ConfigSnapshot; run: Run; focusSecret?: boolean; profileId?: string | null; onOpenModules?: () => void }) {
+/**
+ * Settings → Health: the Elasticsearch connection of a profile (the active one unless given), its
+ * refresh interval and the environments to watch. `part` shows one half: the connection (the
+ * Elastic page) or the environments and alert rules (the General page); each half saves on its own
+ * and reports a draft only for what it shows.
+ */
+export function HealthSettings({ snap, run, focusSecret, profileId, onOpenModules, part = 'all' }: { snap: ConfigSnapshot; run: Run; focusSecret?: boolean; profileId?: string | null; onOpenModules?: () => void; part?: 'all' | 'connection' | 'general' }) {
+  const showConnection = part !== 'general'
+  const showGeneral = part !== 'connection'
   const { t } = useI18n()
   const profile = snap.config.profiles.find((p) => p.id === (profileId ?? snap.config.activeProfileId))
   const connection = snap.config.connections.find((c) => c.id === profile?.connections.health)
@@ -70,9 +77,9 @@ export function HealthSettings({ snap, run, focusSecret, profileId, onOpenModule
 
   const connectionSave = useRef<() => Promise<SaveOutcome>>(async () => ({ ok: true }))
   const environmentsSave = useRef<() => Promise<SaveOutcome>>(async () => ({ ok: true }))
-  useUnsavedForm({ dirty: profile !== undefined && isDirty(connBaseline, form), draft: form, save: () => connectionSave.current(), discard: () => setForm(connBaseline) })
+  useUnsavedForm({ dirty: showConnection && profile !== undefined && isDirty(connBaseline, form), draft: form, save: () => connectionSave.current(), discard: () => setForm(connBaseline) })
   useUnsavedForm({
-    dirty: profile !== undefined && isDirty(envBaseline, { refresh, envs }),
+    dirty: showGeneral && profile !== undefined && isDirty(envBaseline, { refresh, envs }),
     draft: { refresh, envs },
     save: () => environmentsSave.current(),
     discard: () => {
@@ -152,8 +159,8 @@ export function HealthSettings({ snap, run, focusSecret, profileId, onOpenModule
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-base text-muted">{t('health.settings.intro')}</p>
-      {demo && <p className="rounded-md bg-warning-soft px-3 py-2 text-sm text-warning">{t('health.settings.demoNote')}</p>}
+      {showConnection && <p className="text-base text-muted">{t('health.settings.intro')}</p>}
+      {demo && showConnection && <p className="rounded-md bg-warning-soft px-3 py-2 text-sm text-warning">{t('health.settings.demoNote')}</p>}
       {formError && (
         <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
           {t(formError)}
@@ -163,27 +170,28 @@ export function HealthSettings({ snap, run, focusSecret, profileId, onOpenModule
       {/* The module switch lives in Settings → Modules and screens. */}
       {!profile.modules.health && onOpenModules && <ModuleOffNote module="health" onOpenModules={onOpenModules} />}
 
-      <Card>
-        <CardHeader title={t('health.settings.connection')} help={t('help.health.connection')} />
-        <CardBody className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 gap-4">
-            <Field label={t('health.settings.url')} hint={t('health.settings.urlHint')} className="col-span-2" error={fieldError('health.settings.missing.url')}>
-              <Input value={form.url} onChange={(e) => setConn({ url: e.target.value })} placeholder="https://elastic.example.com:9200" spellCheck={false} autoComplete="off" />
-            </Field>
-            <Field label={t('health.settings.auth')}>
-              <Select
-                value={form.auth}
-                onChange={(v) => setConn({ auth: v === 'basic' ? 'basic' : 'apiKey' })}
-                options={[
-                  { value: 'apiKey', label: t('health.settings.auth.apiKey') },
-                  { value: 'basic', label: t('health.settings.auth.basic') }
-                ]}
-              />
-            </Field>
-            {form.auth === 'basic' && (
-              <Field label={t('health.settings.username')} error={fieldError('health.settings.missing.user')}>
-                <Input value={form.username} onChange={(e) => setConn({ username: e.target.value })} spellCheck={false} autoComplete="off" />
+      {showConnection && (
+        <Card>
+          <CardHeader title={t('health.settings.connection')} help={t('help.health.connection')} />
+          <CardBody className="flex flex-col gap-4">
+            <div className="grid grid-cols-2 gap-4">
+              <Field label={t('health.settings.url')} hint={t('health.settings.urlHint')} className="col-span-2" error={fieldError('health.settings.missing.url')}>
+                <Input value={form.url} onChange={(e) => setConn({ url: e.target.value })} placeholder="https://elastic.example.com:9200" spellCheck={false} autoComplete="off" />
               </Field>
+              <Field label={t('health.settings.auth')}>
+                <Select
+                  value={form.auth}
+                  onChange={(v) => setConn({ auth: v === 'basic' ? 'basic' : 'apiKey' })}
+                  options={[
+                    { value: 'apiKey', label: t('health.settings.auth.apiKey') },
+                    { value: 'basic', label: t('health.settings.auth.basic') }
+                  ]}
+                />
+              </Field>
+              {form.auth === 'basic' && (
+                <Field label={t('health.settings.username')} error={fieldError('health.settings.missing.user')}>
+                  <Input value={form.username} onChange={(e) => setConn({ username: e.target.value })} spellCheck={false} autoComplete="off" />
+                </Field>
             )}
             <Field label={form.auth === 'basic' ? t('health.settings.secret.basic') : t('health.settings.secret.apiKey')} className={form.auth === 'basic' ? 'col-span-2' : ''} error={fieldError('health.settings.missing.secret')}>
               <Input type="password" autoFocus={focusSecret} value={form.secret} onChange={(e) => setConn({ secret: e.target.value })} placeholder={stored ? t('health.settings.secretStored') : ''} autoComplete="off" />
@@ -218,111 +226,116 @@ export function HealthSettings({ snap, run, focusSecret, profileId, onOpenModule
           </div>
         </CardBody>
       </Card>
+      )}
 
-      <Card>
-        <CardHeader
-          title={t('health.settings.environments')}
-          help={t('help.health.environments')}
-          actions={
-            <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" aria-hidden />} onClick={addEnv} disabled={!editable}>
-              {t('health.settings.addEnvironment')}
-            </Button>
-          }
-        />
-        <CardBody className="flex flex-col gap-4">
-          <p className="text-xs text-subtle">{t('health.settings.environmentsNote')}</p>
-          <Field label={t('health.settings.refresh')} className="max-w-48">
-            <Select
-              value={String(refresh)}
-              onChange={(v) => setRefresh(Number(v))}
-              options={HEALTH_REFRESH_CHOICES.map((m) => ({ value: String(m), label: t('health.settings.refreshMinutes', { count: m }) }))}
-            />
-          </Field>
-          <Field label={t('health.settings.floor')} hint={t('health.settings.floorHint')} className="max-w-96">
-            <Select
-              value={String(appOptions(snap.config).healthRefreshFloorMinutes)}
-              onChange={(v) => void run(() => window.hub.config.saveOptions({ healthRefreshFloorMinutes: Number(v) }))}
-              disabled={!editable}
-              options={HEALTH_FLOOR_CHOICES.map((m) => ({ value: String(m), label: t('health.settings.refreshMinutes', { count: m }) }))}
-            />
-          </Field>
-          {envs.length === 0 && <EmptyState compact title={t('health.settings.noEnvironments')} />}
-          {envs.map((e, i) => (
-            <details key={e.id} open={envs.length === 1 || !e.name} className="rounded-md border border-border">
-              <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-base font-medium">
-                <span className="flex-1">{e.name || t('health.settings.envName')}</span>
-                <button
-                  type="button"
-                  aria-label={t('health.settings.removeEnvironment', { name: e.name || e.id })}
-                  className="inline-flex size-6 items-center justify-center rounded-sm text-subtle hover:bg-danger-soft hover:text-danger"
-                  onClick={(ev) => {
-                    ev.preventDefault()
-                    setEnvs((all) => all.filter((_, j) => j !== i))
-                  }}
-                >
-                  <Trash2 className="size-3.5" aria-hidden />
-                </button>
-              </summary>
-              <div className="grid grid-cols-2 gap-4 border-t border-border p-3">
-                <Field label={t('health.settings.envName')} error={formError === 'health.settings.invalidEnvironment' && !e.name.trim() ? t('health.settings.invalidEnvironment') : undefined}>
-                  <Input value={e.name} onChange={(ev) => updateEnv(i, { name: ev.target.value, id: e.id.startsWith('environment') ? environmentId(ev.target.value, envs.filter((_, j) => j !== i).map((x) => x.id)) : e.id })} />
-                </Field>
-                <Field label={t('health.settings.envValues')} hint={t('health.settings.envValuesHint')}>
-                  <Input value={e.values} onChange={(ev) => updateEnv(i, { values: ev.target.value })} placeholder="prod, production" spellCheck={false} />
-                </Field>
-                <Field label={t('health.settings.indexErrors')}>
-                  <Input value={e.errors} onChange={(ev) => updateEnv(i, { errors: ev.target.value })} placeholder="logs-apm.error-*" spellCheck={false} className="font-mono" />
-                </Field>
-                <Field label={t('health.settings.indexTraces')}>
-                  <Input value={e.traces} onChange={(ev) => updateEnv(i, { traces: ev.target.value })} placeholder="traces-apm-*" spellCheck={false} className="font-mono" />
-                </Field>
-                <Field label={t('health.settings.indexMetrics')}>
-                  <Input value={e.metrics} onChange={(ev) => updateEnv(i, { metrics: ev.target.value })} placeholder="metrics-apm.internal-*" spellCheck={false} className="font-mono" />
-                </Field>
-                <div className="flex items-end">
-                  <Button size="sm" variant="ghost" onClick={() => setEnvs((all) => all.map((x, j) => (j === i ? withStockIndices(x) : x)))}>
-                    {t('health.settings.useStock')}
-                  </Button>
-                </div>
-                <Field label={t('health.settings.k8sSuffix')} hint={t('health.settings.k8sSuffixHint')}>
-                  <Input value={e.k8sSuffix} onChange={(ev) => updateEnv(i, { k8sSuffix: ev.target.value })} spellCheck={false} className="font-mono" />
-                </Field>
-                <Field label={t('health.settings.kibana')} hint={t('health.settings.kibanaHint')}>
-                  <Input value={e.kibana} onChange={(ev) => updateEnv(i, { kibana: ev.target.value })} placeholder="https://kibana.example.com" spellCheck={false} />
-                </Field>
-                <div className="col-span-2">
-                  <SwitchRow label={t('health.settings.kubeState')} hint={t('health.settings.kubeStateHint')}>
-                    <Switch checked={e.kubeState} onChange={(on) => updateEnv(i, { kubeState: on })} />
-                  </SwitchRow>
-                </div>
-                <details className="col-span-2">
-                  <summary className="cursor-pointer text-sm font-medium text-muted">{t('health.settings.thresholds')}</summary>
-                  <div className="mt-3 grid grid-cols-2 gap-4">
-                    {THRESHOLD_KEYS.map((key) => (
-                      <Field key={key} label={t(`health.settings.threshold.${key}` as MessageKey)}>
-                        <Input
-                          type="number"
-                          min={HEALTH_THRESHOLD_RANGES[key][0]}
-                          max={HEALTH_THRESHOLD_RANGES[key][1]}
-                          value={e.thresholds[key]}
-                          onChange={(ev) => setThreshold(i, key, Number(ev.target.value))}
-                        />
-                      </Field>
-                    ))}
-                    <div className="col-span-2">
-                      <SwitchRow label={t('health.settings.threshold.silentServicesDegrade')}>
-                        <Switch checked={e.thresholds.silentServicesDegrade} onChange={(on) => setThreshold(i, 'silentServicesDegrade', on)} />
-                      </SwitchRow>
-                    </div>
+      {showGeneral && (
+      <>
+        <Card>
+          <CardHeader
+            title={t('health.settings.environments')}
+            help={t('help.health.environments')}
+            actions={
+              <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" aria-hidden />} onClick={addEnv} disabled={!editable}>
+                {t('health.settings.addEnvironment')}
+              </Button>
+            }
+          />
+          <CardBody className="flex flex-col gap-4">
+            <p className="text-xs text-subtle">{t('health.settings.environmentsNote')}</p>
+            <Field label={t('health.settings.refresh')} className="max-w-48">
+              <Select
+                value={String(refresh)}
+                onChange={(v) => setRefresh(Number(v))}
+                options={HEALTH_REFRESH_CHOICES.map((m) => ({ value: String(m), label: t('health.settings.refreshMinutes', { count: m }) }))}
+              />
+            </Field>
+            <Field label={t('health.settings.floor')} hint={t('health.settings.floorHint')} className="max-w-96">
+              <Select
+                value={String(appOptions(snap.config).healthRefreshFloorMinutes)}
+                onChange={(v) => void run(() => window.hub.config.saveOptions({ healthRefreshFloorMinutes: Number(v) }))}
+                disabled={!editable}
+                options={HEALTH_FLOOR_CHOICES.map((m) => ({ value: String(m), label: t('health.settings.refreshMinutes', { count: m }) }))}
+              />
+            </Field>
+            {envs.length === 0 && <EmptyState compact title={t('health.settings.noEnvironments')} />}
+            {envs.map((e, i) => (
+              <details key={e.id} open={envs.length === 1 || !e.name} className="rounded-md border border-border">
+                <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-base font-medium">
+                  <span className="flex-1">{e.name || t('health.settings.envName')}</span>
+                  <button
+                    type="button"
+                    aria-label={t('health.settings.removeEnvironment', { name: e.name || e.id })}
+                    className="inline-flex size-6 items-center justify-center rounded-sm text-subtle hover:bg-danger-soft hover:text-danger"
+                    onClick={(ev) => {
+                      ev.preventDefault()
+                      setEnvs((all) => all.filter((_, j) => j !== i))
+                    }}
+                  >
+                    <Trash2 className="size-3.5" aria-hidden />
+                  </button>
+                </summary>
+                <div className="grid grid-cols-2 gap-4 border-t border-border p-3">
+                  <Field label={t('health.settings.envName')} error={formError === 'health.settings.invalidEnvironment' && !e.name.trim() ? t('health.settings.invalidEnvironment') : undefined}>
+                    <Input value={e.name} onChange={(ev) => updateEnv(i, { name: ev.target.value, id: e.id.startsWith('environment') ? environmentId(ev.target.value, envs.filter((_, j) => j !== i).map((x) => x.id)) : e.id })} />
+                  </Field>
+                  <Field label={t('health.settings.envValues')} hint={t('health.settings.envValuesHint')}>
+                    <Input value={e.values} onChange={(ev) => updateEnv(i, { values: ev.target.value })} placeholder="prod, production" spellCheck={false} />
+                  </Field>
+                  <Field label={t('health.settings.indexErrors')}>
+                    <Input value={e.errors} onChange={(ev) => updateEnv(i, { errors: ev.target.value })} placeholder="logs-apm.error-*" spellCheck={false} className="font-mono" />
+                  </Field>
+                  <Field label={t('health.settings.indexTraces')}>
+                    <Input value={e.traces} onChange={(ev) => updateEnv(i, { traces: ev.target.value })} placeholder="traces-apm-*" spellCheck={false} className="font-mono" />
+                  </Field>
+                  <Field label={t('health.settings.indexMetrics')}>
+                    <Input value={e.metrics} onChange={(ev) => updateEnv(i, { metrics: ev.target.value })} placeholder="metrics-apm.internal-*" spellCheck={false} className="font-mono" />
+                  </Field>
+                  <div className="flex items-end">
+                    <Button size="sm" variant="ghost" onClick={() => setEnvs((all) => all.map((x, j) => (j === i ? withStockIndices(x) : x)))}>
+                      {t('health.settings.useStock')}
+                    </Button>
                   </div>
-                </details>
-              </div>
-            </details>
-          ))}
-        </CardBody>
-      </Card>
+                  <Field label={t('health.settings.k8sSuffix')} hint={t('health.settings.k8sSuffixHint')}>
+                    <Input value={e.k8sSuffix} onChange={(ev) => updateEnv(i, { k8sSuffix: ev.target.value })} spellCheck={false} className="font-mono" />
+                  </Field>
+                  <Field label={t('health.settings.kibana')} hint={t('health.settings.kibanaHint')}>
+                    <Input value={e.kibana} onChange={(ev) => updateEnv(i, { kibana: ev.target.value })} placeholder="https://kibana.example.com" spellCheck={false} />
+                  </Field>
+                  <div className="col-span-2">
+                    <SwitchRow label={t('health.settings.kubeState')} hint={t('health.settings.kubeStateHint')}>
+                      <Switch checked={e.kubeState} onChange={(on) => updateEnv(i, { kubeState: on })} />
+                    </SwitchRow>
+                  </div>
+                  <details className="col-span-2">
+                    <summary className="cursor-pointer text-sm font-medium text-muted">{t('health.settings.thresholds')}</summary>
+                    <div className="mt-3 grid grid-cols-2 gap-4">
+                      {THRESHOLD_KEYS.map((key) => (
+                        <Field key={key} label={t(`health.settings.threshold.${key}` as MessageKey)}>
+                          <Input
+                            type="number"
+                            min={HEALTH_THRESHOLD_RANGES[key][0]}
+                            max={HEALTH_THRESHOLD_RANGES[key][1]}
+                            value={e.thresholds[key]}
+                            onChange={(ev) => setThreshold(i, key, Number(ev.target.value))}
+                          />
+                        </Field>
+                      ))}
+                      <div className="col-span-2">
+                        <SwitchRow label={t('health.settings.threshold.silentServicesDegrade')}>
+                          <Switch checked={e.thresholds.silentServicesDegrade} onChange={(on) => setThreshold(i, 'silentServicesDegrade', on)} />
+                        </SwitchRow>
+                      </div>
+                    </div>
+                  </details>
+                </div>
+              </details>
+            ))}
+          </CardBody>
+        </Card>
 
-      <AlertRulesSettings profile={profile} editable={editable} run={run} />
+        <AlertRulesSettings profile={profile} editable={editable} run={run} />
+      </>
+      )}
     </div>
   )
 }

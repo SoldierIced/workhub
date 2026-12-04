@@ -127,6 +127,68 @@ describe('MetricAlertService', () => {
   })
 })
 
+describe('MetricAlertService.forget', () => {
+  const MDEF: MetricDefinition = { id: 'metrics.orders', label: 'Orders', source: 'metrics', direction: 'upIsBad', kind: 'count', absentIsZero: true }
+  const sample = (metric: string, day: string, value: number): MetricSample => ({ metric, subject: metric.replace('metrics.', ''), day, value, source: 'metrics' })
+  const days = ['2026-10-20', '2026-10-21', '2026-10-22', '2026-10-23', '2026-10-26', '2026-10-27', '2026-10-28', '2026-10-29']
+  const samples = (metric: string): MetricSample[] => [...days.map((d) => sample(metric, d, 40)), sample(metric, FRI, 90)]
+
+  function build() {
+    let saved: MetricAlertsState = { profiles: {} }
+    const changed = vi.fn()
+    const defs: MetricDefinition[] = [MDEF, { ...MDEF, id: 'metrics.other', label: 'Other' }]
+    const source: MetricSource = { id: 'metrics', definitions: () => defs, collect: async () => ({ samples: [...samples('metrics.orders'), ...samples('metrics.other')], covered: [{ source: 'metrics', metric: 'metrics.orders', day: FRI }, { source: 'metrics', metric: 'metrics.other', day: FRI }] }) }
+    const service = new MetricAlertService({
+      profiles: async () => [{ id: 'acme', rules: DEFAULT_ALERT_RULES }, { id: 'other', rules: DEFAULT_ALERT_RULES }],
+      sources: () => [source],
+      store: { load: (fallback) => fallback, save: (v) => void (saved = JSON.parse(JSON.stringify(v))) },
+      notify: vi.fn(),
+      changed,
+      now: () => at(FRI)
+    })
+    return { service, changed, saved: () => saved }
+  }
+
+  it('drops the series, coverage and alerts of the given metric ids and nothing else, then saves and says so', async () => {
+    const { service, changed, saved } = build()
+    await service.tick()
+    expect(Object.keys(saved().profiles.acme!.series).sort()).toEqual(['metrics|metrics.orders|orders|', 'metrics|metrics.other|other|'])
+    expect(saved().profiles.acme!.alerts.map((a) => a.metric).sort()).toEqual(['metrics.orders', 'metrics.other'])
+    changed.mockClear()
+    await service.forget('acme', 'metrics', ['orders'])
+    const after = saved().profiles.acme!
+    expect(Object.keys(after.series)).toEqual(['metrics|metrics.other|other|'])
+    expect(after.alerts.map((a) => a.metric)).toEqual(['metrics.other'])
+    expect(Object.keys(after.coverage ?? {})).toEqual(['metrics|metrics.other|'])
+    expect(changed).toHaveBeenCalledWith('acme')
+    // Another profile keeps its own series.
+    expect(Object.keys(saved().profiles.other!.series)).toHaveLength(2)
+  })
+
+  it('removes closed alerts too, and does nothing (no save, no event) for an unknown profile or metric', async () => {
+    const { service, changed, saved } = build()
+    await service.tick()
+    const key = saved().profiles.acme!.alerts.find((a) => a.metric === 'metrics.orders')!.key
+    await service.setStatus('acme', key, { type: 'resolve' })
+    changed.mockClear()
+    await service.forget('acme', 'metrics', ['orders'])
+    expect(saved().profiles.acme!.alerts.some((a) => a.metric === 'metrics.orders')).toBe(false)
+    changed.mockClear()
+    await service.forget('acme', 'metrics', ['orders', 'nope'])
+    await service.forget('nobody', 'metrics', ['other'])
+    await service.forget('acme', 'metrics', [])
+    expect(changed).not.toHaveBeenCalled()
+  })
+
+  it('runs in the serial queue: after an evaluation that is under way', async () => {
+    const { service, saved } = build()
+    const tick = service.tick()
+    const forget = service.forget('acme', 'metrics', ['orders'])
+    await Promise.all([tick, forget])
+    expect(Object.keys(saved().profiles.acme!.series)).toEqual(['metrics|metrics.other|other|'])
+  })
+})
+
 describe('metric sources of the app', () => {
   it('maps the Health view only when it is live or demo', async () => {
     const snapshot = { environmentId: 'prod', state: 'degraded', podVisibility: 'visible', reasons: [], blindSpots: [], errorServices: [{ service: 'checkout-api', stats: { recent: 50, typicalDay: 1, streakDays: 1, streakTruncated: false, daysWithData: 1, state: 'new' } }], pods: [], events: [], silentServices: [], reportingServiceCount: 1, slow: [], containerStderr: [] }

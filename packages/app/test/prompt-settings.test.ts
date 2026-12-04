@@ -47,7 +47,7 @@ describe('Settings → Prompts', () => {
   })
 
   it('keeps every stored text in config.json, also of a prompt this version does not know, when another one is saved', () => {
-    const stored = configSchema.parse({ version: 8, options: { prompts: { 'continuity.continueAfterLimit': 'Go on.', 'later.prompt': 'Mine' } } }).options?.prompts
+    const stored = configSchema.parse({ version: 9, options: { prompts: { 'continuity.continueAfterLimit': 'Go on.', 'later.prompt': 'Mine' } } }).options?.prompts
     expect(stored).toEqual({ 'continuity.continueAfterLimit': 'Go on.', 'later.prompt': 'Mine' })
     const texts = shownTexts(stored, 'en')
     expect(overridesFor(stored, { ...texts, 'listen.system': 'Short.' }, 'en')).toEqual({ 'continuity.continueAfterLimit': 'Go on.', 'later.prompt': 'Mine', 'listen.system': 'Short.' })

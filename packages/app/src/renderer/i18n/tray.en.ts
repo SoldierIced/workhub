@@ -94,7 +94,7 @@ export const trayEn = {
   'notify.health.recovered': '{environment} is healthy again',
   'notify.health.recoveredBody': 'Every signal that could be read is quiet.',
   'notify.health.stoppedReporting': '{service} stopped reporting ({environment})',
-  'notify.health.stoppedReportingBody': 'No agent metrics for {minutes} min.',
+  'notify.health.stoppedReportingBody': 'No agent metrics for {duration}.',
   'notify.health.podDown': '{pod} is not ready ({environment})',
   'notify.health.podCrashLoop': '{pod} is crash-looping ({environment})',
   'notify.health.podDownBody': 'Open Health to see why.',

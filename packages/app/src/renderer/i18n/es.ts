@@ -12,6 +12,10 @@ import { sessionsUxEs } from './sessionsUx.es'
 import { sessionMonitorEs } from './sessionMonitor.es'
 import { healthEs } from './health.es'
 import { metricAlertsEs } from './metricAlerts.es'
+import { metricsEs } from './metrics.es'
+import { metricsDashboardEs } from './metricsDashboard.es'
+import { metricsCardsEs } from './metricsCards.es'
+import { metricsFunnelEs } from './metricsFunnel.es'
 import { flowMapsEs } from './flowMaps.es'
 import { boardsEs } from './boards.es'
 import { healthPromptsEs } from './healthPrompts.es'
@@ -496,6 +500,10 @@ export const es: Record<keyof typeof en, string> = {
   ...setupEs,
   ...healthEs,
   ...metricAlertsEs,
+  ...metricsEs,
+  ...metricsDashboardEs,
+  ...metricsCardsEs,
+  ...metricsFunnelEs,
   ...flowMapsEs,
   ...boardsEs,
   ...healthPromptsEs,

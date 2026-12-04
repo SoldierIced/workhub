@@ -335,7 +335,7 @@ describe('the parts table', () => {
 
   it('draws each part\'s share of the flow\'s time as a bar and lets every numeric column sort', () => {
     const html = table({ tones: flowPartTones(map, reading) })
-    expect(html).toMatch(/style="width:\d+%"/)
+    expect(html).toMatch(/style="width:max\(2px, [\d.]+%\)/)
     expect((html.match(/<th[^>]*><button/g) ?? []).length).toBe(9)
     expect(html).toContain('aria-sort="descending"')
   })

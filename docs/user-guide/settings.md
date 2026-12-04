@@ -25,7 +25,7 @@ fixes it (a profile's problem opens that profile on the right tab).
 | This app | **General** | **Language and appearance**: language (System, English or Spanish), **Light or dark**, **Terminal colours** (**Change…** opens the searchable list with a preview), **Use these colours in the whole app**, and **Text size** (**Adjust…**: app and conversation text, terminal font, size and scrollback, 10,000 lines by default and up to 100,000; kept on this computer). **On open and close**: **Keep my sessions in the sidebar** (they come back stopped), **Start them when Workhub starts** and **When the window closes, keep running in the menu bar** (notification area on Windows, status area on Linux). **Voice**: read replies of new sessions aloud, **Voice and speed** on one row with **Test**, and the **Model to summarize before reading**. **Updates**: **Check for new versions automatically**; when a newer version is found, what changed in the versions after yours (**New**, **Improved**, **Fixed**; the newest 10 when you are far behind), with **See all the changes on GitHub**. |
 | | **Notifications and alerts** | What Workhub tells you about, where, and when it stays quiet; the app icon badge and the menu bar panel. |
 | | **Agents** | One card per agent installed on this computer, with its own sign-in and its accounts, **Add account** and each account's form; the usage reading switch under each agent. See [Agents](#agents). |
-| | **Connections** | The services Workhub reads, grouped by kind (Code, Tickets, Calendars, Slack, Health), each with the profiles and screens that use it. See [Connections](#connections). |
+| | **Connections** | The services Workhub reads, grouped by kind (Code, Tickets, Calendars, Slack, Health, Metric sources), each with the profiles and screens that use it. See [Connections](#connections). |
 | Per profile | **Profiles** | The list of profiles: colour and symbol, name, an **active** badge and a summary (folders, screens that are on, agents offered), with **Open** and a copy button that duplicates it; **New profile** adds one. See below. |
 | Advanced | **Prompts** | The instructions Workhub writes to agents, by area, each editable with **Restore default**. See [Prompts](#prompts). |
 | | **Advanced** | **Diagnostics and help** (**Setup check**, **Welcome tour**, **How Workhub works**), **Tools installed by Workhub** (version, size and **Remove** for each tool in its own tools folder, see [Getting started](getting-started.md#tools-workhub-installs-for-itself)) and **Data**: where `config.json`, `secrets.json` and the `workhub.db` database are kept, the database size, **Back up now**, **Show backups folder** and **Restore from a backup**, what each kind of data takes and **Compact now** (see [Usage](usage.md#how-long-it-is-kept)). |
@@ -39,9 +39,28 @@ sidebar. Its header holds the name, colour and symbol, and **Delete**. Under it,
 | Tab | What it holds |
 |---|---|
 | **Folders** | The profile's folders, the default folder for new sessions, each folder's options, and worktrees ("each new session in its own worktree"). |
-| **Screens** | One row per screen with its switch and the connection it reads on the same row: **Pull requests**, **Tickets**, **Slack**, **Automations**, **Health**, **Flow maps** (reads the Health connection), **Plan**, **Live boards** and **Review before the pull request**. Opening a row shows that screen's settings for this profile: trackers ([Tickets](tickets.md)), the Slack archive time and the watcher ([Slack](slack.md)), the Elasticsearch connection, environments, alert kinds, metric rules and quiet hours ([Health](health.md)), importing maps and limits ([Flow maps](flow-maps.md)), calendars, reminders, the brief, people and the inbox ([Plan](plan.md)), the [Live boards](live-boards.md) switch (boards show in the chat that sent them; no settings of their own), and the [review before PR](review-before-pr.md). **None** as the connection turns Pull requests or Tickets off. Turning on a screen that has a skill (Live boards, Automations, Flow maps, Plan) asks which agents should get it: every Claude Code folder and every other agent found here, the ones without it already checked. **Install** copies it right away; **Not now** skips it. |
+| **Screens** | One row per screen with its switch and the connection it reads on the same row: **Pull requests**, **Tickets**, **Slack**, **Automations**, **Health**, **Flow maps** (reads the Health connection), **Plan**, **Live boards** and **Review before the pull request**. Opening a row shows that screen's settings for this profile: trackers ([Tickets](tickets.md)), the Slack archive time and the watcher ([Slack](slack.md)), [Health](health.md) in [five pages](#health-pages), importing maps and limits ([Flow maps](flow-maps.md)), importing maps and limits ([Flow maps](flow-maps.md)), calendars, reminders, the brief, people and the inbox ([Plan](plan.md)), the [Live boards](live-boards.md) switch (boards show in the chat that sent them; no settings of their own), and the [review before PR](review-before-pr.md). **None** as the connection turns Pull requests or Tickets off. Turning on a screen that has a skill (Live boards, Automations, Flow maps, Plan) asks which agents should get it: every Claude Code folder and every other agent found here, the ones without it already checked. **Install** copies it right away; **Not now** skips it. |
 | **Agents** | **Agents this profile offers, in order** (the first one offered is the default), **If a Claude account reaches its limit** (account failover), and which accounts and agents the profile offers. |
 | **Sessions and links** | **Open links with**, **Use this profile for folders without one**, and the environment variables of its sessions (values stored encrypted). |
+
+#### Health pages
+
+**Health** is the one screen whose settings are split into pages, because it reads from several
+sources. In the navigation, **Health** under the open profile (Screens tab) opens into its pages;
+the same pages are tabs at the top of the Health row.
+
+| Page | What it holds |
+|---|---|
+| **General** | What is not tied to one source: the environments to watch, how often Health reads, the alert kinds, the metric alert rules and the quiet hours ([Health](health.md)). |
+| **Elastic (ELK)** | The profile's Elasticsearch connection (URL, authentication, TLS, **Test connection**), the metrics of the file that count Elasticsearch documents and the file's log sources. |
+| **Mixpanel** | The Mixpanel connections (**Connect Mixpanel**, with **Sign in with Mixpanel** when picked), the metrics of the file that read from Mixpanel and the file's `users` entries for Mixpanel. |
+| **MoEngage** | The MoEngage connections (**Connect MoEngage**), the metrics of the file that read from MoEngage and its `users` entries. |
+| **Metrics file** | Import, paste, export or remove the file, the ratios, the file's views, the ids a metric can name and a small example. See [Metric sources](metrics.md). |
+
+Each source page shows its connections first, then its metrics (each row with the error the metrics
+table gives, such as the connection a metric names not existing), then how to add more: import the
+file, or ask an agent that has the `workhub-metrics` skill (the page offers to install it).
+
 
 Old links into Settings keep working: a link to a former section (Tickets, Health, Plan, AI review…)
 opens the active profile on the **Screens** tab, on that screen's row.
@@ -159,6 +178,18 @@ Two ways, which can be on together:
   OpenCode (`~/.config/opencode/skills`), Gemini CLI (`~/.gemini/skills`) and Kiro
   (`~/.kiro/skills`). Same **Install**, **Update** and **Remove**. Kiro only loads the skills an
   agent lists in its resources: add `skill://~/.kiro/skills/*/SKILL.md` to the agent you use.
+- **Editing a skill**: the **Workhub skills** list above the folders has one row per shipped skill,
+  with an **Edit** action. The editor shows the text agents get; change it (for example to add your
+  team's own rules) and **Save**. The text must start with a frontmatter block (`---`) that has a
+  `description:` line, which is what agents see first; Workhub sets `name:` to the skill's name.
+  Save updates every copy Workhub installed (each Claude Code folder and each other agent); folders
+  where the skill is missing or is your own are left alone. An edited skill shows an **Edited**
+  mark, and **Restore Workhub's text** removes your version and puts Workhub's text back in the
+  installed copies. Saving text equal to Workhub's also removes your version. Your versions are kept
+  in the app's data folder, in `skills-own/<skill>/SKILL.md`. Workhub's updates never overwrite an
+  edited skill: your version stays the one that is installed, until you restore Workhub's text. That
+  also means an edited skill does not get what a new Workhub version changes in it (a new option of
+  the endpoint it teaches, say): after an update, restore it or carry the changes into your text.
 - **MCP outside Workhub**, per Claude Code folder: adds `workhub` to Claude Code's user settings
   (`claude mcp add-json --scope user`), so `claude` in any terminal reaches this Workhub while it is
   open. Not on Windows, where the endpoint's token changes at each launch.
@@ -182,6 +213,7 @@ secret store.
 | **Tickets** | **Connect Jira**, **Connect Linear**, **Connect GitHub Issues** | Name, Jira site and account email, API token or key, project keys and statuses to hide; **Test**. GitHub Issues asks for no token (it reads through your `gh` login), only the **Repositories** to read. |
 | **Calendars** | **Add calendar (ICS)** | Name, your address in the calendar and its private address; **Test**. How often a profile reads its calendars is set in its Plan. |
 | **Slack** | | **Watch Slack channels**: the watcher (account and model, interval, hours, channels) and the **Tracking hook** that follows threads from sessions, for the whole app. See [Slack](slack.md). |
+| **Metric sources** | **Connect Mixpanel**, **Connect MoEngage** (also on the **Mixpanel** and **MoEngage** pages of a profile's [Health settings](#health-pages), the same forms) | Id (the profile's metrics file names the connection by it), name, and what the source signs in with: Mixpanel's region, service account user name, project id and secret; MoEngage's API host, workspace ID and API key. **Refresh every** (15 minutes to 24 hours); **Test**. See [Metric sources](metrics.md). |
 | **Health (Elasticsearch)** | **Connect** | URL, authentication (API key or user and password), TLS (system, pinned fingerprint or insecure); **Test**. **Read at most every** (how often any profile may read Elasticsearch) is shown once. |
 
 ## Prompts

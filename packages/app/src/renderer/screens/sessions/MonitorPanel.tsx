@@ -8,6 +8,7 @@ import { cn } from '../../lib/cn'
 import { formatTokens } from '../../lib/home'
 import { changesTotal, contextView, requestBars, pullRequestLabel, sessionTime, subagentTokens, tagsSessionId } from '../../lib/monitorView'
 import { TagsEditor } from '../../components/molecules/TagsEditor'
+import { chartClass, seriesColor, stagger, useChartTip } from '../../components/molecules/charts'
 import { DEFAULT_PREFS, SIZE_RANGES, setPrefs, usePrefs } from '../../lib/prefs'
 import { PaneResizeHandle } from '../../components/molecules/PaneResizeHandle'
 import { usePullRequestsByUrl, useTicketPreviews, useTicketsStatus } from '../../lib/sessionWork'
@@ -181,6 +182,7 @@ function TicketList({ keys, profileId }: { keys: string[]; profileId: string | n
  */
 export function MonitorPanel({ data, visible }: { data: SessionData; visible: boolean }) {
   const { t, tn, formatNumber, locale } = useI18n()
+  const requestTip = useChartTip()
   const prefs = usePrefs()
   const config = useConfig()
   const m = data.monitor
@@ -382,11 +384,12 @@ export function MonitorPanel({ data, visible }: { data: SessionData; visible: bo
         {requests && (
           <MonitorSection id="requests" title={t('monitor.requests')}>
             <div className="flex flex-col gap-1.5">
-              <div className="flex h-11 items-end gap-[3px]" role="img" aria-label={t('monitor.requests')}>
+              <div className={cn('flex h-11 items-end gap-0.5 border-b border-border-strong', chartClass.root)} role="img" aria-label={t('monitor.requests')}>
                 {requests.bars.map((bar, i) => (
-                  <div key={i} className="min-w-[3px] flex-1 rounded-sm bg-info" style={{ height: `${Math.round(bar.fraction * 100)}%` }} title={t('monitor.requestTip', { value: formatTokens(bar.value, locale) })} />
+                  <div key={i} className={cn('min-w-[3px] max-w-6 flex-1 rounded-t-[3px] outline-none', chartClass.rise, chartClass.mark)} style={{ height: `max(2px, ${Math.round(bar.fraction * 100)}%)`, background: seriesColor(1), animationDelay: stagger(i, 12, 300) }} {...requestTip.bind({ title: '', rows: [{ value: t('monitor.requestTip', { value: formatTokens(bar.value, locale) }), color: seriesColor(1) }] }, { focusable: false, label: false })} />
                 ))}
               </div>
+              {requestTip.tip}
               <p className="text-xs text-muted">{t('monitor.requestsSummary', { count: requests.bars.length, max: formatTokens(requests.max, locale) })}</p>
             </div>
           </MonitorSection>

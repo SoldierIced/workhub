@@ -38,7 +38,7 @@ describe('pull request filter per profile', () => {
   })
 
   it('is stored on the profile', () => {
-    const parsed = configSchema.safeParse({ version: 8, profiles: [{ id: 'work', name: 'Work', pullRequests: { owners: ['acme'], excludeRepos: ['acme/legacy-*'] } }] })
+    const parsed = configSchema.safeParse({ version: 9, profiles: [{ id: 'work', name: 'Work', pullRequests: { owners: ['acme'], excludeRepos: ['acme/legacy-*'] } }] })
     expect(parsed.success).toBe(true)
     if (parsed.success) expect(parsed.data.profiles[0]?.pullRequests).toEqual({ owners: ['acme'], excludeRepos: ['acme/legacy-*'] })
   })

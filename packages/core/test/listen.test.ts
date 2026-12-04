@@ -88,9 +88,9 @@ describe('spoken text', () => {
 describe('listenModel option', () => {
   it('defaults to haiku and keeps a model alias or id', () => {
     expect(DEFAULT_LISTEN_MODEL).toBe('haiku')
-    expect(appOptions(parseConfig({ version: 8 })).listenModel).toBe('haiku')
-    expect(appOptions(parseConfig({ version: 8, options: { listenModel: ' claude-sonnet-4-5 ' } })).listenModel).toBe('claude-sonnet-4-5')
-    expect(() => parseConfig({ version: 8, options: { listenModel: 'haiku; rm -rf' } })).toThrow()
+    expect(appOptions(parseConfig({ version: 9 })).listenModel).toBe('haiku')
+    expect(appOptions(parseConfig({ version: 9, options: { listenModel: ' claude-sonnet-4-5 ' } })).listenModel).toBe('claude-sonnet-4-5')
+    expect(() => parseConfig({ version: 9, options: { listenModel: 'haiku; rm -rf' } })).toThrow()
   })
 })
 

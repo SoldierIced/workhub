@@ -30,7 +30,7 @@ import { DEFAULT_PLANNER_REFRESH_MINUTES, DEFAULT_REMINDER_LEAD_MINUTES, MAX_LEA
  * field with a default needs no bump: older files load with the default, and an older build
  * strips the field on its next save. Secrets are never part of it (only `secretRef` keys).
  */
-export const CONFIG_VERSION = 8
+export const CONFIG_VERSION = 9
 
 export interface WorkhubConfig {
   version: typeof CONFIG_VERSION

@@ -114,7 +114,7 @@ describe('project budgets in the config', () => {
   })
 
   it('an older document (no bump needed) loads at the current version', () => {
-    expect(parseConfig({ version: 8, options: { projectBudgets: { p: { usd: 1 } } } }).options?.projectBudgets).toEqual({ p: { usd: 1 } })
+    expect(parseConfig({ version: 9, options: { projectBudgets: { p: { usd: 1 } } } }).options?.projectBudgets).toEqual({ p: { usd: 1 } })
   })
 
   it('sets and clears one budget', () => {

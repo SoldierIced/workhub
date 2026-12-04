@@ -1,12 +1,9 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { cn } from '../../lib/cn'
-import { niceMax, OTHER_KEY, type StackBucket } from '../../lib/usageReports'
-import { Tooltip } from '../atoms/Tooltip'
+import { OTHER_KEY, type StackBucket } from '../../lib/usageReports'
+import { AXIS_TEXT, chartClass, GridY, MAX_BAR, niceCountScale, niceScale, seriesColor, stagger, SURFACE_GAP, Swatch, topRoundedPath, useChartTip, useWidth, type TipContent } from './charts'
 
-/** A series' fill: its palette slot (`--wh-series-N`, per theme), or the neutral gray of "Other". */
-export function seriesColor(slot: number): string {
-  return slot > 0 ? `var(--wh-series-${slot})` : 'var(--wh-series-other)'
-}
+export { MAX_BAR, seriesColor, topRoundedPath }
 
 export interface ChartSeries {
   key: string
@@ -14,10 +11,8 @@ export interface ChartSeries {
   label: string
 }
 
-/** Thicker bars stop reading as marks; the band's leftover is air. */
-export const MAX_BAR = 24
 /** The surface gap between stacked segments. */
-export const SEGMENT_GAP = 2
+export const SEGMENT_GAP = SURFACE_GAP
 const PAD = { top: 8, right: 8, bottom: 22, left: 56 }
 
 export interface SegmentBox {
@@ -69,25 +64,6 @@ export function stackGeometry(buckets: readonly StackBucket[], width: number, he
   return { columns, plot }
 }
 
-/** A rectangle with its top corners rounded by `r` (a bar's data end), square at the baseline. */
-export function topRoundedPath(x: number, y: number, w: number, h: number, r = 4): string {
-  const rr = Math.max(0, Math.min(r, w / 2, h))
-  return `M${x},${y + h} V${y + rr} Q${x},${y} ${x + rr},${y} H${x + w - rr} Q${x + w},${y} ${x + w},${y + rr} V${y + h} Z`
-}
-
-function useWidth(fallback: number): [React.RefObject<HTMLDivElement | null>, number] {
-  const ref = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(fallback)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const ro = new ResizeObserver(([e]) => e && setWidth(Math.max(240, Math.round(e.contentRect.width))))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  return [ref, width]
-}
-
 export interface StackedBarChartProps {
   buckets: StackBucket[]
   series: ChartSeries[]
@@ -112,20 +88,37 @@ export function activeBar(focused: number, count: number): number {
   return Math.max(0, Math.min(count - 1, focused))
 }
 
+/** The chart's scale: whole steps when every value is whole (counts), else round steps. */
+export function stackScale(buckets: readonly StackBucket[]): { top: number; ticks: number[] } {
+  const max = Math.max(0, ...buckets.map((b) => b.total))
+  return buckets.every((b) => b.values.every((v) => Number.isInteger(v))) ? niceCountScale(max) : niceScale(max)
+}
+
+/** What a bar's tooltip says: its total, then each series largest first ("Other" last), empty ones left out. */
+export function stackTip(bucket: StackBucket, series: readonly ChartSeries[], title: string, format: (v: number) => string, totalLabel: string): TipContent {
+  const rows = series
+    .map((s, i) => ({ s, v: bucket.values[i] ?? 0 }))
+    .filter((r) => r.v > 0)
+    .sort((a, b) => (a.s.key === OTHER_KEY ? 1 : b.s.key === OTHER_KEY ? -1 : b.v - a.v))
+  return { title, rows: [{ value: format(bucket.total), label: totalLabel }, ...rows.map(({ s, v }) => ({ value: format(v), label: s.label, color: seriesColor(s.slot) }))] }
+}
+
 /**
- * Bars of one metric per bucket, stacked by group, with a recessive grid and a tooltip per bar on
- * hover and keyboard focus (one tab stop; arrow keys move between bars). The same numbers are in a
+ * Bars of one metric per bucket, stacked by group with a surface gap between segments and a rounded
+ * top, on a recessive grid. Each bar rises once on mount; hovering or focusing one dims the others
+ * and shows the dark tooltip (one tab stop; arrow keys move between bars). The same numbers are in a
  * visually hidden table for screen readers.
  */
 export function StackedBarChart({ buckets, series, tick, title, format, summary, tableCaption, bucketHeader, totalLabel, height = 220, highlight }: StackedBarChartProps) {
-  const [ref, width] = useWidth(720)
+  const [ref, width] = useWidth(720, 240)
   const [focused, setFocused] = useState(0)
   // The tab stop stays on a bar when the period shrinks under it.
   const active = activeBar(focused, buckets.length)
-  const setActive = setFocused
-  const max = niceMax(Math.max(0, ...buckets.map((b) => b.total)))
+  const scale = stackScale(buckets)
+  const max = scale.top
   const { columns, plot } = stackGeometry(buckets, width, height, max)
   const baseline = plot.y + plot.height
+  const { tip, bind } = useChartTip()
   // At most about one label per 56px, always the first.
   const every = Math.max(1, Math.ceil(buckets.length / Math.max(1, Math.floor(plot.width / 56))))
   const colRefs = useRef<(SVGRectElement | null)[]>([])
@@ -134,47 +127,31 @@ export function StackedBarChart({ buckets, series, tick, title, format, summary,
     if (next === null) return
     e.preventDefault()
     const to = Math.max(0, Math.min(buckets.length - 1, next))
-    setActive(to)
+    setFocused(to)
     colRefs.current[to]?.focus()
   }
+  const y = (v: number) => baseline - (max > 0 ? (v / max) * plot.height : 0)
   return (
-    <div ref={ref} className="relative w-full" data-testid="stacked-bar-chart">
+    <div ref={ref} className={cn('relative w-full', chartClass.root)} data-testid="stacked-bar-chart">
       <svg role="group" aria-label={summary} width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="block max-w-full overflow-visible">
-        {[0, 0.5, 1].map((f) => {
-          const y = baseline - f * plot.height
-          return (
-            <g key={f} aria-hidden>
-              <line x1={plot.x} x2={plot.x + plot.width} y1={y} y2={y} stroke="var(--wh-border)" strokeWidth={1} shapeRendering="crispEdges" />
-              <text x={plot.x - 6} y={y} dy="0.32em" textAnchor="end" fill="var(--wh-text-subtle)" fontSize={10} className="tabular-nums">
-                {format(max * f)}
-              </text>
-            </g>
-          )
-        })}
-        {columns.map((c, i) => (
-          <g key={buckets[i]!.start} aria-hidden>
-            {c.segments.map((s) => {
-              const key = series[s.series]?.key
-              const faded = highlight && key !== highlight
-              return s.top ? (
-                <path key={s.series} d={topRoundedPath(s.x, s.y, s.width, s.height)} fill={seriesColor(series[s.series]?.slot ?? 0)} opacity={faded ? 0.25 : 1} />
-              ) : (
-                <rect key={s.series} x={s.x} y={s.y} width={s.width} height={s.height} fill={seriesColor(series[s.series]?.slot ?? 0)} opacity={faded ? 0.25 : 1} />
-              )
-            })}
-            {i % every === 0 && (
-              <text x={c.x + c.width / 2} y={height - 6} textAnchor="middle" fill="var(--wh-text-subtle)" fontSize={10}>
-                {tick(buckets[i]!.start)}
-              </text>
-            )}
-          </g>
-        ))}
-        <line x1={plot.x} x2={plot.x + plot.width} y1={baseline} y2={baseline} stroke="var(--wh-border-strong)" strokeWidth={1} shapeRendering="crispEdges" aria-hidden />
+        <GridY ticks={scale.ticks.map((v) => ({ y: y(v), label: format(v), base: v === 0 }))} x0={plot.x} x1={plot.x + plot.width} labelX={plot.x - 8} />
         {columns.map((c, i) => {
           const b = buckets[i]!
-          const label = `${title(b.start)}: ${format(b.total)}`
+          const hover = bind(stackTip(b, series, title(b.start), format, totalLabel), { focusable: false, label: false }) as { onFocus: (e: unknown) => void }
           return (
-            <Tooltip key={b.start} side="top" content={<BarTooltip title={title(b.start)} bucket={b} series={series} format={format} totalLabel={totalLabel} />}>
+            <g key={b.start} className={chartClass.mark}>
+              <g className={chartClass.rise} style={{ animationDelay: stagger(i, 14, 420) }} aria-hidden>
+                {c.segments.map((s) => {
+                  const key = series[s.series]?.key
+                  const faded = highlight && key !== highlight
+                  const fill = seriesColor(series[s.series]?.slot ?? 0)
+                  return s.top ? (
+                    <path key={s.series} d={topRoundedPath(s.x, s.y, s.width, s.height)} fill={fill} opacity={faded ? 0.25 : 1} />
+                  ) : (
+                    <rect key={s.series} x={s.x} y={s.y} width={s.width} height={s.height} fill={fill} opacity={faded ? 0.25 : 1} />
+                  )
+                })}
+              </g>
               <rect
                 ref={(el) => {
                   colRefs.current[i] = el
@@ -184,18 +161,30 @@ export function StackedBarChart({ buckets, series, tick, title, format, summary,
                 width={c.width}
                 height={plot.height}
                 fill="transparent"
+                {...hover}
                 tabIndex={i === active ? 0 : -1}
                 role="img"
-                aria-label={label}
-                onFocus={() => setActive(i)}
+                aria-label={`${title(b.start)}: ${format(b.total)}`}
+                onFocus={(e) => {
+                  setFocused(i)
+                  hover.onFocus(e)
+                }}
                 onKeyDown={(e) => onKey(e, i)}
-                className="cursor-default outline-none focus-visible:fill-[var(--wh-accent-soft)] hover:fill-[var(--wh-accent-soft)]"
+                className="cursor-default outline-none"
                 data-testid="chart-column"
               />
-            </Tooltip>
+            </g>
           )
         })}
+        {columns.map((c, i) =>
+          i % every === 0 ? (
+            <text key={`t-${buckets[i]!.start}`} x={c.x + c.width / 2} y={height - 5} textAnchor="middle" className={AXIS_TEXT} aria-hidden>
+              {tick(buckets[i]!.start)}
+            </text>
+          ) : null
+        )}
       </svg>
+      {tip}
       <table className="sr-only">
         <caption>{tableCaption}</caption>
         <thead>
@@ -225,33 +214,6 @@ export function StackedBarChart({ buckets, series, tick, title, format, summary,
   )
 }
 
-function BarTooltip({ title, bucket, series, format, totalLabel }: { title: string; bucket: StackBucket; series: ChartSeries[]; format: (v: number) => string; totalLabel: string }) {
-  // Largest first; empty series left out. "Other" goes last.
-  const rows = series
-    .map((s, i) => ({ s, v: bucket.values[i] ?? 0 }))
-    .filter((r) => r.v > 0)
-    .sort((a, b) => (a.s.key === OTHER_KEY ? 1 : b.s.key === OTHER_KEY ? -1 : b.v - a.v))
-  return (
-    <div className="flex min-w-40 flex-col gap-1 py-0.5">
-      <div className="text-xs text-muted">{title}</div>
-      <div className="text-base font-semibold tabular-nums">
-        {format(bucket.total)} <span className="text-xs font-normal text-muted">{totalLabel}</span>
-      </div>
-      {rows.length > 0 && (
-        <ul className="flex max-w-72 flex-col gap-0.5">
-          {rows.map(({ s, v }) => (
-            <li key={s.key} className="flex items-center gap-2 text-xs">
-              <span className="h-0.5 w-3 shrink-0 rounded-full" style={{ background: seriesColor(s.slot) }} aria-hidden />
-              <span className="font-medium tabular-nums">{format(v)}</span>
-              <span className="min-w-0 truncate text-muted">{s.label}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  )
-}
-
 /** The chart's legend: a swatch and name per series; hover or focus stresses that series, a click picks it (as a filter). */
 export function ChartLegend({ series, onHighlight, onPick, pickHint }: { series: ChartSeries[]; onHighlight?: (key: string | null) => void; onPick?: (key: string) => void; pickHint?: string }): ReactNode {
   if (series.length < 2) return null
@@ -272,7 +234,7 @@ export function ChartLegend({ series, onHighlight, onPick, pickHint }: { series:
               title={pickable ? pickHint : undefined}
               aria-disabled={pickable ? undefined : true}
             >
-              <span className="size-2.5 shrink-0 rounded-sm" style={{ background: seriesColor(s.slot) }} aria-hidden />
+              <Swatch color={seriesColor(s.slot)} />
               <span className="truncate">{s.label}</span>
             </button>
           </li>

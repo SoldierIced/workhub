@@ -104,6 +104,40 @@ export function errorBars(daily: readonly number[] | undefined, recent: number):
   return [...daily.slice(0, -1), recent]
 }
 
+/** The row the "typical N" label takes above the plot of an errors chart, its gap included. */
+export const TYPICAL_LABEL_ROW = 14
+/** The shortest a day with errors is drawn, so one error still reads as a column. */
+export const MIN_ERROR_BAR = 2
+
+export interface ErrorBarsLayout {
+  /** Whether the "typical N" label is shown: above the plot, never over its marks. */
+  label: boolean
+  /** The height of the plot (the tracks and the columns), under the label row when there is one. */
+  plot: number
+  /** The height of each column, 0 for a day without errors. */
+  heights: number[]
+  /** How far down the plot the dashed typical line sits, or null without a typical day. */
+  typicalY: number | null
+}
+
+/**
+ * How an errors chart of `height` pixels is laid out: the label of the typical day gets a row of
+ * its own above the plot (so it can never cover a column), the columns and the typical line share
+ * one scale whose top keeps a little air over the tallest of them.
+ */
+export function errorBarsLayout(bars: readonly number[], typicalDay: number, height: number, showTypical: boolean): ErrorBarsLayout {
+  const label = showTypical && typicalDay > 0 && bars.length > 0
+  const plot = Math.max(8, height - (label ? TYPICAL_LABEL_ROW : 0))
+  const max = Math.max(...bars, typicalDay, 1) * 1.1
+  const scale = (v: number) => (v / max) * plot
+  return {
+    label,
+    plot,
+    heights: bars.map((v) => (v > 0 ? Math.min(plot, Math.max(MIN_ERROR_BAR, scale(v))) : 0)),
+    typicalY: typicalDay > 0 && bars.length > 0 ? Math.round(plot - scale(typicalDay)) + 0.5 : null
+  }
+}
+
 /**
  * What explains a service's color when its errors do not: its worst pod, or its silent agent.
  * Null when the errors are the reason (or nothing is wrong).

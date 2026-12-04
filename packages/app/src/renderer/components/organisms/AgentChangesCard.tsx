@@ -12,7 +12,8 @@ const KIND_COUNT: Record<AgentChange['kind'], PluralKey> = {
   automation: 'agentChanges.kindCount.automation',
   flowMap: 'agentChanges.kindCount.flowMap',
   milestone: 'agentChanges.kindCount.milestone',
-  inboxItem: 'agentChanges.kindCount.inboxItem'
+  inboxItem: 'agentChanges.kindCount.inboxItem',
+  metricsFile: 'agentChanges.kindCount.metricsFile'
 }
 
 /**

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { REPORT_FILTER_KEYS, type ReportFilterValues, type ReportGroupBy, type ReportSession, type SpendTotals, type WeeklyReport } from '../../../shared/analytics-api'
 import { AgentIcon, Badge, Button, IconButton, Input, Select, Spinner } from '../../components/atoms'
 import { Card, CardBody, CardHeader, CopyButton } from '../../components/molecules'
+import { CHART_INK, HBar, seriesColor } from '../../components/molecules/charts'
 import { ActiveFilterChips, FiltersPopover, FiltersPopoverClose, type ActiveFilter } from '../../components/molecules/FiltersPopover'
 import { PAGE_SIZE, Pager, pageRows } from '../../components/molecules/Pager'
 import { TagsEditor } from '../../components/molecules/TagsEditor'
@@ -528,9 +529,7 @@ export function WeeklySummaryView({
                 {folded.shown.map((p) => (
                   <li key={p.ref} className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-2 text-sm" title={p.ref}>
                     <span className="truncate">{projectName.get(p.ref) ?? folderName(p.ref)}</span>
-                    <span className="h-1.5 overflow-hidden rounded-r bg-surface-hover" aria-hidden>
-                      <span className="block h-full rounded-r bg-accent" style={{ width: `${Math.max(2, (p.activeMs / maxProject) * 100)}%` }} />
-                    </span>
+                    <HBar fraction={p.activeMs / maxProject} color={seriesColor(1)} height={6} />
                     <span className="text-xs whitespace-nowrap text-muted tabular-nums">
                       {formatActive(p.activeMs)} · {formatUsd(p.usd, locale)}
                     </span>
@@ -539,9 +538,7 @@ export function WeeklySummaryView({
                 {folded.other && (
                   <li className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-2 text-sm text-muted" data-testid="weekly-other">
                     <span className="truncate">{t('reports.weekly.smallProjects', { count: folded.other.count, usd: formatUsd(WEEKLY_OTHER_MIN_USD, locale) })}</span>
-                    <span className="h-1.5 overflow-hidden rounded-r bg-surface-hover" aria-hidden>
-                      <span className="block h-full rounded-r bg-muted/50" style={{ width: `${Math.max(2, (folded.other.activeMs / maxProject) * 100)}%` }} />
-                    </span>
+                    <HBar fraction={folded.other.activeMs / maxProject} color={CHART_INK.muted} height={6} />
                     <span className="text-xs whitespace-nowrap tabular-nums">
                       {formatActive(folded.other.activeMs)} · {formatUsd(folded.other.usd, locale)}
                     </span>

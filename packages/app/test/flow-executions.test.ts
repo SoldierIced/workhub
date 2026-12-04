@@ -22,10 +22,10 @@ describe('the executions as rows', () => {
   it('draws each duration as a bar against the slowest, red when it failed and amber past the flow\'s p95', () => {
     const html = list({ usualMs: 1400 })
     expect((html.match(/data-testid="flow-execution-mark"/g) ?? []).length).toBe(3)
-    expect(html).toContain('width:50%')
-    expect(html).toContain('width:100%')
-    expect((html.match(/bg-danger/g) ?? []).length).toBeGreaterThanOrEqual(1)
-    expect((html.match(/bg-warning/g) ?? []).length).toBe(1)
+    expect(html).toContain('width:max(2px, 50%);background:var(--wh-series-1)')
+    // Red when it failed, amber past the flow's p95: the reserved state colors.
+    expect(html).toContain('width:max(2px, 100%);background:var(--wh-danger)')
+    expect((html.match(/background:var\(--wh-warning\)/g) ?? []).length).toBe(1)
     expect(html).toContain('>failed<')
     expect(html).toContain('1.8 s')
     // Nothing selected: nothing open.
@@ -36,7 +36,7 @@ describe('the executions as rows', () => {
   it('has no mark and no amber without the flow\'s p95', () => {
     const html = list()
     expect(html).not.toContain('flow-execution-mark')
-    expect(html).not.toContain('bg-warning')
+    expect(html).not.toContain('var(--wh-warning)')
   })
 
   it('opens the selected row and shows the detail under it', () => {
