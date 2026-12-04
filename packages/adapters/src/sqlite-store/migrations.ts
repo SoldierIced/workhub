@@ -256,5 +256,35 @@ export const MIGRATIONS: readonly Migration[] = [
       -- Which searches found a pull request: the daily prune deletes the rows no search found.
       CREATE INDEX merged_found_url ON merged_found (profile_id, url);
     `
+  },
+  {
+    version: 6,
+    sql: `
+      -- The metrics file of a profile (see core/metrics), as saved.
+      CREATE TABLE metric_sets (
+        profile_id TEXT PRIMARY KEY,
+        json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      -- What is known of one metric of one scope (hashes of the connection and of the query: no
+      -- connection detail and no query text is stored).
+      CREATE TABLE metric_history_heads (
+        scope TEXT NOT NULL,
+        metric TEXT NOT NULL,
+        read_from TEXT NOT NULL,
+        settled_until TEXT,
+        fetched_at INTEGER NOT NULL,
+        PRIMARY KEY (scope, metric)
+      );
+      -- One value per day read; a day the source had nothing for has no row.
+      CREATE TABLE metric_history_days (
+        scope TEXT NOT NULL,
+        metric TEXT NOT NULL,
+        day TEXT NOT NULL,
+        value REAL NOT NULL,
+        base REAL,
+        PRIMARY KEY (scope, metric, day)
+      );
+    `
   }
 ]

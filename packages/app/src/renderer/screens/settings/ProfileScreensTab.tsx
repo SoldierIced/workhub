@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { DEFAULT_HEALTH_REFRESH_MINUTES, type Profile } from '@workhub/core'
+import type { Profile } from '@workhub/core'
 import { Badge, Select, Switch } from '../../components/atoms'
 import { Card } from '../../components/molecules'
 import { useUnsavedForm } from '../../components/organisms/UnsavedChanges'
@@ -8,16 +8,15 @@ import { platformShortcutText } from '../../lib/shortcuts'
 import { isDirty, type SaveOutcome } from '../../lib/unsavedChanges'
 import { AiReviewSection } from '../AiReviewSettings'
 import { FlowLimitsGroup } from '../alerts/FlowLimits'
-import { HealthKindsGroup, MetricsGroup, QuietHoursGroup } from '../AlertsSettings'
 import { FlowMapsSettings } from '../FlowMapsSettings'
-import { HealthSettings } from '../HealthSettings'
 import { PlanSettings } from '../PlanSettings'
 import { SlackArchiveField, SlackSettings, SlackWakeFromField } from '../SlackSettings'
 import { TrackerSettings } from '../TrackerSettings'
+import { HealthPages } from './HealthPages'
 import { InstallSkillDialog, MODULE_SKILL } from './InstallSkillDialog'
 import { SCREEN_ROWS, type ScreenRow } from './profileSummary'
 import { PullRequestsFilterFields } from './PullRequestsFilter'
-import type { ProfileScreen } from './sections'
+import type { HealthPage, ProfileScreen } from './sections'
 import { Disclosure, saveProfilePatch, type SectionProps } from './shared'
 
 type Picks = Pick<Profile, 'modules' | 'connections' | 'slackArchiveMinutes' | 'slackWakeFrom' | 'pullRequests'>
@@ -35,6 +34,9 @@ export interface ProfileScreensTabProps extends SectionProps {
   openScreen?: { key: ProfileScreen; at: number } | null
   /** A "Fix" asked for the Health connection's secret. */
   focusHealthSecret?: boolean
+  /** The Health page shown while Health is open, and where a page tab or Health's opening and closing report it (null: Health closed; the navigation lists its pages while one is set). */
+  healthPage?: HealthPage | null
+  onHealthPage?: (page: HealthPage | null) => void
   /** A "Fix" asked for this tracker. */
   trackerId?: string
 }
@@ -45,7 +47,7 @@ export interface ProfileScreensTabProps extends SectionProps {
  * switches and connections are one form (one save bar entry); each screen's settings save as they
  * always did, with this profile's id.
  */
-export function ProfileScreensTab({ snap, run, profileId, openScreen, focusHealthSecret, trackerId }: ProfileScreensTabProps) {
+export function ProfileScreensTab({ snap, run, profileId, openScreen, focusHealthSecret, trackerId, healthPage = null, onHealthPage }: ProfileScreensTabProps) {
   const { t } = useI18n()
   const profile = snap.config.profiles.find((p) => p.id === profileId)
   const [form, setForm] = useState<Picks | null>(() => (profile ? picksOf(profile) : null))
@@ -78,7 +80,6 @@ export function ProfileScreensTab({ snap, run, profileId, openScreen, focusHealt
 
   // Read the profile fresh: another form of Settings may have saved it a moment ago.
   const saveProfile = (change: (p: Profile) => Profile) => void saveProfilePatch(run, profile.id, change)
-  const withHealth = (p: Profile, patch: Partial<NonNullable<Profile['health']>>): Profile => ({ ...p, health: { refreshMinutes: DEFAULT_HEALTH_REFRESH_MINUTES, environments: [], ...p.health, ...patch } })
 
   const settingsOf = (key: ProfileScreen): ReactNode => {
     switch (key) {
@@ -111,14 +112,7 @@ export function ProfileScreensTab({ snap, run, profileId, openScreen, focusHealt
           </div>
         )
       case 'health':
-        return (
-          <div className="flex flex-col gap-6">
-            <HealthSettings snap={snap} run={run} focusSecret={focusHealthSecret} profileId={profile.id} />
-            <HealthKindsGroup profile={profile} editable={editable} save={(alerts) => saveProfile((p) => withHealth(p, { alerts }))} />
-            <MetricsGroup profile={profile} editable={editable} save={(alertRules) => saveProfile((p) => withHealth(p, { alertRules }))} />
-            <QuietHoursGroup profile={profile} editable={editable} save={(quietHours) => saveProfile((p) => ({ ...p, alerts: { ...p.alerts, quietHours } }))} />
-          </div>
-        )
+        return <HealthPages snap={snap} run={run} profile={profile} editable={editable} page={healthPage ?? 'general'} onPage={(page) => onHealthPage?.(page)} focusSecret={focusHealthSecret} saveProfile={saveProfile} />
       case 'flowMaps':
         return (
           <div className="flex flex-col gap-6">
@@ -185,7 +179,10 @@ export function ProfileScreensTab({ snap, run, profileId, openScreen, focusHealt
                 hint={platformShortcutText(t(row.hint), window.hub.platform)}
                 controls={controls(row)}
                 open={open.has(row.key)}
-                onOpenChange={(on) => setOpen((s) => (on ? new Set([...s, row.key]) : new Set([...s].filter((k) => k !== row.key))))}
+                onOpenChange={(on) => {
+                  setOpen((s) => (on ? new Set([...s, row.key]) : new Set([...s].filter((k) => k !== row.key))))
+                  if (row.key === 'health') onHealthPage?.(on ? (healthPage ?? 'general') : null)
+                }}
                 testId={`screen-${row.key}`}
               >
                 <div className="border-t border-border py-4">{settingsOf(row.key)}</div>

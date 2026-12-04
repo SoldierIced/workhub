@@ -37,14 +37,14 @@ const profile = (over: Partial<Profile> = {}): Profile => ({ id: 'acme', name: '
 const github: Connection = { id: 'gh', kind: 'codeHost', provider: 'github', settings: {} }
 const gitlab: Connection = { id: 'gl', kind: 'codeHost', provider: 'gitlab', settings: {} }
 const linear: Connection = { id: 'lin', kind: 'tracker', provider: 'linear', secretRef: 'connection/lin', settings: {} }
-const config = (over: Partial<WorkhubConfig> = {}): WorkhubConfig => ({ version: 8, connections: [], agents: [], accounts: [], profiles: [], ...over })
+const config = (over: Partial<WorkhubConfig> = {}): WorkhubConfig => ({ version: 9, connections: [], agents: [], accounts: [], profiles: [], ...over })
 
 describe('setup goal', () => {
   it('reads as both until chosen, and a bad stored value reads as unset', () => {
     expect(setupGoal(config())).toBe('both')
     expect(setupGoal(config({ options: { setupGoal: 'files' } as WorkhubConfig['options'] }))).toBe('files')
-    expect(setupGoal(parseConfig({ version: 8, options: { setupGoal: 'everything' } }))).toBe('both')
-    expect(parseConfig({ version: 8, options: { setupGoal: 'code' } }).options?.setupGoal).toBe('code')
+    expect(setupGoal(parseConfig({ version: 9, options: { setupGoal: 'everything' } }))).toBe('both')
+    expect(parseConfig({ version: 9, options: { setupGoal: 'code' } }).options?.setupGoal).toBe('code')
   })
 })
 

@@ -32,7 +32,7 @@ describe('migrateAccountEnv', () => {
   })
 
   it('loads a config whose accounts list envNames', () => {
-    expect(parseConfig({ version: 8, connections: [], agents: [], accounts: [{ id: 'a', agentId: 'claude', name: 'A', envNames: ['ACME_TOKEN'] }], profiles: [] }).accounts[0]?.envNames).toEqual(['ACME_TOKEN'])
+    expect(parseConfig({ version: 9, connections: [], agents: [], accounts: [{ id: 'a', agentId: 'claude', name: 'A', envNames: ['ACME_TOKEN'] }], profiles: [] }).accounts[0]?.envNames).toEqual(['ACME_TOKEN'])
   })
 })
 

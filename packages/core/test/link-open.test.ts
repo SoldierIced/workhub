@@ -82,7 +82,7 @@ describe('linkLaunch', () => {
 
 describe('profileForLink', () => {
   const config = parseConfig({
-    version: 8,
+    version: 9,
     activeProfileId: 'home',
     connections: [
       { id: 'jira-work', kind: 'tracker', provider: 'jira', endpoint: 'https://acme.atlassian.net', settings: {} },

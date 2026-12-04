@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appTokens, appXtermTheme, contrast, findTerminalTheme, isDarkTheme, mix, searchTerminalThemes, TERMINAL_THEMES, terminalFontStack, xtermTheme } from '../src/renderer/lib/terminalThemes'
+import { APP_TOKEN_NAMES, appTokens, appXtermTheme, CHART_MARK_CONTRAST, chartTokens, contrast, findTerminalTheme, isDarkTheme, mix, searchTerminalThemes, TERMINAL_THEMES, terminalFontStack, xtermTheme } from '../src/renderer/lib/terminalThemes'
 import { resolveAppearance } from '../src/renderer/lib/appearance'
 
 describe('terminal themes', () => {
@@ -40,6 +40,29 @@ describe('terminal themes', () => {
       expect(contrast(tokens['--wh-accent']!, th.background)).toBeGreaterThanOrEqual(3)
       expect(contrast(tokens['--wh-text']!, th.background)).toBeGreaterThan(3)
     }
+  })
+
+  it('derive chart colors that read on every bundled theme', () => {
+    for (const th of TERMINAL_THEMES) {
+      const tokens = appTokens(th)
+      const surface = tokens['--wh-surface']!
+      const marks = [...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `--wh-series-${n}`), '--wh-series-other', ...[1, 2, 3, 4, 5].map((n) => `--wh-ramp-${n}`)]
+      for (const name of marks) expect(contrast(tokens[name]!, surface), `${th.name} ${name}`).toBeGreaterThanOrEqual(CHART_MARK_CONTRAST - 0.01)
+      // The text drawn on a series is the one of black and white that reads better on it.
+      for (let n = 1; n <= 8; n++) expect(contrast(tokens[`--wh-series-ink-${n}`]!, tokens[`--wh-series-${n}`]!), `${th.name} ink ${n}`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(tokens['--wh-chart-tip-text']!, tokens['--wh-chart-tip']!), `${th.name} tip`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('take the series from the theme when its hues are apart, and keep the own series when they are not', () => {
+    const dracula = findTerminalTheme('Dracula')!
+    const themed = chartTokens(dracula)
+    // Dracula's blue is its ANSI blue, not the app's.
+    expect(themed['--wh-series-1']).not.toBe('#3987e5')
+    const gray = { name: 'gray', background: '#101010', foreground: '#e0e0e0', cursor: '', selection: '', palette: Array<string>(16).fill('#808080') }
+    expect(chartTokens(gray)['--wh-series-2']).toBe('#d95926')
+    // Turning "use the theme across the app" off clears the chart tokens too.
+    for (const name of Object.keys(themed)) expect(APP_TOKEN_NAMES).toContain(name)
   })
 
   it('mix colors and build a font stack', () => {

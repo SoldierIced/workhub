@@ -2,6 +2,7 @@ import { Bell, CheckCircle2, ChevronRight, Sparkles, Star } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { flowKey } from '@workhub/core'
 import type { HealthEnvironmentView } from '@shared/health-api'
+import { formatMinutes } from '@shared/duration'
 import { Badge, IconButton, Spinner, StateDot } from '../../components/atoms'
 import { Card } from '../../components/molecules'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -163,7 +164,7 @@ function Caption({ service: s, errorsRead }: { service: BoardService; errorsRead
   if (!lead) return <>{errors}</>
   return (
     <>
-      <span className={cn('font-medium', SERVICE_TEXT[s.tone])}>{lead.kind === 'pod' ? t(POD_LABEL[lead.pod.kind]) : t('health.reporting.silent', { minutes: lead.minutes })}</span>
+      <span className={cn('font-medium', SERVICE_TEXT[s.tone])}>{lead.kind === 'pod' ? t(POD_LABEL[lead.pod.kind]) : t('health.reporting.silent', { duration: formatMinutes(lead.minutes, t) })}</span>
       {' · '}
       {s.errors ? t('health.board.errors') : errors}
     </>
@@ -196,7 +197,7 @@ function Facts({ service: s, env, alerts }: { service: BoardService; env: Health
   if (s.silent && leadReason(s)?.kind !== 'silent')
     parts.push(
       <span key="silent" className="text-warning">
-        {t('health.reporting.silent', { minutes: s.silent.silentMinutes })}
+        {t('health.reporting.silent', { duration: formatMinutes(s.silent.silentMinutes, t) })}
       </span>
     )
   if (alerts)
@@ -229,7 +230,7 @@ function LargeCard({ service: s, env, errorsRead, favorite, onFavorite, opened, 
         onClick={onClick}
         data-testid="health-service-card"
         className={cn(
-          'flex h-full w-full flex-col rounded-[10px] border bg-surface px-4 py-3.5 text-left transition-colors hover:bg-surface-hover',
+          'flex h-full w-full flex-col gap-3 rounded-[10px] border bg-surface px-4 py-3.5 text-left transition-colors hover:bg-surface-hover',
           BORDER[s.tone],
           opened && 'ring-1 ring-accent',
           picked && 'bg-accent-soft ring-1 ring-accent',
@@ -245,16 +246,16 @@ function LargeCard({ service: s, env, errorsRead, favorite, onFavorite, opened, 
           </Badge>
           {picked && <CheckCircle2 className="ml-auto size-4 shrink-0 text-accent" aria-hidden />}
         </span>
-        <span className="mt-2.5 flex w-full items-end gap-4">
+        <span className="flex w-full items-end gap-4">
           <span className="max-w-[45%] shrink-0">
             <span className="block text-[30px] leading-none font-semibold tabular-nums">{errorCount(s, errorsRead, formatNumber)}</span>
             <span className="mt-1.5 block text-xs text-subtle" data-testid="health-card-caption">
               <Caption service={s} errorsRead={errorsRead} />
             </span>
           </span>
-          <CardChart service={s} env={env} height={60} showTypical />
+          <CardChart service={s} env={env} height={66} showTypical />
         </span>
-        <span className="mt-3 w-full">
+        <span className="mt-auto w-full">
           <Facts service={s} env={env} alerts />
         </span>
       </button>
@@ -290,7 +291,7 @@ function SmallCard({ service: s, env, errorsRead, favorite, onFavorite, opened, 
         onClick={onClick}
         data-testid="health-service-card"
         className={cn(
-          'flex h-full w-full flex-col rounded-[10px] border border-border bg-surface px-3 py-2.5 text-left transition-colors hover:bg-surface-hover',
+          'flex h-full w-full flex-col gap-2.5 rounded-[10px] border border-border bg-surface px-3.5 py-3 text-left transition-colors hover:bg-surface-hover',
           opened && 'border-accent ring-1 ring-accent',
           picked && 'bg-accent-soft ring-1 ring-accent',
           !pickable && 'opacity-60'
@@ -303,23 +304,23 @@ function SmallCard({ service: s, env, errorsRead, favorite, onFavorite, opened, 
           {picked ? <CheckCircle2 className="size-4 shrink-0 text-accent" aria-hidden /> : <StateDot tone={SERVICE_TONE[s.tone]} />}
           <span className="sr-only">{t(serviceLabel(s))}</span>
         </span>
-        <span className="mt-2 flex w-full items-end gap-3">
+        <span className="flex w-full items-end gap-3">
           <span className="flex shrink-0 items-baseline gap-1">
             <span className="text-xl leading-none font-semibold tabular-nums">{errorCount(s, errorsRead, formatNumber)}</span>
             <span className="text-xs text-subtle">{t('health.board.errorsShort')}</span>
           </span>
           <CardChart service={s} env={env} height={28} />
         </span>
-        <span className="mt-2 w-full">
+        <span className="mt-auto w-full">
           {lead && (
             <span className={cn('mb-0.5 block text-xs font-medium', SERVICE_TEXT[s.tone])} data-testid="health-card-caption">
-              {lead.kind === 'pod' ? t(POD_LABEL[lead.pod.kind]) : t('health.reporting.silent', { minutes: lead.minutes })}
+              {lead.kind === 'pod' ? t(POD_LABEL[lead.pod.kind]) : t('health.reporting.silent', { duration: formatMinutes(lead.minutes, t) })}
             </span>
           )}
           <Facts service={s} env={env} />
         </span>
       </button>
-      <StarButton name={s.name} on={favorite} onClick={onFavorite} className="top-2 left-2" />
+      <StarButton name={s.name} on={favorite} onClick={onFavorite} className="top-2.5 left-2.5" />
     </li>
   )
 }

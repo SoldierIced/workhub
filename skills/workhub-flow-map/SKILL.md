@@ -38,6 +38,12 @@ hop of an existing flow, or asks to fix a map that Workhub lists as invalid.
    - one `measure` per node that serves an entry point (`apm.transaction`) and per hop whose
      caller has an APM agent (`apm.span`). Leave the measure out when you are not sure of the
      names: a wrong name shows as "could not read" and hides nothing else;
+   - a business number next to the technical ones: when the user's profile has a metrics file
+     (Health → Metrics lists its ids), a node, edge or stage may carry
+     `{ "type": "metric", "id": "<metric id>" }` instead of an APM measure. It shows that
+     metric's day values (today so far, yesterday); it takes no limits and cannot be the `entry`.
+     Use ids that exist: `metrics_get` (or `GET /v1/metrics`) lists them, and the
+     workhub-metrics skill adds the metrics a flow lacks (and a view that ties them to this map);
    - short labels (the node box is 170 px: about 22 monospace characters), the detail in `note`;
    - optional `stages` for a saga's steps, `phases` for the headers over the columns;
    - `environmentId` only when the map applies to one Health environment;

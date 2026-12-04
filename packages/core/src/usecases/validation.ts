@@ -1,6 +1,6 @@
 import { isValidEnvName, type AgentDefinition } from '../domain/agent'
 import { BUILTIN_AGENTS } from '../domain/builtin-agents'
-import { CONNECTION_KINDS, findProvider } from '../domain/connection'
+import { CONNECTION_KINDS, connectionSignsIn, findProvider } from '../domain/connection'
 import { configSchema, type WorkhubConfig } from '../config/schema'
 
 export interface ValidationIssue {
@@ -97,9 +97,11 @@ export function validateConfig(config: WorkhubConfig): ValidationIssue[] {
       issues.push({ path: `${path}.provider`, message: `provider "${c.provider}" is a ${provider.kind} provider, not ${c.kind}` })
     }
     const endpoint = c.endpoint?.trim()
-    if (provider.requiresEndpoint && !endpoint) issues.push({ path: `${path}.endpoint`, message: 'endpoint is required' })
+    // A connection signed in through the vendor's MCP server reads from that server, not from an API host of its own.
+    if (provider.requiresEndpoint && !endpoint && !connectionSignsIn(c)) issues.push({ path: `${path}.endpoint`, message: 'endpoint is required' })
     if (endpoint && !isUrl(endpoint)) issues.push({ path: `${path}.endpoint`, message: 'endpoint must be an http(s) URL' })
-    if (provider.requiresSecret && !c.secretRef) issues.push({ path: `${path}.secretRef`, message: 'a secret is required' })
+    // A Mixpanel or MoEngage connection signed in with the user's own account keeps its tokens under its sign-in key, not `secretRef`.
+    if (provider.requiresSecret && !c.secretRef && !connectionSignsIn(c)) issues.push({ path: `${path}.secretRef`, message: 'a secret is required' })
   }
 
   const agents = new Map(knownAgents(config).map((a) => [a.id, a]))

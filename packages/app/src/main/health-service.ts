@@ -33,11 +33,13 @@ import {
   hasFlowAlerts,
   flowHistoryKey,
   flowMeasures,
+  flowMetricParts,
   flowTimingFromHistory,
   HealthConnectionError,
   mergeFlowHistory,
   type FlowMap,
   type FlowMapReading,
+  type FlowMetricReading,
   type FlowMeasure,
   type FlowTraceSort,
   type HealthDetailRequest,
@@ -67,13 +69,10 @@ export function tlsOf(connection: Connection): TlsPolicy {
   return { mode, fingerprint: connection.settings[HEALTH_CONNECTION_SETTINGS.fingerprint] }
 }
 
-/** Builds the provider of a saved or typed connection; `incomplete` names what is missing. */
-export function buildHealthProvider(
-  connection: Connection,
-  secret: string | null,
-  testIndex: string | undefined,
-  httpFor: (tls: TlsPolicy) => HttpClient = createElasticTransport
-): BuiltProvider {
+export type BuiltElasticClient = { client: ElasticClient } | { missing: 'unsupported' | 'incomplete'; detail?: 'url' | 'user' | 'secret' | 'fingerprint' }
+
+/** The Elasticsearch client of a saved or typed health connection (its URL, credential and TLS policy); `incomplete` names what is missing. */
+export function buildElasticClient(connection: Connection, secret: string | null, httpFor: (tls: TlsPolicy) => HttpClient = createElasticTransport): BuiltElasticClient {
   if (connection.provider !== 'elastic-apm') return { missing: 'unsupported' }
   if (!connection.endpoint?.trim()) return { missing: 'incomplete', detail: 'url' }
   const basic = connection.settings[HEALTH_CONNECTION_SETTINGS.auth] === 'basic'
@@ -83,15 +82,27 @@ export function buildHealthProvider(
   const tls = tlsOf(connection)
   if (tls.mode === 'pinned' && !isFingerprint(tls.fingerprint ?? '')) return { missing: 'incomplete', detail: 'fingerprint' }
   try {
-    const client = new ElasticClient({
-      baseUrl: connection.endpoint,
-      auth: basic ? { mode: 'basic', username: username.trim(), secret } : { mode: 'apiKey', secret },
-      http: httpFor(tls)
-    })
-    return { provider: new ElasticHealthProvider({ client, testIndex }) }
+    return {
+      client: new ElasticClient({
+        baseUrl: connection.endpoint,
+        auth: basic ? { mode: 'basic', username: username.trim(), secret } : { mode: 'apiKey', secret },
+        http: httpFor(tls)
+      })
+    }
   } catch {
     return { missing: 'incomplete', detail: 'url' }
   }
+}
+
+/** Builds the provider of a saved or typed connection; `incomplete` names what is missing. */
+export function buildHealthProvider(
+  connection: Connection,
+  secret: string | null,
+  testIndex: string | undefined,
+  httpFor: (tls: TlsPolicy) => HttpClient = createElasticTransport
+): BuiltProvider {
+  const built = buildElasticClient(connection, secret, httpFor)
+  return 'client' in built ? { provider: new ElasticHealthProvider({ client: built.client, testIndex }) } : built
 }
 
 interface Cached {
@@ -146,6 +157,17 @@ export interface HealthServiceDeps {
   flowMaps?: FlowMapRows
   /** The local history of flow-map measures; without it every reading asks the cluster for the whole week. */
   flowHistory?: FlowHistoryStore
+  /**
+   * The parts of a map that show a metric of the profile's metrics file (`flowMetricParts`), read from
+   * what is stored: never asks a source. Merged into every flow-map reading, whatever the cluster says.
+   */
+  flowMetrics?: (profileId: string, environmentId: string, map: FlowMap) => FlowMetricsResult | Promise<FlowMetricsResult>
+}
+
+/** What `HealthServiceDeps.flowMetrics` answers: the readings and the errors of the metric parts, by part key. */
+export interface FlowMetricsResult {
+  metrics: Record<string, FlowMetricReading>
+  errors: Record<string, string>
 }
 
 /** Resolves the health provider of a profile, keeps what each environment last read and serves the Health screen. */
@@ -313,6 +335,27 @@ export class HealthService {
     const env = r.environments.find((e) => e.id === environmentId)
     if (!env) return environmentId ? { ok: false, error: 'This environment is no longer configured' } : { ok: true, map }
     const window = Math.min(FLOW_MAP_HOURS.max, Math.max(FLOW_MAP_HOURS.min, Math.round(hours) || FLOW_MAP_HOURS.default))
+    const apm = await this.flowMapApm(r, env, map, window, force, storedOnly)
+    return this.withMetrics(apm, profileId, env.id, map, window)
+  }
+
+  /**
+   * Adds the metric parts of a map to its reading. Metrics come from the metrics store, so they do
+   * not wait for the cluster: when it cannot be reached or has nothing stored for the APM parts, the
+   * reading still comes back with them (the APM parts carry the reason). A map without metric parts
+   * is answered as before.
+   */
+  private async withMetrics(result: FlowMapResult, profileId: string | null, environmentId: string, map: FlowMap, window: number): Promise<FlowMapResult> {
+    if (!this.deps.flowMetrics || flowMetricParts(map).length === 0) return result
+    const got = await this.deps.flowMetrics(profileId ?? '', environmentId, map)
+    const base: FlowMapReading = result.ok && result.reading ? result.reading : { at: this.now(), windowHours: window, edges: {}, nodes: {}, stages: {}, errors: {} }
+    const errors = { ...base.errors }
+    if (!result.ok) for (const m of flowMeasures(map)) errors[m.key] = result.error
+    return { ok: true, map, reading: { ...base, metrics: { ...base.metrics, ...got.metrics }, errors: { ...errors, ...got.errors } } }
+  }
+
+  /** A map's APM measures: from the local history when there is one, else from the provider's own read. */
+  private async flowMapApm(r: Ready, env: HealthEnvironment, map: FlowMap, window: number, force: boolean, storedOnly: boolean): Promise<FlowMapResult> {
     if (r.provider.flowMeasureHours && this.deps.flowHistory) return this.flowMapFromHistory(r, env, map, window, force, storedOnly)
     if (storedOnly || !r.provider.flowMap) return { ok: true, map }
     const key = `${env.id}|${map.id}|${window}|${createHash('sha256').update(JSON.stringify(map)).digest('hex').slice(0, 12)}`

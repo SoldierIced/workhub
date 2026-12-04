@@ -33,6 +33,12 @@
     "./health-elastic": "./src/health-elastic/index.ts",
     "./calendar-ics": "./src/calendar-ics/index.ts",
     "./pr-events-json": "./src/pr-events-json/index.ts",
+    "./metrics-mixpanel": "./src/metrics-mixpanel/index.ts",
+    "./metrics-mixpanel-mcp": "./src/metrics-mixpanel-mcp/index.ts",
+    "./metrics-moengage": "./src/metrics-moengage/index.ts",
+    "./metrics-moengage-mcp": "./src/metrics-moengage-mcp/index.ts",
+    "./metrics-elastic": "./src/metrics-elastic/index.ts",
+    "./metrics-demo": "./src/metrics-demo/index.ts",
     "./sqlite-store": "./src/sqlite-store/index.ts",
     "./sqlite-store/analytics": "./src/sqlite-store/analytics.ts",
     "./sqlite-store/storage-stats": "./src/sqlite-store/storage-stats.ts",
@@ -48,6 +54,7 @@
   "dependencies": {
     "@agentclientprotocol/sdk": "2.9.1",
     "@anthropic-ai/claude-agent-sdk": "0.3.310",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@workhub/core": "0.0.0",
     "node-pty": "1.1.0",
     "zod": "4.6.7"

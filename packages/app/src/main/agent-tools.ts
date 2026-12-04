@@ -9,12 +9,16 @@
  *   the skills folder of the other agents that read the same `SKILL.md` format (Codex, OpenCode,
  *   Gemini CLI, Kiro). Each copy carries a `.workhub-skill` marker, so only copies Workhub made are
  *   updated or removed.
+ *
+ * The user can keep a version of a shipped skill's text (`ownSkillsDir/<name>/SKILL.md`); it is the
+ * text that gets installed, and Workhub's updates never replace it.
  */
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { McpServerLaunch, Probe, WorkhubConfig } from '@workhub/core'
-import type { AgentToolsStatus, SkillState } from '../shared/agent-tools-api'
+import type { SkillState } from '../shared/agent-tools-api'
+import type { AgentToolsStatus, SaveSkillResult, SkillText } from '../shared/api'
 import { claudeAccounts, claudeConfigDirOf, claudeLaunchDir } from './claude-accounts'
 import type { IpcRegistrar } from './ipc-guard'
 
@@ -23,6 +27,8 @@ export const WORKHUB_MCP_SCRIPT = 'workhub-mcp.mjs'
 export const WORKHUB_MCP_NAME = 'workhub'
 const MARKER = '.workhub-skill'
 const SKILL_NAME = /^workhub-[a-z0-9-]{1,60}$/
+/** The longest skill text the user can save. */
+export const SKILL_TEXT_LIMIT = 200_000
 
 /**
  * Workhub's MCP server for a session, from the session's environment: nothing when the session
@@ -49,6 +55,57 @@ export function bundledSkills(dir: string): { name: string; text: string }[] {
     .filter((d) => d.isDirectory() && SKILL_NAME.test(d.name) && existsSync(join(dir, d.name, 'SKILL.md')))
     .map((d) => ({ name: d.name, text: readFileSync(join(dir, d.name, 'SKILL.md'), 'utf8') }))
     .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** A shipped skill as it is installed: the user's text when there is one, and Workhub's own either way. */
+export interface EffectiveSkill {
+  name: string
+  text: string
+  /** Workhub's text. */
+  bundled: string
+  /** The user has a version of this skill. */
+  edited: boolean
+}
+
+/** The bundled skills, each with the user's text when `<ownDir>/<name>/SKILL.md` exists (a version of a skill Workhub no longer ships is ignored). */
+export function effectiveSkills(bundledDir: string, ownDir: string): EffectiveSkill[] {
+  return bundledSkills(bundledDir).map((s) => {
+    const file = join(ownDir, s.name, 'SKILL.md')
+    const own = existsSync(file) ? readFileSync(file, 'utf8') : null
+    return { name: s.name, text: own ?? s.text, bundled: s.text, edited: own !== null }
+  })
+}
+
+const FRONTMATTER = /^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/
+
+/** A frontmatter has a description with something in it: on its line, or on the indented lines under it (a block or a folded value). */
+function hasDescription(fields: string): boolean {
+  const lines = fields.split('\n')
+  const at = lines.findIndex((l) => /^description:/.test(l))
+  if (at < 0) return false
+  const inline = lines[at]!.slice('description:'.length).trim()
+  if (inline && !/^[>|][+-]?\d*$/.test(inline)) return inline.replace(/^(["'])(.*)\1$/, '$2').trim() !== ''
+  for (const l of lines.slice(at + 1)) {
+    if (/^\S/.test(l)) break
+    if (l.trim() !== '') return true
+  }
+  return false
+}
+
+/**
+ * The text to keep for a skill, or the reason it is refused: Unix line ends, trailing whitespace
+ * trimmed and one final newline; a frontmatter with a `description` that says something (agents
+ * find a skill by it); and one `name:`, set to the skill's folder name, which is how agents load it.
+ */
+export function prepareSkillText(name: string, raw: string): { ok: true; text: string } | { ok: false; reason: 'empty' | 'tooLong' | 'noFrontmatter' } {
+  const body = raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim()
+  if (!body) return { ok: false, reason: 'empty' }
+  if (body.length > SKILL_TEXT_LIMIT) return { ok: false, reason: 'tooLong' }
+  const m = FRONTMATTER.exec(body)
+  if (!m || !hasDescription(m[1]!)) return { ok: false, reason: 'noFrontmatter' }
+  // Every `name:` the user typed goes: one key, with the folder's name.
+  const fields = [`name: ${name}`, ...m[1]!.split('\n').filter((l) => !/^name:/.test(l))].join('\n')
+  return { ok: true, text: `---\n${fields}\n---${body.slice(m[0].replace(/\n$/, '').length)}\n` }
 }
 
 const hash = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16)
@@ -125,6 +182,8 @@ export interface AgentToolsDeps {
   home: string
   /** Folder with the `workhub-*` skill folders (the repo's `skills/`, `<resources>/skills` when packaged). */
   skillsDir: string
+  /** Folder in the app's data with the user's versions of skills: `<name>/SKILL.md`. */
+  ownSkillsDir: string
   node: string
   /** Path of `workhub-mcp.mjs`. */
   script: string
@@ -158,8 +217,13 @@ export class AgentToolsService {
     return named ? { ...this.deps.env(), CLAUDE_CONFIG_DIR: named } : this.deps.env()
   }
 
+  /** The shipped skills with the user's versions applied. */
+  private skills(): EffectiveSkill[] {
+    return effectiveSkills(this.deps.skillsDir, this.deps.ownSkillsDir)
+  }
+
   async status(): Promise<AgentToolsStatus> {
-    const skills = bundledSkills(this.deps.skillsDir)
+    const skills = this.skills()
     const list = await folders(this.deps)
     const socket = this.deps.socket()
     const accounts = await Promise.all(
@@ -181,12 +245,12 @@ export class AgentToolsService {
       dir: a.dir,
       skills: Object.fromEntries(skills.map((s) => [s.name, skillState(a.dir, s)]))
     }))
-    return { skills: skills.map((s) => s.name), accounts, agents, globalMcpAvailable: socket !== null }
+    return { skills: skills.map((s) => s.name), edited: skills.filter((s) => s.edited).map((s) => s.name), accounts, agents, globalMcpAvailable: socket !== null }
   }
 
   /** How many Claude folders have every skill (Workhub's current copy or the user's own), and how many an older copy. */
   async skillsSummary(): Promise<{ installed: number; outdated: number; total: number }> {
-    const skills = bundledSkills(this.deps.skillsDir)
+    const skills = this.skills()
     const list = await folders(this.deps)
     const states = list.map((f) => skills.map((s) => skillState(join(f.dir, 'skills'), s)))
     return {
@@ -210,11 +274,56 @@ export class AgentToolsService {
 
   /** Copies the skills (those named in `only`, or all) into the target's skills folder. */
   async installSkills(targetId: string, only?: readonly string[]): Promise<string[]> {
-    return installSkills(await this.skillsDirOf(targetId), pickSkills(bundledSkills(this.deps.skillsDir), only))
+    return installSkills(await this.skillsDirOf(targetId), pickSkills(this.skills(), only))
   }
 
   async removeSkills(targetId: string, only?: readonly string[]): Promise<string[]> {
-    return removeSkills(await this.skillsDirOf(targetId), pickSkills(bundledSkills(this.deps.skillsDir), only))
+    return removeSkills(await this.skillsDirOf(targetId), pickSkills(this.skills(), only))
+  }
+
+  /** The text installed for a skill, Workhub's own, and whether the user has a version. */
+  skillText(name: string): SkillText {
+    const s = this.skills().find((x) => x.name === name)
+    if (!s) throw new Error('unknown skill')
+    return { name: s.name, text: s.text, bundled: s.bundled, edited: s.edited }
+  }
+
+  /** Keeps the user's version of a skill (none when it equals Workhub's) and updates Workhub's installed copies. */
+  async saveSkill(name: string, text: string): Promise<SaveSkillResult> {
+    const skill = this.skills().find((x) => x.name === name)
+    if (!skill) return { ok: false, reason: 'unknown' }
+    const prepared = prepareSkillText(name, text)
+    if (!prepared.ok) return prepared
+    if (prepared.text === skill.bundled) rmSync(join(this.deps.ownSkillsDir, name), { recursive: true, force: true })
+    else {
+      mkdirSync(join(this.deps.ownSkillsDir, name), { recursive: true })
+      writeFileSync(join(this.deps.ownSkillsDir, name, 'SKILL.md'), prepared.text)
+    }
+    return { ok: true, updated: await this.refreshCopies(name) }
+  }
+
+  /** Drops the user's version of a skill and puts Workhub's text back in the copies Workhub installed. */
+  async restoreSkill(name: string): Promise<{ ok: true; updated: string[] } | { ok: false; reason: 'unknown' }> {
+    if (!this.skills().some((x) => x.name === name)) return { ok: false, reason: 'unknown' }
+    rmSync(join(this.deps.ownSkillsDir, name), { recursive: true, force: true })
+    return { ok: true, updated: await this.refreshCopies(name) }
+  }
+
+  /** Rewrites Workhub's copies of one skill that differ from the effective text; returns the target ids. Missing and own folders are left alone. */
+  private async refreshCopies(name: string): Promise<string[]> {
+    const skill = this.skills().find((x) => x.name === name)
+    if (!skill) return []
+    const targets = [
+      ...(await folders(this.deps)).map((f) => ({ id: f.id, dir: join(f.dir, 'skills') })),
+      ...agentSkillFolders(this.deps.home, this.deps.env()).map((a) => ({ id: a.id, dir: a.dir }))
+    ]
+    const updated: string[] = []
+    for (const t of targets) {
+      if (skillState(t.dir, skill) !== 'outdated') continue
+      installSkills(t.dir, [skill])
+      updated.push(t.id)
+    }
+    return updated
   }
 
   /** Adds (or replaces) Workhub's server in the account's Claude Code user settings. */
@@ -247,10 +356,23 @@ const skillsArg = (v: unknown): string[] | undefined => {
   return v as string[]
 }
 
+const skillNameArg = (v: unknown): string => {
+  if (typeof v !== 'string' || !SKILL_NAME.test(v)) throw new Error('bad skill')
+  return v
+}
+
+const skillTextArg = (v: unknown): string => {
+  if (typeof v !== 'string' || v.length > SKILL_TEXT_LIMIT * 5) throw new Error('bad text')
+  return v
+}
+
 export function registerAgentToolsIpc(ipc: IpcRegistrar, service: AgentToolsService): void {
   ipc.handle('agentTools:status', () => service.status())
   ipc.handle('agentTools:installSkills', (_e, id: unknown, skills: unknown) => service.installSkills(accountArg(id), skillsArg(skills)))
   ipc.handle('agentTools:removeSkills', (_e, id: unknown, skills: unknown) => service.removeSkills(accountArg(id), skillsArg(skills)))
+  ipc.handle('agentTools:skillText', (_e, name: unknown) => service.skillText(skillNameArg(name)))
+  ipc.handle('agentTools:saveSkill', (_e, name: unknown, text: unknown) => service.saveSkill(skillNameArg(name), skillTextArg(text)))
+  ipc.handle('agentTools:restoreSkill', (_e, name: unknown) => service.restoreSkill(skillNameArg(name)))
   ipc.handle('agentTools:installGlobalMcp', (_e, id: unknown) => service.installGlobalMcp(accountArg(id)))
   ipc.handle('agentTools:removeGlobalMcp', (_e, id: unknown) => service.removeGlobalMcp(accountArg(id)))
 }

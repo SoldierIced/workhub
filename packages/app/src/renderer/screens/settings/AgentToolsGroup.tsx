@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { ConfigSnapshot } from '@shared/api'
-import type { AgentToolsAccount, AgentToolsStatus, SkillState } from '@shared/agent-tools-api'
+import type { AgentToolsStatus, ConfigSnapshot } from '@shared/api'
+import type { AgentToolsAccount, SkillState } from '@shared/agent-tools-api'
 import { Badge, Button, Switch } from '../../components/atoms'
 import { useToast } from '../../components/molecules'
 import { useI18n } from '../../i18n/I18nProvider'
 import { AGENTS_ROW_IDS } from './agents-index'
+import { EditSkillDialog } from './EditSkillDialog'
 import { SettingsGroup } from './SettingsLayout'
 import type { Run } from './run'
 
@@ -13,6 +14,30 @@ export function skillsSummary(account: Pick<AgentToolsAccount, 'skills'>): Skill
   const states = Object.values(account.skills)
   for (const s of ['missing', 'outdated', 'own'] as const) if (states.includes(s)) return s
   return 'current'
+}
+
+/** One row per shipped skill: its name, the Edited mark when the user has a version, and Edit. */
+export function SkillsList({ skills, edited, busy, onEdit }: { skills: readonly string[]; edited: readonly string[]; busy?: boolean; onEdit: (skill: string) => void }) {
+  const { t } = useI18n()
+  if (skills.length === 0) return null
+  return (
+    <div className="flex flex-col gap-1 py-3" data-testid="agent-tools-skills">
+      <span className="text-sm">{t('agentTools.skillsList')}</span>
+      <p className="text-xs text-subtle">{t('agentTools.skillsListHint')}</p>
+      <ul className="flex flex-col divide-y divide-border">
+        {skills.map((name) => (
+          <li key={name} className="flex items-center justify-between gap-3 py-1.5">
+            <span className="min-w-0 text-sm">
+              <code className="text-xs">{name}</code> {edited.includes(name) && <Badge tone="accent">{t('agentTools.edited')}</Badge>}
+            </span>
+            <Button size="sm" variant="ghost" disabled={busy} aria-label={t('agentTools.edit.aria', { skill: name })} onClick={() => onEdit(name)}>
+              {t('agentTools.edit')}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
 }
 
 export const SKILL_TONE: Record<SkillState, 'neutral' | 'success' | 'warning'> = { missing: 'neutral', current: 'success', outdated: 'warning', own: 'neutral' }
@@ -27,6 +52,7 @@ export function AgentToolsGroup({ snap, run }: { snap: ConfigSnapshot; run: Run 
   const toast = useToast()
   const [status, setStatus] = useState<AgentToolsStatus | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
   const refresh = useCallback(() => {
     void window.hub.agentTools.status().then(setStatus, () => setStatus(null))
   }, [])
@@ -86,6 +112,7 @@ export function AgentToolsGroup({ snap, run }: { snap: ConfigSnapshot; run: Run 
         <Switch aria-label={t('agentTools.mcp')} checked={mcpOn} disabled={!!snap.loadError} onChange={(v) => void run(() => window.hub.config.saveOptions({ workhubMcp: v }))} />
       </div>
       <div className="flex flex-col divide-y divide-border" data-setting-id={AGENTS_ROW_IDS.tools} data-settings-row>
+        {status && <SkillsList skills={status.skills} edited={status.edited} busy={busy !== null} onEdit={setEditing} />}
         {status?.accounts.map((a) => {
         return (
           <div key={a.id} className="flex flex-col gap-2 py-3" data-testid="agent-tools-account">
@@ -121,6 +148,7 @@ export function AgentToolsGroup({ snap, run }: { snap: ConfigSnapshot; run: Run 
           </div>
         ))}
       </div>
+      <EditSkillDialog skill={editing} onClose={() => setEditing(null)} onChanged={refresh} />
     </SettingsGroup>
   )
 }

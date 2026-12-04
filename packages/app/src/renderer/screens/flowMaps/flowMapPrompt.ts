@@ -1,6 +1,7 @@
 import { promptTemplate, type PromptOverrides } from '@workhub/core'
-import { flowAlertsOf, flowCoverage, flowEntry, flowMeasures, flowPartLabel, formatMs, rankFlowDeviations, rankFlowParts, type FlowMap, type FlowMapReading, type FlowPartRef, type FlowTrace, type FlowTraceLog } from '@workhub/core'
+import { flowAlertsOf, flowCoverage, flowEntry, flowMeasures, flowPartLabel, flowParts, formatMs, rankFlowDeviations, rankFlowParts, type FlowMap, type FlowMapReading, type FlowPartRef, type FlowTrace, type FlowTraceLog } from '@workhub/core'
 import type { MessageKey } from '../../i18n/translate'
+import { FLOW_METRIC_ERROR_KEY, flowMetricShown, flowMetricValues, type FlowMetricShown } from '../../lib/metricsUi'
 
 type T = (key: MessageKey, params?: Record<string, string | number>) => string
 
@@ -54,6 +55,11 @@ export function flowMapPrompt(t: T, input: FlowMapPromptInput): string {
     if (c.unmeasured.length) lines.push('', t('flowMapPrompt.unmeasured', { list: c.unmeasured.map((p) => p.label).join(', ') }))
     if (c.noData.length) lines.push('', t('flowMapPrompt.noData', { list: c.noData.map((p) => p.label).join(', ') }))
     if (c.failed.length) lines.push('', t('flowMapPrompt.failed', { list: c.failed.map((p) => `${p.label} (${p.error})`).join('; ') }))
+    // Parts that show a metric are day values from the metrics file: listed apart, never among the latency numbers or the gaps above.
+    const metrics = flowParts(map)
+      .filter((p) => p.metric !== undefined)
+      .map((p) => metricLine(t, p.label, flowMetricShown(map, reading, p)!, locale))
+    if (metrics.length) lines.push('', t('flowMapPrompt.metrics', { list: metrics.join('; ') }))
   } else {
     lines.push(t('flowMapPrompt.intro', { file, hours: 0 }))
   }
@@ -71,7 +77,11 @@ export function flowMapPrompt(t: T, input: FlowMapPromptInput): string {
     lines.push('', t('flowMapPrompt.logs', { count: first.length }))
     for (const l of first) lines.push(t('flowMapPrompt.logLine', { at: `${(Math.max(0, l.at - trace.at) / 1000).toFixed(2)} s`, service: l.service, level: l.level ?? (l.source === 'apm.error' ? 'error' : 'log'), message: l.message.replace(/\s+/g, ' ').slice(0, 300) }))
   }
-  if (focus) {
+  const focusMetric = focus ? flowMetricShown(map, reading, focus) : null
+  if (focus && focusMetric) {
+    const numbers = focusMetric.state === 'reading' ? metricNumbers(t, focusMetric.reading, locale) : focusMetric.state === 'error' ? t(FLOW_METRIC_ERROR_KEY[focusMetric.code]) : t('flowMapPrompt.focusNoNumbers')
+    lines.push('', t('flowMapPrompt.focusMetric', { label: flowPartLabel(map, focus), metric: focusMetric.state === 'reading' ? focusMetric.reading.label : focusMetric.id, numbers }))
+  } else if (focus) {
     const timing = reading?.[focus.of][focus.key]
     const numbers = timing && timing.count > 0 ? t('flowMapPrompt.focusNumbers', { calls: timing.count.toLocaleString(locale), p50: formatMs(timing.p50Ms), p95: formatMs(timing.p95Ms), failed: timing.errorRate !== undefined ? rate(timing.errorRate) : '–' }) : t('flowMapPrompt.focusNoNumbers')
     lines.push('', t('flowMapPrompt.focus', { label: flowPartLabel(map, focus), numbers }))
@@ -84,4 +94,15 @@ function hopOf(map: FlowMap, key: string): 'edges' | 'nodes' | 'stages' {
   if (map.nodes.some((n) => n.id === key)) return 'nodes'
   if (map.stages.some((s) => s.id === key)) return 'stages'
   return 'edges'
+}
+
+/** "1,204 today so far, 980 yesterday" for a metric reading, in the numbers of the locale. */
+function metricNumbers(t: T, reading: Extract<FlowMetricShown, { state: 'reading' }>['reading'], locale: string): string {
+  const v = flowMetricValues(reading, locale)
+  return t('flowMapPrompt.metricNumbers', { today: v.today, yesterday: v.yesterday })
+}
+
+function metricLine(t: T, label: string, shown: FlowMetricShown, locale: string): string {
+  if (shown.state === 'reading') return t('flowMapPrompt.metricPart', { label, metric: shown.reading.label, ...flowMetricValues(shown.reading, locale) })
+  return t('flowMapPrompt.metricError', { label, metric: shown.id, reason: shown.state === 'error' ? t(FLOW_METRIC_ERROR_KEY[shown.code]) : t('flowMapPrompt.focusNoNumbers') })
 }

@@ -1,7 +1,8 @@
 import { Check, ExternalLink, Inbox, MoreHorizontal, RotateCcw, Star } from 'lucide-react'
 import { DropdownMenu } from 'radix-ui'
 import { availableAlertActions, SNOOZE_CHOICES, type AlertSeverity, type MetricAlert, type MetricAlertAction, type SnoozeChoice } from '@workhub/core'
-import { Badge, Button, Tooltip } from '../../components/atoms'
+import { Button, Tooltip } from '../../components/atoms'
+import { Pill, type ChartTone } from '../../components/molecules/charts'
 import { FILTER_ITEM, FILTER_MENU } from '../../components/molecules/FilterChip'
 import { Sparkline } from '../../components/molecules/Sparkline'
 import { useI18n, type I18n } from '../../i18n/I18nProvider'
@@ -12,7 +13,7 @@ import { changeText, historyBand, KIND_LABEL, metricName, SEVERITY_LABEL, SEVERI
 export const SNOOZE_LABEL: Record<SnoozeChoice, MessageKey> = { '7d': 'metricAlerts.snooze.7d', '30d': 'metricAlerts.snooze.30d', trendChange: 'metricAlerts.snooze.trendChange' }
 
 /** The change and the line in the color of the alert's severity. */
-const SEVERITY_TEXT: Record<AlertSeverity, string> = { high: 'text-danger', medium: 'text-warning', low: 'text-info' }
+export const SEVERITY_TEXT: Record<AlertSeverity, string> = { high: 'text-danger', medium: 'text-warning', low: 'text-info' }
 
 /** A local `YYYY-MM-DD` as a date. */
 export const dayDate = (day: string) => {
@@ -76,9 +77,9 @@ export function AlertCard({ alert, profileId, large, pinned, onPin, busy, act, i
         >
           <Star className={cn('size-3.5', pinned && 'fill-current')} aria-hidden />
         </button>
-        <Badge tone={SEVERITY_TONE[alert.severity]} className="shrink-0">
+        <Pill tone={SEVERITY_TONE[alert.severity] as ChartTone} testId="metric-alert-severity">
           {t(SEVERITY_LABEL[alert.severity])}
-        </Badge>
+        </Pill>
         <h3 className="min-w-0 flex-1 truncate text-md font-semibold" title={`${name} · ${where}`}>
           {name}
         </h3>

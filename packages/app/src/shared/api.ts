@@ -6,7 +6,7 @@ import type { NotificationKind, TrayApi, TrayRoute } from './tray-api'
 import type { ProfileEnvApi, SetupApi, SystemNotificationsApi } from './setup-api'
 import type { HostsApi } from './hosts-api'
 import type { SignInPaneApi } from './sign-in-api'
-import type { AgentToolsApi } from './agent-tools-api'
+import type { AgentToolsApi as InstallApi, AgentToolsStatus as InstallStatus } from './agent-tools-api'
 import type {
   AgentQuestion,
   PermissionOption,
@@ -54,6 +54,8 @@ import type { BoardsApi } from './boards-api'
 import type { PlanApi } from './plan-api'
 import type { PlannerApi } from './planner-api'
 import type { MetricAlertsApi } from './metric-alerts-api'
+import type { MetricsApi } from './metrics-api'
+import type { MixpanelSignInApi } from './mixpanel-signin-api'
 import type { ListenApi } from './listen-api'
 import type { LinksApi } from './links-api'
 import type { PrEventsApi } from './pr-events-api'
@@ -63,6 +65,36 @@ import type { UpdatesApi } from './updates-api'
 import type { MenuApi, SettingsWindowApi, WindowsApi } from './windows-api'
 import type { FilesApi, LocalReviewApi } from './local-review-api'
 import type { RemoteApi } from './remote-api'
+
+/** Settings → Agents → Workhub tools: the install status, plus the skills the user has a version of. */
+export interface AgentToolsStatus extends InstallStatus {
+  /** The skills the user has a version of. */
+  edited: string[]
+}
+
+/** A skill's text for the editor: the one installed, Workhub's own, and whether the user has a version. */
+export interface SkillText {
+  name: string
+  text: string
+  bundled: string
+  edited: boolean
+}
+
+export type SaveSkillResult = { ok: true; updated: string[] } | { ok: false; reason: 'empty' | 'tooLong' | 'noFrontmatter' | 'unknown' }
+
+/** Settings → Agents → Workhub tools. */
+export interface AgentToolsApi extends Omit<InstallApi, 'status'> {
+  status(): Promise<AgentToolsStatus>
+  /** The text installed for a skill (the user's version when there is one). */
+  skillText(name: string): Promise<SkillText>
+  /**
+   * Keeps the user's version of a skill and updates Workhub's installed copies; `updated` lists the
+   * target ids. Text equal to Workhub's removes the version.
+   */
+  saveSkill(name: string, text: string): Promise<SaveSkillResult>
+  /** Removes the user's version and puts Workhub's text back in the installed copies. */
+  restoreSkill(name: string): Promise<{ ok: true; updated: string[] } | { ok: false; reason: 'unknown' }>
+}
 
 export interface ConfigSnapshot {
   config: WorkhubConfig
@@ -617,6 +649,9 @@ export interface HubApi {
   plan: PlanApi
   planner: PlannerApi
   metricAlerts: MetricAlertsApi
+  metrics: MetricsApi
+  /** "Sign in with Mixpanel" for a metric connection (never offered to paired devices). */
+  mixpanelSignIn: MixpanelSignInApi
   listen: ListenApi
   prEvents: PrEventsApi
   links: LinksApi

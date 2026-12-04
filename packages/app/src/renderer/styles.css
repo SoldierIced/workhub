@@ -52,6 +52,18 @@
   --wh-series-7: #9085e9;
   --wh-series-8: #e66767;
   --wh-series-other: #737b8a;
+  /* Charts. An ordinal ramp for a funnel's steps (one hue, the first step the most
+     prominent: lightest on dark), validated as an ordinal ramp against this surface; the track a
+     column or ring stands on; the hover tooltip. */
+  --wh-ramp-1: #b6d5f8;
+  --wh-ramp-2: #6aabf1;
+  --wh-ramp-3: #338ced;
+  --wh-ramp-4: #2370cd;
+  --wh-ramp-5: #1757ac;
+  --wh-chart-track: #21252d;
+  --wh-chart-tip: #2c323d;
+  --wh-chart-tip-text: #f2f4f7;
+  --wh-chart-tip-muted: #aab2c0;
 }
 
 :root[data-theme='light'] {
@@ -92,6 +104,15 @@
   --wh-series-7: #6250d6;
   --wh-series-8: #d63c3b;
   --wh-series-other: #7c8491;
+  --wh-ramp-1: #0e3d7e;
+  --wh-ramp-2: #1757ac;
+  --wh-ramp-3: #2370cd;
+  --wh-ramp-4: #519ced;
+  --wh-ramp-5: #84b9f3;
+  --wh-chart-track: #eef1f6;
+  --wh-chart-tip: #14171c;
+  --wh-chart-tip-text: #ffffff;
+  --wh-chart-tip-muted: #c3c8d2;
 }
 
 @theme {
@@ -393,5 +414,75 @@
   .board-edge-returning,
   .board-node-pulse {
     animation: none;
+  }
+}
+
+/*
+ * Charts (the kit in components/molecules/charts): one short ease-out draw or rise when a chart
+ * mounts, and hovering or focusing a mark (or a mark that holds the focus) dims its
+ * siblings inside the chart. Reduced motion draws them at once.
+ */
+@keyframes wh-chart-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes wh-chart-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes wh-chart-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes wh-chart-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.wh-chart-rise {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: wh-chart-rise 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.wh-chart-grow {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: wh-chart-grow 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.wh-chart-fade {
+  animation: wh-chart-fade 0.6s ease-out both;
+}
+/* A path drawn with pathLength="1": its stroke runs from start to end. */
+.wh-chart-draw {
+  stroke-dasharray: 1 1;
+  animation: wh-chart-draw 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.wh-chart-mark {
+  transition: opacity 0.15s ease-out;
+}
+.wh-chart:has(.wh-chart-mark:hover, .wh-chart-mark:focus-visible, .wh-chart-mark:focus-within) .wh-chart-mark:not(:hover, :focus-visible, :focus-within) {
+  opacity: 0.45;
+}
+.wh-chart-mark:focus-visible {
+  outline: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wh-chart-rise,
+  .wh-chart-grow,
+  .wh-chart-fade,
+  .wh-chart-draw {
+    animation: none;
+  }
+  .wh-chart-draw {
+    stroke-dasharray: none;
+  }
+  .wh-chart-mark {
+    transition: none;
   }
 }

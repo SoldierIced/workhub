@@ -1,10 +1,14 @@
 import { ListOrdered, Sparkles } from 'lucide-react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { breaches, flowMeasures, flowThresholds, formatMs, worstHour, type FlowMap, type FlowMapReading, type FlowPartRank, type FlowPartRef, type FlowTiming, type FlowTrace } from '@workhub/core'
 import { Badge, Button } from '../../components/atoms'
 import type { Tone } from '../../components/atoms/Badge'
+import { AreaGradient, AXIS_TEXT, bands, chartClass, CHART_INK, Column, EndDot, GridY, placeLabel, SegmentedBar, seriesColor, smoothArea, smoothPath, sparseLine, stagger, Swatch, TONE_COLOR, useChartTip, type Box, type ChartTone } from '../../components/molecules/charts'
 import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
+import { flowMetricShown } from '../../lib/metricsUi'
+import { MetricPartDetail } from './FlowMetricParts'
+import { EDGE, WAIT } from './FlowMapSvg'
 import { flowEntryNode, flowEntryTiming, flowPartStanding, type FlowStanding, type FlowTone } from '../../lib/flowMapCards'
 
 const BADGE_TONE: Record<FlowTone, Tone> = { ok: 'success', warn: 'warning', bad: 'danger' }
@@ -86,15 +90,76 @@ export function FlowSummaryTiles({ map, reading, ranks, standing, onPick }: { ma
 const hourLabel = (at: number, locale: string, long: boolean): string =>
   long ? new Date(at).toLocaleString(locale, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : new Date(at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
 
-const LINE_TONE: Record<FlowTone, string> = { ok: 'text-accent', warn: 'text-warning', bad: 'text-danger' }
+/** The p95 line of a part in the color of how it stands: the first series color when fine, the state's color when not. */
+const LINE_COLOR: Record<FlowTone, string> = { ok: seriesColor(1), warn: TONE_COLOR.warning, bad: TONE_COLOR.danger }
+
+/** About how wide a run of `text` is in the chart's 11 px type, to place a label before it is drawn. */
+const textWidth = (text: string) => Math.ceil(text.length * 6.4) + 2
+
+/** Under this many pixels per hour the dots of a long line would touch: only the points of short fragments keep one. */
+const DOT_EVERY_MIN_STEP = 9
 
 /**
- * A part hour by hour, as two plots over one time axis so each has its own scale: its p95 as a
- * line (with its seven-day usual and its limit as dashed marks, the slowest hour as a dot) and its
- * calls as bars. Hovering an hour gives its numbers.
+ * The chart's geometry, without React: where the p95 line, its gap bridges, its dots and the label
+ * of the slowest hour go, and the labels of the reference lines in the right gutter.
+ */
+export function partChartLayout(timing: Pick<FlowTiming, 'hourly'>, opts: { width: number; usual?: number; limit?: number; worstIndex: number; title: string; worstText: string }) {
+  const pts = timing.hourly
+  const W = opts.width
+  const refs = opts.usual !== undefined || opts.limit !== undefined
+  const L = 52, R = refs ? 52 : 12, plotW = W - L - R
+  const titleY = 11
+  const line = { y: 28, h: 60 }
+  const base = line.y + line.h
+  const callsTitleY = base + 24
+  const bars = { y: callsTitleY + 10, h: 30 }
+  const barBase = bars.y + bars.h
+  const H = barBase + 22
+  const maxP95 = Math.max(1, ...pts.map((p) => p.p95Ms), opts.usual ?? 0, opts.limit ?? 0) * 1.12
+  const step = plotW / Math.max(1, pts.length)
+  const cx = (i: number) => L + i * step + step / 2
+  const yP = (ms: number) => line.y + line.h - (ms / maxP95) * line.h
+  // An hour without calls has no p95: a gap, bridged faintly so the trend still reads as one line.
+  const sparse = sparseLine(pts.map((p, i) => (p.count === 0 ? null : ([cx(i), yP(p.p95Ms)] as const))))
+  const short = new Set(sparse.runs.filter((r) => !r.area).flatMap((r) => r.points))
+  const dots = step >= DOT_EVERY_MIN_STEP ? sparse.points : sparse.points.filter((p) => short.has(p))
+  // The reference lines are named at their right end, in the gutter, nudged apart when they meet.
+  const refLabels: { kind: 'usual' | 'limit'; y: number }[] = []
+  if (opts.usual !== undefined) refLabels.push({ kind: 'usual', y: yP(opts.usual) })
+  if (opts.limit !== undefined) refLabels.push({ kind: 'limit', y: yP(opts.limit) })
+  if (refLabels.length === 2 && Math.abs(refLabels[0]!.y - refLabels[1]!.y) < 12) {
+    const mid = (refLabels[0]!.y + refLabels[1]!.y) / 2
+    const [upper, lower] = refLabels[0]!.y <= refLabels[1]!.y ? [refLabels[0]!, refLabels[1]!] : [refLabels[1]!, refLabels[0]!]
+    upper.y = mid - 6
+    lower.y = mid + 6
+  }
+  // The slowest hour's value goes next to its dot, clear of the title and of the dashed lines.
+  let worstLabel: Box | null = null
+  const worst = opts.worstIndex >= 0 ? pts[opts.worstIndex] : undefined
+  if (worst && worst.count > 0) {
+    const avoid: Box[] = [{ x: L, y: 0, width: textWidth(opts.title), height: titleY + 4 }]
+    for (const ms of [opts.usual, opts.limit]) if (ms !== undefined) avoid.push({ x: L, y: yP(ms) - 2, width: plotW, height: 4 })
+    worstLabel = placeLabel([cx(opts.worstIndex), yP(worst.p95Ms)], textWidth(opts.worstText), 12, { x: L, y: 0, width: plotW, height: base }, avoid, 7)
+  }
+  // The top of the scale is often the usual or the limit itself: its dashed line and gutter label say it already.
+  const topTick = yP(maxP95 / 1.12)
+  const topLabel = !refLabels.some((r) => Math.abs(r.y - topTick) < 10)
+  return { L, R, W, H, plotW, titleY, line, base, callsTitleY, bars, barBase, step, cx, yP, maxP95, topTick, topLabel, sparse, dots, refLabels, worstLabel }
+}
+
+/**
+ * A part hour by hour, as two plots over one time axis so each has its own scale (never two scales
+ * on one plot): its p95 as a smooth line (every hour with calls a dot, gaps bridged by a faint
+ * dashed connector, a soft wash only under runs of three hours or more), its seven-day usual and its
+ * limit as dashed lines named in the right gutter, the slowest hour as a larger dot with its value
+ * beside it; and its calls as columns (an hour without calls has none). Hovering an hour draws a
+ * crosshair and gives its numbers in the dark tooltip.
  */
 export function PartChart({ timing, usual, limit, tone, hours }: { timing: FlowTiming; usual?: number; limit?: number; tone: FlowTone; hours: number }) {
   const { t, locale, formatNumber } = useI18n()
+  const id = useId()
+  const { tip, bind } = useChartTip()
+  const [hover, setHover] = useState<number | null>(null)
   // Drawn at the width it gets, one unit per pixel: a wider table makes the chart longer, not taller.
   const frame = useRef<HTMLDivElement>(null)
   const [W, setW] = useState(760)
@@ -109,81 +174,122 @@ export function PartChart({ timing, usual, limit, tone, hours }: { timing: FlowT
   }, [])
   const pts = timing.hourly
   if (pts.length < 2) return null
-  const L = 52, R = 10, plotW = W - L - R
-  const line = { y: 16, h: 60 }, bars = { y: 98, h: 30 }, H = 150
-  const maxP95 = Math.max(1, ...pts.map((p) => p.p95Ms), usual ?? 0, limit ?? 0) * 1.12
-  const maxCount = Math.max(1, ...pts.map((p) => p.count))
-  const step = plotW / pts.length
-  const cx = (i: number) => L + i * step + step / 2
-  const yP = (ms: number) => line.y + line.h - (ms / maxP95) * line.h
-  // The line only joins hours that had calls: a gap in the traffic is a gap in the line.
-  const path = pts.reduce((d, p, i) => (p.count === 0 ? d : `${d}${d === '' || pts[i - 1]?.count === 0 ? 'M' : 'L'} ${cx(i).toFixed(1)} ${yP(p.p95Ms).toFixed(1)} `), '')
   const worst = worstHour(timing)
   const worstIndex = worst ? pts.findIndex((p) => p.at === worst.at) : -1
-  const every = Math.max(1, Math.ceil(pts.length / Math.max(4, Math.floor(plotW / 110))))
+  const title = t('flowMaps.band.p95Title')
+  const worstText = worst ? formatMs(worst.p95Ms) : ''
+  const g = partChartLayout(timing, { width: W, usual, limit, worstIndex, title, worstText })
+  const { L, R, H, plotW, line, base, bars, barBase, step, cx, yP } = g
+  const maxCount = Math.max(1, ...pts.map((p) => p.count))
+  // One time label per ~100 px at most, so labels never touch in a narrow drawer.
+  const every = Math.max(1, Math.ceil(pts.length / Math.max(2, Math.floor(plotW / 100))))
   const long = hours > 24
-  const axis = 'text-subtle'
+  const color = LINE_COLOR[tone]
+  const col = bands(pts.length, L, plotW, { max: 18, gap: 2 })
   return (
     <figure className="flex min-w-0 flex-col gap-1.5" data-testid="flow-part-chart">
       {/* The drawing is laid over a box of its height, so its width never widens what holds it (a table cell would grow to fit it). */}
       <div ref={frame} className="relative w-full overflow-hidden" style={{ height: H }}>
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="absolute left-0 top-0" role="img" aria-label={t('flowMaps.chart.title', { hours })}>
-        <text x={L} y={10} fontSize={10} fill="currentColor" className="text-muted">{t('flowMaps.band.p95Title')}</text>
-        <text x={L - 6} y={yP(maxP95 / 1.12) + 3} fontSize={9.5} textAnchor="end" fill="currentColor" className={axis}>{formatMs(maxP95 / 1.12)}</text>
-        <text x={L - 6} y={line.y + line.h + 3} fontSize={9.5} textAnchor="end" fill="currentColor" className={axis}>0</text>
-        <line x1={L} x2={W - R} y1={yP(maxP95 / 1.12)} y2={yP(maxP95 / 1.12)} stroke="currentColor" className="text-border" strokeDasharray="2 4" />
-        <line x1={L} x2={W - R} y1={line.y + line.h} y2={line.y + line.h} stroke="currentColor" className="text-border" />
-        {usual !== undefined && <line x1={L} x2={W - R} y1={yP(usual)} y2={yP(usual)} stroke="currentColor" className="text-muted" strokeDasharray="5 4" data-testid="flow-chart-usual" />}
-        {limit !== undefined && <line x1={L} x2={W - R} y1={yP(limit)} y2={yP(limit)} stroke="currentColor" className="text-danger" strokeDasharray="5 4" data-testid="flow-chart-limit" />}
-        <path d={path} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round" className={LINE_TONE[tone]} />
-        {worstIndex >= 0 && <circle cx={cx(worstIndex)} cy={yP(pts[worstIndex]!.p95Ms)} r={3.2} fill="currentColor" className={LINE_TONE[tone]} />}
-        <text x={L} y={bars.y - 6} fontSize={10} fill="currentColor" className="text-muted">{t('flowMaps.band.callsTitle')}</text>
-        <text x={L - 6} y={bars.y + 8} fontSize={9.5} textAnchor="end" fill="currentColor" className={axis}>{formatNumber(maxCount)}</text>
-        <line x1={L} x2={W - R} y1={bars.y + bars.h} y2={bars.y + bars.h} stroke="currentColor" className="text-border" />
-        {pts.map((p, i) => {
-          const h = Math.max(p.count > 0 ? 1 : 0, (p.count / maxCount) * bars.h)
-          return <rect key={p.at} x={L + i * step + Math.min(1, step * 0.15)} y={bars.y + bars.h - h} width={Math.max(0.6, step - 2 * Math.min(1, step * 0.15))} height={h} rx={Math.min(1.5, step / 4)} fill="currentColor" className={i === worstIndex ? LINE_TONE[tone] : 'text-muted'} opacity={i === worstIndex ? 0.9 : 0.55} />
-        })}
-        {pts.map((p, i) => (i % every === 0 ? <text key={p.at} x={cx(i)} y={H - 6} fontSize={9.5} textAnchor="middle" fill="currentColor" className={axis}>{hourLabel(p.at, locale, long)}</text> : null))}
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="absolute left-0 top-0" role="img" aria-label={t('flowMaps.chart.title', { hours })} onPointerLeave={() => setHover(null)}>
+        <defs>
+          <AreaGradient id={`${id}-area`} color={color} from={0.2} />
+        </defs>
+        <text x={L} y={g.titleY} className="fill-muted text-[11px]">{title}</text>
+        <GridY ticks={[...(g.topLabel ? [{ y: g.topTick, label: formatMs(g.maxP95 / 1.12) }] : []), { y: base, label: '0', base: true }]} x0={L} x1={W - R} labelX={L - 6} />
+        {usual !== undefined && <line x1={L} x2={W - R} y1={yP(usual)} y2={yP(usual)} stroke="var(--wh-text-muted)" strokeDasharray="5 4" data-testid="flow-chart-usual" />}
+        {limit !== undefined && <line x1={L} x2={W - R} y1={yP(limit)} y2={yP(limit)} stroke={TONE_COLOR.danger} strokeDasharray="5 4" data-testid="flow-chart-limit" />}
+        {g.refLabels.map((r) => (
+          <text key={r.kind} x={W - R + 6} y={r.y} dy="0.32em" className={cn(AXIS_TEXT, r.kind === 'limit' && 'fill-danger')} data-testid={`flow-chart-${r.kind}-label`}>
+            {formatMs(r.kind === 'usual' ? usual! : limit!)}
+          </text>
+        ))}
+        {g.sparse.runs.map((r, i) => (r.area ? <path key={`a${i}`} d={smoothArea(r.points, base)} fill={`url(#${id}-area)`} className={chartClass.fade} data-testid="flow-chart-area" /> : null))}
+        {g.sparse.bridges.map(([a, b], i) => (
+          <line key={`b${i}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={color} strokeOpacity={0.45} strokeWidth={1.5} strokeDasharray="2 4" strokeLinecap="round" className={chartClass.fade} data-testid="flow-chart-bridge" />
+        ))}
+        {g.sparse.runs.map((r, i) => (r.points.length > 1 ? <path key={`l${i}`} d={smoothPath(r.points)} pathLength={1} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" className={chartClass.draw} data-testid="flow-chart-line" /> : null))}
+        {hover !== null && <line x1={cx(hover)} x2={cx(hover)} y1={line.y} y2={barBase} stroke={CHART_INK.axis} strokeWidth={1} pointerEvents="none" />}
+        {g.dots.map(([x, y], i) => (
+          <EndDot key={`d${i}`} cx={x} cy={y} color={color} r={3.5} testId="flow-chart-dot" />
+        ))}
+        {worstIndex >= 0 && pts[worstIndex]!.count > 0 && <EndDot cx={cx(worstIndex)} cy={yP(pts[worstIndex]!.p95Ms)} color={color} r={5} testId="flow-chart-worst" />}
+        {g.worstLabel && (
+          <text x={g.worstLabel.x} y={g.worstLabel.y + g.worstLabel.height / 2} dy="0.32em" className="fill-text text-[11px] font-semibold tabular-nums" stroke={CHART_INK.surface} strokeWidth={3} paintOrder="stroke" strokeLinejoin="round" pointerEvents="none" data-testid="flow-chart-worst-label">
+            {worstText}
+          </text>
+        )}
+        {hover !== null && hover !== worstIndex && pts[hover]!.count > 0 && <EndDot cx={cx(hover)} cy={yP(pts[hover]!.p95Ms)} color={color} r={4.5} />}
+        <text x={L} y={g.callsTitleY} className="fill-muted text-[11px]">{t('flowMaps.band.callsTitle')}</text>
+        <GridY ticks={[{ y: barBase, base: true }]} x0={L} x1={W - R} />
+        <text x={L - 6} y={bars.y} dy="0.32em" textAnchor="end" className={AXIS_TEXT}>{formatNumber(maxCount)}</text>
+        {pts.map((p, i) =>
+          p.count > 0 ? (
+            <Column key={p.at} x={col.barAt(i)} base={barBase} width={col.bar} height={Math.max(3, (p.count / maxCount) * bars.h)} radius={Math.min(3, col.bar / 2)} color={i === worstIndex ? color : CHART_INK.muted} opacity={i === worstIndex || hover === i ? 1 : 0.55} mark={false} delay={stagger(i, 10, 300)} data-testid="flow-chart-calls" />
+          ) : null
+        )}
+        {pts.map((p, i) => (i % every === 0 ? <text key={p.at} x={cx(i)} y={H - 6} textAnchor="middle" className={AXIS_TEXT}>{hourLabel(p.at, locale, long)}</text> : null))}
         {/* One invisible column per hour, so pointing anywhere over it tells its numbers. */}
         {pts.map((p, i) => (
-          <rect key={`hit:${p.at}`} x={L + i * step} y={line.y} width={step} height={bars.y + bars.h - line.y} fill="transparent">
-            <title>{t('flowMaps.chart.point', { hour: hourLabel(p.at, locale, long), count: formatNumber(p.count), p50: formatMs(p.p50Ms), p95: formatMs(p.p95Ms) })}</title>
-          </rect>
+          <rect
+            key={`hit:${p.at}`}
+            x={L + i * step}
+            y={line.y}
+            width={step}
+            height={barBase - line.y}
+            fill="transparent"
+            onPointerEnter={() => setHover(i)}
+            {...bind(
+              {
+                title: hourLabel(p.at, locale, long),
+                rows:
+                  p.count > 0
+                    ? [
+                        { value: formatMs(p.p95Ms), label: 'p95', color },
+                        { value: formatMs(p.p50Ms), label: 'p50' },
+                        { value: formatNumber(p.count), label: t('flowMaps.calls'), color: CHART_INK.muted }
+                      ]
+                    : [{ value: formatNumber(0), label: t('flowMaps.calls'), color: CHART_INK.muted }]
+              },
+              { focusable: false, label: false }
+            )}
+          />
         ))}
       </svg>
+      {tip}
       </div>
       <figcaption className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted">
-        <span className="inline-flex items-center gap-1.5"><span className={cn('inline-block h-0.5 w-4 rounded bg-current', LINE_TONE[tone])} aria-hidden />{t('flowMaps.band.keyP95')}</span>
+        <span className="inline-flex items-center gap-1.5"><Swatch shape="line" color={color} />{t('flowMaps.band.keyP95')}</span>
         {usual !== undefined && <span className="inline-flex items-center gap-1.5"><span className="inline-block w-4 border-t border-dashed border-current" aria-hidden />{t('flowMaps.band.keyUsual', { value: formatMs(usual) })}</span>}
         {limit !== undefined && <span className="inline-flex items-center gap-1.5 text-danger"><span className="inline-block w-4 border-t border-dashed border-current" aria-hidden />{t('flowMaps.band.keyLimit', { value: formatMs(limit) })}</span>}
-        {worst && <span className="inline-flex items-center gap-1.5"><span className={cn('inline-block size-1.5 rounded-full bg-current', LINE_TONE[tone])} aria-hidden />{t('flowMaps.band.keyWorst', { hour: hourLabel(worst.at, locale, long), value: formatMs(worst.p95Ms) })}</span>}
+        {worst && <span className="inline-flex items-center gap-1.5"><Swatch shape="dot" color={color} className="size-2" />{t('flowMaps.band.keyWorst', { hour: hourLabel(worst.at, locale, long), value: formatMs(worst.p95Ms) })}</span>}
       </figcaption>
     </figure>
   )
 }
 
-const CODE_TONE = (code: string): string => (/\b2\d\d\b|2xx|OK|success/i.test(code) ? 'bg-success' : /3xx|\b3\d\d\b/i.test(code) ? 'bg-info' : /4xx|\b4\d\d\b/i.test(code) ? 'bg-warning' : /5xx|\b5\d\d\b|fail|error/i.test(code) ? 'bg-danger' : 'bg-muted')
+/** How a result reads: success, redirect, client error, server error or unknown, as the reserved state colors. */
+const CODE_TONE = (code: string): ChartTone => (/\b2\d\d\b|2xx|OK|success/i.test(code) ? 'good' : /3xx|\b3\d\d\b/i.test(code) ? 'info' : /4xx|\b4\d\d\b/i.test(code) ? 'warning' : /5xx|\b5\d\d\b|fail|error/i.test(code) ? 'danger' : 'neutral')
 
-/** How the calls ended, as one bar split by result and the shares next to it. */
+/** How the calls ended, as one thin bar split by result (surface gaps between the parts) and the shares next to it. */
 function ResultCodes({ timing }: { timing: FlowTiming }) {
   const { t, formatNumber } = useI18n()
+  const { tip, bind } = useChartTip()
   const codes = timing.codes ?? []
   if (codes.length === 0) return null
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5" data-testid="flow-part-codes">
       <span className="text-muted">{t('flowMaps.detail.codes')}</span>
-      <span className="flex h-2 w-28 overflow-hidden rounded-full bg-border" aria-hidden>
-        {codes.map((c) => (
-          <span key={c.code} className={cn('h-full', CODE_TONE(c.code))} style={{ width: `${(c.count / timing.count) * 100}%` }} />
-        ))}
-      </span>
+      <SegmentedBar
+        className="w-28"
+        parts={codes.map((c) => ({ key: c.code, value: c.count, color: TONE_COLOR[CODE_TONE(c.code)], props: bind({ title: c.code, rows: [{ value: pct(c.count / timing.count), label: formatNumber(c.count), color: TONE_COLOR[CODE_TONE(c.code)] }] }, { focusable: false, label: false }) }))}
+      />
       {codes.map((c) => (
         <span key={c.code} className="inline-flex items-center gap-1 whitespace-nowrap" title={formatNumber(c.count)}>
-          <span className={cn('inline-block size-1.5 rounded-full', CODE_TONE(c.code))} aria-hidden />
-          {c.code} <span className="font-medium tabular-nums text-text">{pct(c.count / timing.count)}</span>
+          <Swatch shape="dot" color={TONE_COLOR[CODE_TONE(c.code)]} className="size-1.5" />
+          {c.code} <span className="font-semibold tabular-nums text-text">{pct(c.count / timing.count)}</span>
         </span>
       ))}
+      {tip}
     </div>
   )
 }
@@ -211,6 +317,9 @@ export interface PartDetailProps {
  */
 export function PartDetail({ map, reading, trace, part, onAdjust, onTurnOnHealth, onInvestigate, onExecutions }: PartDetailProps) {
   const { t, tn } = useI18n()
+  // A part that shows a metric has day values, not latency: no chart, no limits, no executions.
+  const metric = flowMetricShown(map, reading, part)
+  if (metric) return <MetricPartDetail shown={metric} part={part} onInvestigate={onInvestigate} />
   const timing = reading ? reading[part.of][part.key] : undefined
   const error = reading ? reading.errors[part.key] : undefined
   const hop = trace ? trace.hops[part.key] : undefined
@@ -310,7 +419,7 @@ function KeyRow({ swatch, children }: { swatch: React.ReactNode; children: React
 }
 
 /** How to read the diagram, as three short keys with the marks drawn: how a part stands, what a node shows, what the arrows are. */
-export function StandingLegend({ compact = false }: { /** One column, for a popover. */ compact?: boolean }) {
+export function StandingLegend({ compact = false, metrics = false }: { /** One column, for a popover. */ compact?: boolean; /** The map has parts that show a metric: the key says how they are drawn. */ metrics?: boolean }) {
   const { t } = useI18n()
   const dot = (cls: string) => <span className={cn('inline-block size-2.5 rounded-full', cls)} />
   const lineKey = (cls: string, style?: React.CSSProperties) => <span className={cn('inline-block w-8 border-t-2', cls)} style={style} />
@@ -324,6 +433,7 @@ export function StandingLegend({ compact = false }: { /** One column, for a popo
           <KeyRow swatch={dot('bg-danger')}>{t('flowMaps.key.bad')}</KeyRow>
           <KeyRow swatch={<span className="inline-block h-3.5 w-7 rounded border border-dashed border-border-strong opacity-70" />}>{t('flowMaps.key.unmeasured')}</KeyRow>
           <KeyRow swatch={<span className="inline-block h-3.5 w-7 rounded border border-border-strong" style={{ background: 'repeating-linear-gradient(45deg, transparent 0 3px, var(--color-border-strong) 3px 4px)' }} />}>{t('flowMaps.key.noData')}</KeyRow>
+          {metrics && <KeyRow swatch={<span className="whitespace-nowrap rounded border border-dashed border-border-strong px-1 text-[10px]">1,204 / 980</span>}>{t('flowMaps.key.metric')}</KeyRow>}
         </ul>
       </section>
       <section className="flex flex-col gap-2">
@@ -342,9 +452,9 @@ export function StandingLegend({ compact = false }: { /** One column, for a popo
       <section className="flex flex-col gap-2">
         <h4 className="font-medium text-text">{t('flowMaps.key.arrows')}</h4>
         <ul className="flex flex-col gap-1.5">
-          <KeyRow swatch={lineKey('border-[#64748b]')}>{t('flowMaps.key.sync')}</KeyRow>
-          <KeyRow swatch={lineKey('border-dashed border-[#64748b]')}>{t('flowMaps.key.async')}</KeyRow>
-          <KeyRow swatch={lineKey('border-dotted', { borderColor: '#fb7185' })}>{t('flowMaps.key.wait')}</KeyRow>
+          <KeyRow swatch={lineKey('', { borderColor: EDGE })}>{t('flowMaps.key.sync')}</KeyRow>
+          <KeyRow swatch={lineKey('border-dashed', { borderColor: EDGE })}>{t('flowMaps.key.async')}</KeyRow>
+          <KeyRow swatch={lineKey('border-dotted', { borderColor: WAIT })}>{t('flowMaps.key.wait')}</KeyRow>
           <KeyRow swatch={<span className="whitespace-nowrap rounded border border-border-strong px-1 text-[10px]">652 ms</span>}>{t('flowMaps.key.label')}</KeyRow>
         </ul>
         <p>{t('flowMaps.key.percentiles')}</p>

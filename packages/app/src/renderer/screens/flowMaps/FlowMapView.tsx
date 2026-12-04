@@ -13,8 +13,11 @@ import { flowEntryTiming, flowMapStanding, flowPartTones, notableDeviations, typ
 import { readPrefs, setPrefs } from '../../lib/prefs'
 import { useRowAnchor } from '../../lib/rowAnchor'
 import { pressable } from '../../lib/pressable'
+import { flowMetricShown } from '../../lib/metricsUi'
 import { loadPromptOverrides } from '../../lib/promptText'
-import { FlowMapSvg, flowMapToPng, KIND_COLOR, WAIT } from './FlowMapSvg'
+import { EDGE, FlowMapSvg, flowMapToPng, HEAT_SLOT, KIND_COLOR, TONE_COLOR, WAIT } from './FlowMapSvg'
+import { HBar, inkOn, seriesColor } from '../../components/molecules/charts'
+import { MetricPartDetail, MetricPartsTable } from './FlowMetricParts'
 import { FlowSequenceSvg, sequenceFitWidth, sequenceLayout } from './FlowSequenceSvg'
 import { flowMapPrompt } from './flowMapPrompt'
 import { FlowSummaryTiles, PartDetail, StandingBadge, StandingLegend } from './FlowSplitParts'
@@ -383,7 +386,7 @@ export function FlowMapView({ env, profileId, mapId, file, onAsk, onOpenSettings
               </Popover.Trigger>
               <Popover.Portal>
                 <Popover.Content align="end" sideOffset={6} collisionPadding={12} className="z-50 w-[340px] animate-fade-in rounded-lg border border-border-strong bg-surface-raised p-4 shadow-lg focus-visible:outline-none">
-                  <StandingLegend compact />
+                  <StandingLegend compact metrics={coverage.metrics > 0} />
                 </Popover.Content>
               </Popover.Portal>
             </Popover.Root>
@@ -486,9 +489,9 @@ export function FlowMapView({ env, profileId, mapId, file, onAsk, onOpenSettings
             ...(split
               ? []
               : [
-                  { value: 'coverage', label: gaps > 0 ? t('flowMaps.tab.coverageCount', { count: gaps }) : t('flowMaps.tab.coverage'), content: <CoverageTab coverage={coverage} onPick={setPicked} /> },
+                  { value: 'coverage', label: gaps > 0 ? t('flowMaps.tab.coverageCount', { count: gaps }) : t('flowMaps.tab.coverage'), content: <CoverageTab map={map} coverage={coverage} onPick={setPicked} /> },
                   { value: 'alerts', label: breached > 0 ? t('flowMaps.tab.alertsCount', { count: breached }) : t('flowMaps.tab.alerts'), content: <AlertsTab map={map} reading={reading} onPick={setPicked} onAdjust={onOpenSettings ? () => onOpenSettings('flowMaps') : undefined} /> },
-                  { value: 'legend', label: t('flowMaps.tab.legend'), content: <Legend /> }
+                  { value: 'legend', label: t('flowMaps.tab.legend'), content: <Legend metrics={coverage.metrics > 0} /> }
                 ])
           ]}
           contentClassName="pt-3"
@@ -561,8 +564,14 @@ export function VerdictStrip({ map, reading, coverage, ranks, breached, onTab, o
       testId="flow-tile-coverage"
       label={t('flowMaps.tile.coverage')}
       tone={coverageTone}
-      value={t('flowMaps.tile.coverageValue', { measured: coverage.measured, total: coverage.total })}
-      caption={gaps.length > 0 ? <button type="button" className={LINK} onClick={() => onTab('coverage')}>{`${gaps.join(' · ')} →`}</button> : t('flowMaps.tile.coverageAll')}
+      value={t('flowMaps.tile.coverageValue', { measured: coverage.measured, total: coverage.total - coverage.metrics })}
+      caption={
+        <>
+          {gaps.length > 0 ? <button type="button" className={LINK} onClick={() => onTab('coverage')}>{`${gaps.join(' · ')} →`}</button> : t('flowMaps.tile.coverageAll')}
+          {/* Parts that show a metric are counted apart: they are not APM measures. */}
+          {coverage.metrics > 0 && <span className="shrink-0" data-testid="flow-tile-coverage-metrics">{` · ${tn('flowMaps.summary.metrics', coverage.metrics)}`}</span>}
+        </>
+      }
     />
   )
   if (healthOff || !reading) {
@@ -676,6 +685,7 @@ export function PartDrawer({ map, reading, ranks, coverage, trace, picked, colla
   const hits = timing ? breaches(timing, limits) : []
   const pct = (r: number) => `${(r * 100).toFixed(1)} %`
   const kind = !picked ? '' : picked.of === 'nodes' ? t(`flowMaps.legend.kind.${map.nodes.find((n) => n.id === picked.key)?.kind ?? 'service'}`) : picked.of === 'stages' ? t('flowMaps.drawer.kind.stage') : t('flowMaps.drawer.kind.edge')
+  const metricShown = picked ? flowMetricShown(map, reading, picked) : null
   const baseline = (base: FlowBaseline | undefined) =>
     base && base.count > 0 ? t('flowMaps.detail.baselineLine', { p50: formatMs(base.p50Ms), p95: formatMs(base.p95Ms), calls: formatNumber(base.count), errors: base.errorRate !== undefined ? t('flowMaps.detail.baselineErrors', { rate: pct(base.errorRate) }) : '' }) : t('flowMaps.detail.noBaseline')
   return (
@@ -696,7 +706,8 @@ export function PartDrawer({ map, reading, ranks, coverage, trace, picked, colla
         </div>
         {toggle}
       </div>
-      {picked && (
+      {picked && metricShown && <MetricPartDetail shown={metricShown} part={picked} onInvestigate={onInvestigate} compact />}
+      {picked && !metricShown && (
         <>
           {!reading && (
             <p className="text-xs text-muted">
@@ -817,8 +828,10 @@ export function PartsTab({ map, reading, ranks, coverage, picked, onPick, tones,
     by === 'calls' ? timing.count : by === 'p50' ? timing.p50Ms : by === 'p95' ? timing.p95Ms : by === 'p99' ? (timing.p99Ms ?? -1) : by === 'perMinute' ? (timing.perMinute ?? -1) : by === 'errors' ? (timing.errorRate ?? -1) : by === 'prev' ? (ratioOf(timing, timing.previous) ?? -1) : (ratioOf(timing, timing.weekly) ?? -1)
   const measuredRows = (sort.by === 'rank' ? (sort.desc ? [...ranks].reverse() : ranks) : [...ranks].sort((x, y) => (value(y.timing, sort.by) - value(x.timing, sort.by)) * (sort.desc ? 1 : -1))).map((r) => ({ of: r.of, key: r.key, label: r.label, timing: r.timing as Ranks[number]['timing'] | undefined, error: undefined as string | undefined }))
   const unmeasured = new Set(coverage.unmeasured.map((p) => `${p.of}:${p.key}`))
+  // Parts that show a metric are not latency: they have their own table under this one.
+  const hasMetricParts = flowParts(map).some((p) => p.metric !== undefined)
   const others = flowParts(map)
-    .filter((p) => !rankOf.has(`${p.of}:${p.key}`))
+    .filter((p) => !rankOf.has(`${p.of}:${p.key}`) && p.metric === undefined)
     .map((p) => ({ of: p.of, key: p.key, label: p.label, timing: reading?.[p.of][p.key], error: reading?.errors[p.key] }))
   // A part with a measure that has nothing to show stays in sight; the ones nobody measures fold away (unless one is picked).
   const quiet = others.filter((r) => unmeasured.has(`${r.of}:${r.key}`) && !r.error)
@@ -837,7 +850,9 @@ export function PartsTab({ map, reading, ranks, coverage, picked, onPick, tones,
     { value: 'noData', count: empty.length }
   ]
   const rows = !detail || filter === 'all' ? [...measuredRows, ...loud, ...(quietOpen ? quiet : [])] : filter === 'problems' ? troubled : filter === 'over' ? over : filter === 'unmeasured' ? quiet : empty
-  if (measuredRows.length + others.length === 0) return <p className="text-sm text-muted">{t('flowMaps.noMeasures')}</p>
+  if (measuredRows.length + others.length === 0) {
+    return hasMetricParts ? <MetricPartsTable map={map} reading={reading} picked={picked} onPick={onPick} detail={detail} /> : <p className="text-sm text-muted">{t('flowMaps.noMeasures')}</p>
+  }
   // With rows that open, the table keeps the columns to compare by; p99, calls per minute and the previous window are in the opened row.
   const compact = Boolean(detail)
   const span = compact ? 7 : 9
@@ -929,7 +944,7 @@ export function PartsTab({ map, reading, ranks, coverage, picked, onPick, tones,
                 aria-expanded={detail ? active : undefined}
                 {...pressable(press, { pressed: active })}
               >
-                <td className="py-1.5 pr-2 tabular-nums text-muted">{rk ? (rk.rank <= 3 ? <span className="inline-flex size-4 items-center justify-center rounded-full text-[10px] font-bold text-white" style={{ background: '#f97316' }}>{rk.rank}</span> : rk.rank) : ''}</td>
+                <td className="py-1.5 pr-2 tabular-nums text-muted">{rk ? (rk.rank <= 3 ? <span className="inline-flex size-4 items-center justify-center rounded-full text-[10px] font-bold" style={{ background: seriesColor(HEAT_SLOT), color: inkOn(HEAT_SLOT) }}>{rk.rank}</span> : rk.rank) : ''}</td>
                 <td className={cn('py-1.5 pr-2', unmeasured.has(key) && 'text-muted')}>
                   <span className="inline-flex items-center gap-1.5">
                     {tone && <span className={cn('inline-block size-1.5 shrink-0 rounded-full', PART_TONE_DOT[tone])} aria-hidden />}
@@ -958,9 +973,7 @@ export function PartsTab({ map, reading, ranks, coverage, picked, onPick, tones,
                     <td className={cn(WIDE, 'py-1.5 pl-3')}>
                       {rk ? (
                         <span className="flex items-center gap-2" title={t('flowMaps.flow.shareOfTime', { share: `${Math.round(rk.share * 100)} %` })}>
-                          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-border" aria-hidden>
-                            <span className={cn('block h-full rounded-full', tone === 'bad' ? 'bg-danger' : tone === 'warn' ? 'bg-warning' : 'bg-accent')} style={{ width: `${Math.max(2, Math.round(rk.share * 100))}%` }} />
-                          </span>
+                          <HBar fraction={rk.share} color={tone === 'bad' || tone === 'warn' ? TONE_COLOR[tone] : seriesColor(1)} height={6} className="flex-1" />
                           <span className="w-8 shrink-0 text-right tabular-nums">{`${Math.round(rk.share * 100)} %`}</span>
                         </span>
                       ) : (
@@ -1002,6 +1015,7 @@ export function PartsTab({ map, reading, ranks, coverage, picked, onPick, tones,
         </tbody>
       </table>
     </div>
+    {hasMetricParts && <MetricPartsTable map={map} reading={reading} picked={picked} onPick={onPick} detail={detail} />}
     </div>
   )
 }
@@ -1141,7 +1155,7 @@ export function AlertsTab({ map, reading, onPick, onAdjust }: { map: FlowMap; re
   )
 }
 
-function CoverageTab({ coverage, onPick }: { coverage: FlowCoverage; onPick: (p: FlowPartRef) => void }) {
+function CoverageTab({ map, coverage, onPick }: { map: FlowMap; coverage: FlowCoverage; onPick: (p: FlowPartRef) => void }) {
   const { t } = useI18n()
   const group = (title: string, hint: string | undefined, items: (FlowPartRef & { label: string; error?: string })[], tone: string) =>
     items.length > 0 && (
@@ -1167,11 +1181,12 @@ function CoverageTab({ coverage, onPick }: { coverage: FlowCoverage; onPick: (p:
       {group(t('flowMaps.coverage.noData.title'), t('flowMaps.coverage.noData.hint'), coverage.noData, 'text-warning')}
       {group(t('flowMaps.coverage.unmeasured.title'), t('flowMaps.coverage.unmeasured.hint'), coverage.unmeasured, 'text-text')}
       {group(t('flowMaps.coverage.failed.title'), undefined, coverage.failed, 'text-danger')}
+      {group(t('flowMaps.coverage.metrics.title'), t('flowMaps.coverage.metrics.hint'), flowParts(map).filter((p) => p.metric !== undefined), 'text-text')}
     </div>
   )
 }
 
-function Legend() {
+function Legend({ metrics = false }: { metrics?: boolean }) {
   const { t } = useI18n()
   const kinds = Object.keys(KIND_COLOR) as FlowNodeKind[]
   return (
@@ -1186,8 +1201,8 @@ function Legend() {
           ))}
         </ul>
         <ul className="mt-1 flex flex-col gap-1 text-muted">
-          <li className="inline-flex items-center gap-2"><span className="inline-block h-0.5 w-6 bg-[#64748b]" aria-hidden /> {t('flowMaps.legend.sync')}</li>
-          <li className="inline-flex items-center gap-2"><span className="inline-block h-0 w-6 border-t-2 border-dashed border-[#64748b]" aria-hidden /> {t('flowMaps.legend.async')}</li>
+          <li className="inline-flex items-center gap-2"><span className="inline-block h-0.5 w-6" style={{ background: EDGE }} aria-hidden /> {t('flowMaps.legend.sync')}</li>
+          <li className="inline-flex items-center gap-2"><span className="inline-block h-0 w-6 border-t-2 border-dashed" style={{ borderColor: EDGE }} aria-hidden /> {t('flowMaps.legend.async')}</li>
           <li className="inline-flex items-center gap-2"><span className="inline-block h-0 w-6 border-t-2 border-dotted" style={{ borderColor: WAIT }} aria-hidden /> {t('flowMaps.legend.wait')}</li>
         </ul>
       </div>
@@ -1196,6 +1211,7 @@ function Legend() {
         <li>{t('flowMaps.legend.heat')}</li>
         <li>{t('flowMaps.legend.unmeasured')}</li>
         <li>{t('flowMaps.legend.noData')}</li>
+        {metrics && <li>{t('flowMaps.key.metric')}</li>}
         <li>{t('flowMaps.legend.picked')}</li>
       </ul>
     </div>

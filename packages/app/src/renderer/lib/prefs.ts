@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import type { ThemePreference } from '@shared/api'
 import type { LanguagePreference } from '../i18n/translate'
+import { funnelChartPref, parseFunnelChartPrefs, type FunnelChart } from './dashboardCharts'
+import { cardChartPref, cardOrderPref, funnelTabPref, healthTabPref, openMetricPref, parseCardChartPrefs, parseCardOrderPrefs, parseFunnelTabPrefs, parseHealthTabPrefs, parseOpenMetricPrefs, type FunnelTab, type HealthTab, type MetricCardChart } from './metricsPrefs'
 
 /**
  * Appearance and language preferences of this install. They are UI-only, so they live in the
@@ -52,7 +54,7 @@ export interface Prefs {
   expandedFolders: string[]
   /** Whether the part detail drawer of the Flow maps screen is folded. */
   flowMapDrawerCollapsed: boolean
-  /** Flow maps starred in the list (map ids), listed first under Favorites. */
+  /** Flow maps starred in the list (map ids), shown as quick chips and under Favorites in the view menu. */
   favoriteFlowMaps: string[]
   /** Flow maps: only the starred maps are listed. */
   flowMapsFavoritesOnly: boolean
@@ -66,6 +68,24 @@ export interface Prefs {
   alertsPinnedOnly: boolean
   /** How Health → Alerts lays the alerts out: cards (the default) or the compact list. */
   alertsLayout: 'cards' | 'list'
+  /** Health → Metrics: a card per metric with its chart, or the table. */
+  metricsLayout: 'cards' | 'list'
+  /** Health → Metrics: the view of the metrics file last chosen, per profile id (absent: all metrics). */
+  metricsView: Record<string, string>
+  /** Health → Metrics: the starred views (view ids), per profile id, shown as quick chips and under Favorites in the view menu. */
+  favoriteMetricViews: Record<string, string[]>
+  /** Health → Metrics: how each view's funnel is drawn (`funnelChartKey`: profile and view); Columns when absent. */
+  metricsFunnelChart: Record<string, FunnelChart>
+  /** Health → Metrics: the order of a view's metric cells (`metricsViewKey`: profile and view); the file's order when absent. */
+  metricsCardOrder: Record<string, string[]>
+  /** Health → Metrics: how each metric's small chart is drawn (`metricChartKey`); bars for a count and a line for a rate when absent. */
+  metricsCardChart: Record<string, MetricCardChart>
+  /** Health → Metrics: the funnel tab each view opens on (`metricsViewKey`); Daily totals when absent. */
+  metricsFunnelTab: Record<string, FunnelTab>
+  /** Health → Metrics: the metric left open in each view (`metricsViewKey`); every cell closed when absent. */
+  metricsOpen: Record<string, string>
+  /** Health: the tab last looked at, per profile id; Environments when absent. */
+  healthTab: Record<string, HealthTab>
   /** Automations screen: every profile's automations, not only the open profile's. */
   automationsShowAll: boolean
   /** Whether the menu bar panel's folded "Usage" (more than 3 accounts) is unfolded. */
@@ -118,6 +138,15 @@ export const DEFAULT_PREFS: Prefs = {
   pinnedMetricAlerts: [],
   alertsPinnedOnly: false,
   alertsLayout: 'cards',
+  metricsLayout: 'cards',
+  metricsView: {},
+  favoriteMetricViews: {},
+  metricsFunnelChart: {},
+  metricsCardOrder: {},
+  metricsCardChart: {},
+  metricsFunnelTab: {},
+  metricsOpen: {},
+  healthTab: {},
   automationsShowAll: false,
   trayPopoverUsageExpanded: false,
   trayPopoverRecent: {},
@@ -167,6 +196,15 @@ export function parsePrefs(raw: string | null): Prefs {
       pinnedMetricAlerts: pathList(v.pinnedMetricAlerts, 300),
       alertsPinnedOnly: v.alertsPinnedOnly === true,
       alertsLayout: v.alertsLayout === 'list' ? 'list' : 'cards',
+      metricsLayout: v.metricsLayout === 'list' ? 'list' : 'cards',
+      metricsView: idMap(v.metricsView),
+      favoriteMetricViews: idListMap(v.favoriteMetricViews),
+      metricsFunnelChart: parseFunnelChartPrefs(v.metricsFunnelChart),
+      metricsCardOrder: parseCardOrderPrefs(v.metricsCardOrder),
+      metricsCardChart: parseCardChartPrefs(v.metricsCardChart),
+      metricsFunnelTab: parseFunnelTabPrefs(v.metricsFunnelTab),
+      metricsOpen: parseOpenMetricPrefs(v.metricsOpen),
+      healthTab: parseHealthTabPrefs(v.healthTab),
       automationsShowAll: v.automationsShowAll === true,
       trayPopoverUsageExpanded: v.trayPopoverUsageExpanded === true,
       trayPopoverRecent: recentMemory(v.trayPopoverRecent),
@@ -175,6 +213,25 @@ export function parsePrefs(raw: string | null): Prefs {
   } catch {
     return DEFAULT_PREFS
   }
+}
+
+/** A map of profile id to a chosen id: strings only, each kept short, at most 100 profiles. */
+export function idMap(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(raw).slice(0, 100)) if (typeof v === 'string' && v !== '' && v.length <= 200) out[k.slice(0, 200)] = v
+  return out
+}
+
+/** Lists of ids by profile id: strings only, no empty or repeated ones, a profile with none is dropped. */
+export function idListMap(raw: unknown): Record<string, string[]> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const out: Record<string, string[]> = {}
+  for (const [k, v] of Object.entries(raw).slice(0, 100)) {
+    const ids = pathList(v, 200).filter((id) => id.length <= 200)
+    if (ids.length > 0) out[k.slice(0, 200)] = ids
+  }
+  return out
 }
 
 /** A list of folder paths or ids: strings only, no empty or repeated ones, each and the list kept short. */
@@ -232,6 +289,38 @@ export function rememberMode(agentKey: string, modeId: string | null): void {
   if (modeId) modes[agentKey] = modeId
   else delete modes[agentKey]
   setPrefs({ modes })
+}
+
+/** Remembers how a view's funnel is drawn (`funnelChartKey`); Columns, the default, is forgotten. */
+export function rememberFunnelChart(key: string, chart: FunnelChart): void {
+  setPrefs({ metricsFunnelChart: funnelChartPref(prefs.metricsFunnelChart, key, chart) })
+}
+
+/** Remembers the order of a view's metric cells (`metricsViewKey`); `null` goes back to the file's order. */
+export function rememberCardOrder(key: string, ids: readonly string[] | null): void {
+  setPrefs({ metricsCardOrder: cardOrderPref(prefs.metricsCardOrder, key, ids) })
+}
+
+/** Remembers how a metric's small chart is drawn (`metricChartKey`); `null` goes back to the default for its kind. */
+export function rememberCardChart(key: string, chart: MetricCardChart | null): void {
+  setPrefs({ metricsCardChart: cardChartPref(prefs.metricsCardChart, key, chart) })
+}
+
+/** Remembers the funnel tab a view opens on (`metricsViewKey`); Daily totals, the default, is forgotten. */
+export function rememberFunnelTab(key: string, tab: FunnelTab): void {
+  setPrefs({ metricsFunnelTab: funnelTabPref(prefs.metricsFunnelTab, key, tab) })
+}
+
+/** Remembers the metric left open in a view (`metricsViewKey`); `null` when every cell is closed. */
+export function rememberOpenMetric(key: string, metricId: string | null): void {
+  if ((prefs.metricsOpen[key] ?? null) === metricId) return
+  setPrefs({ metricsOpen: openMetricPref(prefs.metricsOpen, key, metricId) })
+}
+
+/** Remembers the Health tab a profile was last on; Environments, the default, is forgotten. */
+export function rememberHealthTab(profileId: string, tab: HealthTab): void {
+  if ((prefs.healthTab[profileId] ?? 'environments') === tab) return
+  setPrefs({ healthTab: healthTabPref(prefs.healthTab, profileId, tab) })
 }
 
 export function setPrefs(patch: Partial<Prefs>): void {

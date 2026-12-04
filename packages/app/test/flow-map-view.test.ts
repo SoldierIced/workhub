@@ -3,13 +3,15 @@ import { join } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { edgeId, flowCoverage, parseFlowMap, rankFlowParts, type FlowMap, type FlowMapReading, type FlowTrace, type FlowTraceLog } from '@workhub/core'
+import { edgeId, flowCoverage, flowMetricErrorText, parseFlowMap, rankFlowParts, type FlowMap, type FlowMapReading, type FlowTrace, type FlowTraceLog } from '@workhub/core'
 import { FlowMapSvg } from '../src/renderer/screens/flowMaps/FlowMapSvg'
 import { FlowSequenceSvg, sequenceFitWidth, sequenceLayout } from '../src/renderer/screens/flowMaps/FlowSequenceSvg'
 import { TooltipProvider } from '../src/renderer/components/atoms'
 import { FlowMapList } from '../src/renderer/screens/flowMaps/FlowMapList'
 import { AlertsTab, PartDrawer, PartsTab, VerdictStrip } from '../src/renderer/screens/flowMaps/FlowMapView'
 import { LogsSection } from '../src/renderer/screens/flowMaps/TracesPanel'
+import { PartDetail } from '../src/renderer/screens/flowMaps/FlowSplitParts'
+import { measuredParts } from '../src/renderer/screens/alerts/alertsForm'
 import { flowMapPrompt } from '../src/renderer/screens/flowMaps/flowMapPrompt'
 import { en } from '../src/renderer/i18n/en'
 import { interpolate } from '../src/renderer/i18n/translate'
@@ -385,5 +387,160 @@ describe('Claude draft focused on one part', () => {
     expect(draft.indexOf('Start with')).toBeLessThan(draft.indexOf('Please:'))
     const bare = flowMapPrompt(t as never, { map, file: 'x.json', environment: 'Production', focus: { of: 'nodes', key: 'acquirer' }, locale: 'en' })
     expect(bare).toContain('no numbers in this window')
+  })
+})
+
+describe('Parts that show a metric: the latency views stay as they were', () => {
+  // The example with its unmeasured parts turned into metric parts: two nodes, one hop and one stage.
+  const metricMap: FlowMap = {
+    ...map,
+    nodes: map.nodes.map((n) => (n.id === 'acquirer' ? { ...n, measure: { type: 'metric' as const, id: 'acquirer.calls' } } : n.id === 'events' ? { ...n, measure: { type: 'metric' as const, id: 'events.published' } } : n)),
+    edges: map.edges.map((e) => (e.from === 'acquirer' ? { ...e, measure: { type: 'metric' as const, id: 'webhooks.received' } } : e)),
+    stages: map.stages.map((st) => (st.id === 'shipped' ? { ...st, measure: { type: 'metric' as const, id: 'orders.shipped' } } : st))
+  }
+  const webhookKey = edgeId(metricMap, 3)
+  const day = (i: number) => `2026-02-${String(i + 1).padStart(2, '0')}`
+  const metricReading: FlowMapReading = {
+    ...reading,
+    metrics: {
+      acquirer: { id: 'acquirer.calls', label: 'Acquirer calls', kind: 'count', today: 1204, yesterday: 31567, days: Array.from({ length: 14 }, (_, i) => ({ day: day(i), value: 30000 + i * 100 })), fetchedAt: Date.now() - 60_000 },
+      shipped: { id: 'orders.shipped', label: 'Shipped orders', kind: 'rate', today: 12.5, yesterday: 14, days: [] }
+    },
+    errors: { ...reading.errors, events: flowMetricErrorText('unknownMetric'), [webhookKey]: flowMetricErrorText('notInEnvironment') }
+  }
+  const metricCoverage = flowCoverage(metricMap, metricReading)
+  const metricRanks = rankFlowParts(metricMap, metricReading)
+
+  it('ranks, limits and the Alerts table are the ones of the same map without them', () => {
+    expect(metricRanks).toEqual(rankFlowParts(map, reading))
+    expect(measuredParts(metricMap)).toEqual(measuredParts(map))
+    expect(measuredParts(metricMap).map((p) => p.key)).not.toContain('acquirer')
+    const limited = (m: FlowMap) => ({ ...m, alerts: { p95Ms: 2000, errorRate: 0.05, parts: {} } })
+    const table = (m: FlowMap, r: FlowMapReading) => renderToStaticMarkup(createElement(AlertsTab, { map: limited(m), reading: r, onPick: noop }))
+    expect(table(metricMap, metricReading)).toBe(table(map, reading))
+  })
+
+  it('counts them apart: not unmeasured, not without data, not failed', () => {
+    expect(metricCoverage.metrics).toBe(4)
+    const listed = [...metricCoverage.unmeasured, ...metricCoverage.noData, ...metricCoverage.failed].map((p) => p.key)
+    for (const key of ['acquirer', 'events', 'shipped', webhookKey]) expect(listed).not.toContain(key)
+    expect(metricCoverage.measured).toBe(flowCoverage(map, reading).measured)
+  })
+
+  it('the Parts table keeps the metric parts out of the latency rows and lists them under it as day values', () => {
+    const html = renderToStaticMarkup(createElement(PartsTab, { map: metricMap, reading: metricReading, ranks: metricRanks, coverage: metricCoverage, picked: null, onPick: noop }))
+    const [latency, metrics] = html.split('data-testid="flow-metric-parts"')
+    expect(latency).toContain('shop-bff')
+    for (const label of ['Acquirer', 'order-events', 'Shipped']) expect(latency).not.toContain('>' + label + '<')
+    expect(metrics).toContain('Acquirer calls')
+    expect(metrics).toContain('1,204')
+    expect(metrics).toContain('31,567')
+    expect(metrics).toContain('12.5 %')
+    expect(metrics).toContain('unknown metric')
+    expect(metrics).toContain('not in this environment')
+    expect(metrics).toContain('aria-label="Last 14 days of Acquirer calls"')
+    expect(metrics).toContain('Day values from the metrics file')
+  })
+
+  it('a map without metric parts has no metric table, mark or text anywhere', () => {
+    const parts = renderToStaticMarkup(createElement(PartsTab, { map, reading, ranks: rankFlowParts(map, reading), coverage: flowCoverage(map, reading), picked: null, onPick: noop }))
+    const svg = renderToStaticMarkup(createElement(FlowMapSvg, { map, reading, flow: false, picked: null, onPick: noop }))
+    const sequence = renderToStaticMarkup(createElement(FlowSequenceSvg, { map, reading, picked: null, onPick: noop }))
+    const tiles = renderToStaticMarkup(createElement(VerdictStrip, { map, reading, coverage: flowCoverage(map, reading), ranks: rankFlowParts(map, reading), breached: 0, onTab: noop, onPick: noop }))
+    for (const html of [parts, svg, sequence, tiles]) expect(html).not.toMatch(/metric/i)
+  })
+
+  it('the diagram writes today / yesterday and the metric\'s label on the part, or the reason, and marks it as a metric', () => {
+    const html = renderToStaticMarkup(createElement(FlowMapSvg, { map: metricMap, reading: metricReading, flow: false, picked: null, onPick: noop, ranks: metricRanks, coverage: metricCoverage }))
+    expect(html).toContain('>1,204 / 31,567<')
+    expect(html).toContain('>Acquirer calls<')
+    expect(html).toContain('>today / yest.<')
+    expect(html).toContain('>12.5 % / 14 %<')
+    expect(html).toContain('>unknown metric<')
+    expect(html).toContain('metric · today / yesterday')
+    expect(html).toContain('data-part="nodes:acquirer" data-metric=""')
+    expect(html).toContain('stroke-dasharray="6 3"')
+    // Not a latency: no p50 / p95 on a metric part, and the APM parts keep theirs.
+    expect(html).not.toMatch(/data-part="nodes:acquirer"[^]*?p50[^]*?data-part="nodes:orders"/)
+    expect(html).toContain('p50 1.2 s · p95 2.5 s')
+    // The hop's pill shows the metric's day values (its reason when it has none).
+    expect(html).toContain('not in this environment')
+    // Ranks are still the APM ones.
+    expect(html).toContain('>1</text>')
+  })
+
+  it('a part with a metric but no reading at all (Health off) shows a dash, not a latency', () => {
+    const html = renderToStaticMarkup(createElement(FlowMapSvg, { map: metricMap, flow: false, picked: null, onPick: noop, coverage: flowCoverage(metricMap) }))
+    expect(html).toContain('data-part="nodes:acquirer" data-metric=""')
+    expect(html).toContain('metric · today / yesterday')
+    expect(html).not.toContain('p50')
+  })
+
+  it('the sequence view writes the same day values and no timing for them', () => {
+    const html = renderToStaticMarkup(createElement(FlowSequenceSvg, { map: metricMap, reading: metricReading, picked: null, onPick: noop, ranks: metricRanks, coverage: metricCoverage }))
+    expect(html).toContain('· 1,204 / 31,567')
+    expect(html).toContain('data-part="nodes:acquirer" data-metric=""')
+    expect(html).toContain('p50 1.2 s · p95 2.5 s')
+    const trace: FlowTrace = { traceId: 't1', at: 0, durationMs: 100, outcome: 'success', hops: { bff: { key: 'bff', of: 'nodes', startMs: 0, durationMs: 100, count: 1, failed: false } }, missing: [], unmapped: [] }
+    const traced = renderToStaticMarkup(createElement(FlowSequenceSvg, { map: metricMap, reading: metricReading, trace, picked: null, onPick: noop }))
+    expect(traced).toContain('data-part="nodes:acquirer" data-metric=""')
+    expect(traced).not.toContain('opacity="0.25" data-part="nodes:acquirer"')
+  })
+
+  it('the coverage tile counts them apart and the key explains the dashed label', () => {
+    const html = renderToStaticMarkup(createElement(VerdictStrip, { map: metricMap, reading: metricReading, coverage: metricCoverage, ranks: metricRanks, breached: 0, onTab: noop, onPick: noop }))
+    expect(html).toContain(`${metricCoverage.measured} / ${metricCoverage.total - metricCoverage.metrics} measured`)
+    expect(html).toContain('4 parts show a metric')
+  })
+
+  it('the drawer shows a metric part with its label, today, yesterday and 14 days, and none of the latency blocks', () => {
+    const html = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(PartDrawer, { map: metricMap, reading: metricReading, ranks: metricRanks, coverage: metricCoverage, trace: null, picked: { of: 'nodes', key: 'acquirer' }, collapsed: false, onToggle: noop, onInvestigate: noop, onAdjust: noop })))
+    expect(html).toContain('flow-metric-detail')
+    expect(html).toContain('>Metric<')
+    expect(html).toContain('Acquirer calls')
+    expect(html).toContain('Today so far')
+    expect(html).toContain('>1,204<')
+    expect(html).toContain('Yesterday')
+    expect(html).toContain('>31,567<')
+    expect(html).toContain('Last 14 days')
+    expect(html).toContain('Day values from the metrics file. The window above does not change them.')
+    expect(html).toContain('aria-label="Last 14 days of Acquirer calls"')
+    expect(html).toContain('<li class="flex justify-between gap-2"><span>02-14</span>')
+    for (const absent of ['flow-part-stats', 'flow-part-limits', 'flow-part-codes', 'p50 / p95', 'no APM data', 'no measure']) expect(html).not.toContain(absent)
+  })
+
+  it('the drawer says why a metric part has no numbers, in plain words', () => {
+    const detail = (key: string, r: FlowMapReading | undefined) =>
+      renderToStaticMarkup(createElement(TooltipProvider, null, createElement(PartDrawer, { map: metricMap, reading: r, ranks: [], coverage: flowCoverage(metricMap, r), trace: null, picked: { of: 'nodes', key }, collapsed: false, onToggle: noop, onInvestigate: noop })))
+    expect(detail('events', metricReading)).toContain('unknown metric. The profile&#x27;s metrics file has no metric with this id.')
+    expect(detail('events', { ...metricReading, errors: { events: flowMetricErrorText('failed') } })).toContain('could not be read. The metric could not be read and nothing is stored for it.')
+    expect(detail('events', { ...metricReading, errors: {} })).toContain('not read yet.')
+    expect(detail('events', undefined)).toContain('No numbers yet: metrics need Health on for this profile.')
+  })
+
+  it('the opened row of the split layout is the metric detail, without chart, limits or executions', () => {
+    const html = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(PartDetail, { map: metricMap, reading: metricReading, trace: null, part: { of: 'stages', key: 'shipped' }, onInvestigate: noop, onExecutions: noop, onAdjust: noop })))
+    expect(html).toContain('flow-metric-detail')
+    expect(html).toContain('Shipped orders')
+    expect(html).toContain('12.5 %')
+    expect(html).not.toContain('flow-part-chart')
+    expect(html).not.toContain('flow-part-limits')
+    expect(html).not.toContain('Executions')
+  })
+
+  it('the Claude draft lists them as metric parts with their values, never among the unmeasured or without data', () => {
+    const t = (key: string, params?: Record<string, string | number>) => interpolate(en[key as keyof typeof en] ?? key, params)
+    const draft = flowMapPrompt(t as never, { map: metricMap, file: '/data/flow-maps/checkout.json', environment: 'Production', reading: metricReading, locale: 'en' })
+    expect(draft).toContain('Parts that show a metric of the metrics file (day values, not APM and not the window above)')
+    expect(draft).toContain('Acquirer («Acquirer calls»: 1,204 today so far, 31,567 yesterday)')
+    expect(draft).toContain('Shipped («Shipped orders»: 12.5 % today so far, 14 % yesterday)')
+    expect(draft).toContain('order-events («events.published»: unknown metric)')
+    const unmeasured = draft.split('\n').find((l) => l.startsWith('Parts drawn but not measured')) ?? ''
+    expect(unmeasured).not.toMatch(/(: |, )(Acquirer|order-events|Shipped)(,|\.)/)
+    // The APM numbers are those of the map without metric parts.
+    expect(draft).toContain('- shop-bff: 120 calls, p50 1.2 s, p95 2.5 s, 1.0 % failed (56.8 % of the flow\'s time)')
+    const focused = flowMapPrompt(t as never, { map: metricMap, file: 'x.json', environment: 'Production', reading: metricReading, focus: { of: 'nodes', key: 'acquirer' }, locale: 'en' })
+    expect(focused).toContain('Start with «Acquirer», which shows the metric «Acquirer calls» (1,204 today so far, 31,567 yesterday; day values, not APM latency)')
+    expect(focused).not.toContain('where its time goes')
   })
 })

@@ -114,6 +114,9 @@ Then follow [Getting started](docs/user-guide/getting-started.md).
 - **Health** (module): Elastic APM and Kibana - errors, pods, slow endpoints, alerts - with
   "investigate with an agent", plus metric alerts with a lifecycle (jumps, sustained trends, new
   subjects, rate changes, missing data; track, snooze, resolve) from a source-agnostic engine.
+  Daily numbers from **metric sources** (Mixpanel, MoEngage, Elasticsearch counts, ratios between
+  them) feed it too: you name them in a metrics file per profile, Workhub keeps a local history
+  and asks the sources little.
 - **Plan** (module): today's and tomorrow's meetings from your calendars (private ICS address),
   reminders and reminder rules, meeting briefs prepared by an agent, and the people you meet;
   milestones with progress against time (typed, counted from a tracker query, or weighed from
@@ -183,16 +186,17 @@ then **Run anyway**. The installer lets you pick the folder and installs per use
 **Linux**: `chmod +x Workhub-2-*-linux-x86_64.AppImage && ./Workhub-2-*-linux-x86_64.AppImage`, or
 `sudo apt install ./Workhub-2-*-linux-amd64.deb`.
 
-**macOS from source**: `scripts/install-mac.sh [--dry-run]` builds the app and installs it to
+**macOS from source**: `scripts/install-mac.sh [--fast] [--dry-run]` builds the app and installs it to
 `/Applications` (named `WORKHUB_BUNDLE_NAME`, default `Workhub`). It refuses to replace a bundle
 that is another app, and quits and reopens only Workhub 2 (`WORKHUB_KEEP_RUNNING=1` swaps the
-bundle without quitting).
+bundle without quitting). `--fast` builds only the app bundle, skipping the DMG and ZIP installers
+an install does not need.
 
 ### Agent skills
 
 Sessions reach Workhub's local control endpoint through Workhub's MCP server, which every session
 gets (Settings → Agents → Workhub tools), and through the `skills/workhub-plan`,
-`skills/workhub-flow-map`, `skills/workhub-board`, `skills/workhub-automations`, `skills/workhub-analytics`, `skills/workhub-sessions` and `skills/workhub-review` skills, which teach when and how to use
+`skills/workhub-flow-map`, `skills/workhub-board`, `skills/workhub-metrics`, `skills/workhub-automations`, `skills/workhub-analytics`, `skills/workhub-sessions` and `skills/workhub-review` skills, which teach when and how to use
 it. One more skill, `skills/workhub-cooking`, is a way of working rather than an endpoint: type `/cooking` in a
 chat to have a change done with recorded decisions and independent readers
 ([Cooking](docs/user-guide/cooking.md)). **Install** in that same section copies the skills into each Claude Code folder and into the
@@ -240,7 +244,7 @@ The [user guide](docs/user-guide/README.md) has one page per area:
 | [Monitor](docs/user-guide/monitor.md) | Per-session panel and Home |
 | [Review before PR](docs/user-guide/review-before-pr.md) | Agent-briefs-reviewer loop, review loop, local diff review |
 | [Pull requests](docs/user-guide/pull-requests.md), [Tickets](docs/user-guide/tickets.md) | Code host and tracker |
-| [Slack](docs/user-guide/slack.md), [Health](docs/user-guide/health.md), [Flow maps](docs/user-guide/flow-maps.md), [Plan](docs/user-guide/plan.md), [Automations](docs/user-guide/automations.md), [Live boards](docs/user-guide/live-boards.md) | Optional modules |
+| [Slack](docs/user-guide/slack.md), [Health](docs/user-guide/health.md), [Metric sources](docs/user-guide/metrics.md), [Flow maps](docs/user-guide/flow-maps.md), [Plan](docs/user-guide/plan.md), [Automations](docs/user-guide/automations.md), [Live boards](docs/user-guide/live-boards.md) | Optional modules |
 | [History](docs/user-guide/history.md), [Usage and budgets](docs/user-guide/usage.md) | Past sessions, plan usage, ceilings and budgets |
 | [Remote access](docs/user-guide/remote-access.md) | Workhub Remote: the phone app, pairing, self-hosting the relay |
 | [Settings](docs/user-guide/settings.md), [Keyboard shortcuts](docs/user-guide/keyboard-shortcuts.md) | Reference |

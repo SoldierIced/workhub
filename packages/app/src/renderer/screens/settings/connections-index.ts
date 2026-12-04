@@ -8,7 +8,8 @@ export const CONNECTIONS_ROW_IDS = {
   calendars: 'connections.calendars',
   slack: 'connections.slack',
   health: 'connections.health',
-  healthFloor: 'connections.healthFloor'
+  healthFloor: 'connections.healthFloor',
+  metrics: 'connections.metrics'
 } as const
 
 /** The rows of Settings → Connections for the settings search. */
@@ -19,5 +20,6 @@ export const CONNECTIONS_INDEX: readonly SettingsIndexRow[] = [
   { id: CONNECTIONS_ROW_IDS.calendars, label: 'settingsConnections.group.calendars', hint: 'settingsConnections.add.calendar', help: 'settingsConnections.group.calendarsHelp' },
   { id: CONNECTIONS_ROW_IDS.slack, label: 'settingsConnections.watchSlack', help: 'settingsConnections.group.slackHelp', subgroup: 'settingsConnections.group.slack' },
   { id: CONNECTIONS_ROW_IDS.health, label: 'settingsConnections.group.health', help: 'settingsConnections.group.healthHelp' },
-  { id: CONNECTIONS_ROW_IDS.healthFloor, label: 'settingsConnections.healthFloor', hint: 'health.settings.floorHint', subgroup: 'settingsConnections.group.health' }
+  { id: CONNECTIONS_ROW_IDS.healthFloor, label: 'settingsConnections.healthFloor', hint: 'health.settings.floorHint', subgroup: 'settingsConnections.group.health' },
+  { id: CONNECTIONS_ROW_IDS.metrics, label: 'settingsConnections.group.metrics', hint: 'settingsConnections.add.mixpanel', help: 'settingsConnections.group.metricsHelp' }
 ]

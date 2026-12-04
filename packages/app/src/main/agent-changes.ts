@@ -1,13 +1,16 @@
 /**
  * The changes agents make to Workhub's own objects through the control endpoint (automations, flow
- * maps and their alert limits, milestones applied without asking, inbox items), kept in a small
+ * maps and their alert limits, milestones applied without asking, inbox items, a profile's metrics
+ * file), kept in a small
  * journal (the `agent-changes` key of `kv_state`) until the user keeps or reverts each one in the "Changes by agents" window.
  *
  * Every entry holds the changed fields before and after, capped; a value that is too long or looks
  * like a secret is kept shortened and is never restored. A revert puts the "before" values back
  * through the service the UI uses, and only when the object still has the values the agent left.
  * A flow map's new alert limits are held: the map is saved with its old limits, and the new ones
- * take effect when the user keeps the change. Marking a change as reviewed is not offered to agents
+ * take effect when the user keeps the change. A metrics file is journaled item by item
+ * (`metricsFileFields`: one field per metric, log source, people source and view), so a revert puts
+ * back only the items the agent changed, and only while they are as the agent left them. Marking a change as reviewed is not offered to agents
  * nor to paired devices: there is no endpoint for it. Home shows how many wait; the list, with
  * Keep and Revert, is in a window of its own (`#agent-changes`), one at a time.
  */
@@ -19,6 +22,7 @@ import { AGENT_CHANGES_WINDOW_HASH } from '../shared/agent-changes-window'
 import type { ControlCaller } from './control-auth'
 import type { ControlDeps, ControlReply } from './control-server'
 import { deleteFlowMap, saveFlowMap, setFlowMapAlerts, type FlowMapRows, type SaveFlowMapResult } from './flow-maps'
+import { metricsFileFields, metricsFileFromFields, metricsFileText, type MetricsFileStore } from './metrics-control'
 import type { IpcRegistrar } from './ipc-guard'
 
 /** How much the journal keeps: entries in all, fields per entry, characters of one value's JSON and of a name. */
@@ -208,6 +212,8 @@ export interface AgentChangeTargets {
     restoreItem(profileId: string, item: InboxItem): Promise<{ ok: true } | { ok: false; error: string }>
     act(profileId: string, id: string, action: 'discard'): Promise<{ ok: true } | { ok: false; error: string }>
   }
+  /** The profiles' metrics files (the object id of a `metricsFile` change is the profile id), through the Settings import path. */
+  metrics?: MetricsFileStore
   /** A session's name, its agent's name and its profile, while it is open. */
   session(id: string): { name?: string; agent?: string; profileId?: string | null } | undefined
 }
@@ -216,6 +222,17 @@ export interface AgentChangeTargets {
 function storedMap(rows: FlowMapRows, id: string): Obj | null {
   try {
     const text = rows.get(id)
+    const parsed = text === null ? null : (JSON.parse(text) as unknown)
+    return isObj(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+/** A profile's stored metrics file as an object, or null (none, not JSON). */
+function storedMetricsFile(store: MetricsFileStore | undefined, profileId: string): Obj | null {
+  try {
+    const text = store?.document(profileId) ?? null
     const parsed = text === null ? null : (JSON.parse(text) as unknown)
     return isObj(parsed) ? parsed : null
   } catch {
@@ -234,6 +251,8 @@ function current(t: AgentChangeTargets, kind: AgentChangeKind, id: string): Obj 
       return (t.planner.findMilestone(id)?.milestone as unknown as Obj | undefined) ?? null
     case 'inboxItem':
       return (t.planner.findItem(id)?.item as unknown as Obj | undefined) ?? null
+    case 'metricsFile':
+      return metricsFileFields(storedMetricsFile(t.metrics, id))
   }
 }
 
@@ -312,6 +331,18 @@ async function restore(entry: AgentChange, now: Obj | null, t: AgentChangeTarget
       // A proposed item is discarded, as the user would on the Plan screen; an edited one gets its fields back.
       const r = entry.action === 'create' ? await t.planner.act(found.profileId, objectId, 'discard') : await t.planner.restoreItem(found.profileId, back as unknown as InboxItem)
       return r.ok ? { ok: true } : failed(r)
+    }
+    case 'metricsFile': {
+      if (!t.metrics) return { ok: false, error: 'gone' }
+      // A file the agent made: removed, unless the user added to it since; then only the agent's items go.
+      if (entry.action === 'create') {
+        if (Object.keys(now ?? {}).every((f) => entry.fields.includes(f))) return (await t.metrics.removeDocument(objectId)) ? { ok: true } : { ok: false, error: 'gone' }
+        back['format'] = now?.['format']
+        back['version'] = now?.['version']
+      }
+      const r = await t.metrics.importDocument(objectId, metricsFileText(metricsFileFromFields(back, storedMetricsFile(t.metrics, objectId))))
+      if (r.ok) return { ok: true }
+      return { ok: false, error: 'failed', detail: r.reason === 'invalid' ? r.errors.slice(0, 5).join('; ') : r.reason }
     }
   }
 }
@@ -408,6 +439,21 @@ export function journalControl(deps: ControlDeps, { journal, targets: t }: { jou
       }
     }
   }
+  const metrics = deps.metrics
+  if (metrics) {
+    out.metrics = {
+      ...metrics,
+      async save(body, params) {
+        const reply = await metrics.save(body, params)
+        const saved = reply.saved
+        if (okReply(reply) && saved) {
+          const who = whoOf(t, saved.session)
+          journal.record({ kind: 'metricsFile', object: { id: saved.profileId, name: 'Metrics file' }, before: metricsFileFields(saved.before), after: metricsFileFields(saved.after), ...who, profileId: saved.profileId })
+        }
+        return reply
+      }
+    }
+  }
   const plan = deps.plan
   if (plan) {
     out.plan = {
@@ -478,6 +524,8 @@ export interface AgentChangesDeps {
   automations: { snapshot(): { automations: readonly { definition: AutomationDefinition }[] } } & Pick<AgentChangeTargets['automations'], 'save' | 'remove'>
   flowMaps: FlowMapRows
   planner: AgentChangeTargets['planner']
+  /** The profiles' metrics files (the metrics service). */
+  metrics?: MetricsFileStore
   /** The open sessions: their display name, agent and profile. */
   sessions: () => readonly { id: string; label: string; agentName: string; profileId?: string | null }[]
 }
@@ -489,6 +537,7 @@ export function createAgentChanges(deps: AgentChangesDeps): { journal: AgentChan
     automations: { get: (id) => deps.automations.snapshot().automations.find((s) => s.definition.id === id)?.definition, save: (a) => deps.automations.save(a), remove: (id) => deps.automations.remove(id) },
     flowMaps: deps.flowMaps,
     planner: deps.planner,
+    ...(deps.metrics ? { metrics: deps.metrics } : {}),
     session: (id) => {
       const s = deps.sessions().find((v) => v.id === id)
       return s ? { name: s.label, agent: s.agentName, profileId: s.profileId ?? null } : undefined

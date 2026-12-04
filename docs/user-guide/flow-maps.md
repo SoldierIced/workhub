@@ -132,9 +132,11 @@ The map picked opens next to the column with:
   stands in a word (**Normal**, **Slow**, **Errors**, **Over limit**) and why in a sentence with
   the numbers compared ("Failing more than usual: 4.0 % of its calls fail now, against 2.0 % over
   the last seven days"); **Investigate**, which opens the Ask Claude draft focused on the part,
-  and **Executions**, which opens that tab; its p95 hour by hour as a line (its seven-day usual
-  and its p95 limit as dashed marks, the slowest hour as a dot) over its calls hour by hour as
-  bars, with the hours on one axis (hover an hour for its numbers); how its calls ended, as a bar
+  and **Executions**, which opens that tab; its p95 hour by hour as a line with a dot on every
+  hour that had calls (hours without calls leave a gap, bridged by a faint dashed line; its
+  seven-day usual and its p95 limit as dashed marks named at their right end, the slowest hour as a
+  larger dot with its value) over its calls hour by hour as bars (an hour without calls has none),
+  with the hours on one axis (hover an hour for its numbers); how its calls ended, as a bar
   split by result (`transaction.result`: "HTTP 2xx", "HTTP 4xx"…); and its limits, the one broken
   in red (**adjust** opens Settings → Profiles → (profile) → Screens → Flow maps). In a map's own
   window the header carries every control, the tiles are the verdicts (coverage, slowest part,
@@ -248,6 +250,14 @@ A `measure` says how a number is read from APM:
 - `{ "type": "apm.span", "service": "shop-bff", "destination": "orders:8080" }`: the duration of
   the outgoing calls of a service to a destination (`span.destination.service.resource` in APM).
   Put it on the edge.
+
+- `{ "type": "metric", "id": "checkout.completed" }`: a metric of the profile's
+  [metrics file](metrics.md) by its id: a product event, a campaign statistic, a count of
+  documents or a ratio between two of them. The part shows the metric's value for today so far
+  and for yesterday, whatever window the map is read over: a metric is a number per day, not a
+  latency. It has no percentiles, no limits and no executions, and it cannot be the `entry`.
+  Put it on the node, edge or stage where that number is produced, next to the APM parts
+  around it. A metric that lists `environments` only shows on a map read for one of them.
 
 Parts without a measure are drawn but not measured. A measure that fails (a wrong name, a
 missing index) is reported on its row, the rest still reads.

@@ -11,6 +11,10 @@ import { sessionsUxEn } from './sessionsUx.en'
 import { sessionMonitorEn } from './sessionMonitor.en'
 import { healthEn } from './health.en'
 import { metricAlertsEn } from './metricAlerts.en'
+import { metricsEn } from './metrics.en'
+import { metricsDashboardEn } from './metricsDashboard.en'
+import { metricsCardsEn } from './metricsCards.en'
+import { metricsFunnelEn } from './metricsFunnel.en'
 import { flowMapsEn } from './flowMaps.en'
 import { boardsEn } from './boards.en'
 import { healthPromptsEn } from './healthPrompts.en'
@@ -497,6 +501,10 @@ export const en = {
   ...setupEn,
   ...healthEn,
   ...metricAlertsEn,
+  ...metricsEn,
+  ...metricsDashboardEn,
+  ...metricsCardsEn,
+  ...metricsFunnelEn,
   ...flowMapsEn,
   ...boardsEn,
   ...healthPromptsEn,

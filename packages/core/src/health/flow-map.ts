@@ -24,6 +24,17 @@ export const FLOW_TEXT_MAX = 2000
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9-_.]*$/i, 'an id uses letters, digits, "-", "_" or "."')
 
+/**
+ * What a part of the map shows: an APM measure, or a metric of the profile's metrics file by its
+ * id (a product event, a campaign statistic, a count of documents; see `../metrics`). A metric is
+ * a number per day, not a latency: it has no percentiles, no limits and no executions.
+ */
+const partMeasure = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('apm.transaction'), service: z.string().min(1), transaction: z.string().min(1) }),
+  z.object({ type: z.literal('apm.span'), service: z.string().min(1), destination: z.string().min(1) }),
+  z.object({ type: z.literal('metric'), id: z.string().min(1).max(80) })
+])
+
 const lane = z.object({
   id,
   label: z.string().min(1),
@@ -43,7 +54,7 @@ const node = z.object({
   column: z.number().int().min(0).max(20).optional(),
   /** Longer text shown on hover. */
   note: z.string().max(FLOW_TEXT_MAX).optional(),
-  measure: measure.optional()
+  measure: partMeasure.optional()
 })
 
 const edge = z.object({
@@ -56,10 +67,10 @@ const edge = z.object({
   emphasis: z.boolean().default(false),
   /** `top` enters the target from above (through the corridor between lanes) instead of from its side. */
   entry: z.enum(['side', 'top']).default('side'),
-  measure: measure.optional()
+  measure: partMeasure.optional()
 })
 
-const stage = z.object({ id, label: z.string().min(1).max(30), measure: measure.optional() })
+const stage = z.object({ id, label: z.string().min(1).max(30), measure: partMeasure.optional() })
 
 /**
  * Limits a part must stay under: p95 in milliseconds, failure share between 0 and 1, and the share
@@ -114,7 +125,12 @@ export type FlowThreshold = z.infer<typeof flowThreshold>
 export type FlowMapAlerts = NonNullable<FlowMap['alerts']>
 /** Below this many calls in the window a part breaks no limit: a handful of slow calls is noise. */
 export const DEFAULT_FLOW_MIN_CALLS = 20
+/** An APM measure: a latency read from the environment's traces. */
 export type FlowMeasure = z.infer<typeof measure>
+export type FlowApmMeasure = FlowMeasure
+/** What a part may carry: an APM measure or a metric of the profile's metrics file. */
+export type FlowPartMeasure = z.infer<typeof partMeasure>
+export type FlowMetricMeasure = Extract<FlowPartMeasure, { type: 'metric' }>
 export type FlowLane = z.infer<typeof lane>
 export type FlowNode = z.infer<typeof node>
 export type FlowEdge = z.infer<typeof edge>
@@ -151,10 +167,12 @@ export function parseFlowMap(input: unknown): FlowMapParse {
   if (map.stagesLane && !lanes.has(map.stagesLane)) errors.push(`stagesLane: unknown lane "${map.stagesLane}"`)
   for (const p of map.phases) if (p.toColumn < p.fromColumn) errors.push(`phase "${p.label}": toColumn is before fromColumn`)
   if (map.alerts) {
-    const measured = new Map(flowParts(map).map((p) => [p.key, p.measured]))
+    const parts = new Map(flowParts(map).map((p) => [p.key, p]))
     for (const key of Object.keys(map.alerts.parts)) {
-      if (!measured.has(key)) errors.push(`alerts.parts: unknown part "${key}"`)
-      else if (!measured.get(key)) errors.push(`alerts.parts: part "${key}" has no measure`)
+      const part = parts.get(key)
+      if (!part) errors.push(`alerts.parts: unknown part "${key}"`)
+      else if (part.metric) errors.push(`alerts.parts: part "${key}" shows a metric; limits apply to APM measures`)
+      else if (!part.measured) errors.push(`alerts.parts: part "${key}" has no measure`)
     }
   }
   return errors.length ? { ok: false, errors } : { ok: true, map }
@@ -369,8 +387,35 @@ export interface FlowMapReading {
   edges: Record<string, FlowTiming>
   nodes: Record<string, FlowTiming>
   stages: Record<string, FlowTiming>
+  /** The parts that show a metric (see `flowMetricParts`), by part key. Day values, whatever the window. */
+  metrics?: Record<string, FlowMetricReading>
   /** Measures that could not be read, by the same keys, with the reason. */
   errors: Record<string, string>
+}
+
+/** A metric of the profile's metrics file as a part of the map shows it. */
+export interface FlowMetricReading {
+  /** The metric's id in the file. */
+  id: string
+  label: string
+  /** A rate is a percentage. */
+  kind: 'count' | 'rate'
+  /** The day in course, so far. */
+  today?: number
+  yesterday?: number
+  /** The last 14 days with a value, oldest first. */
+  days: { day: string; value: number }[]
+  /** When the source was last read (epoch ms). */
+  fetchedAt?: number
+}
+
+/** Why a metric part has no reading; the screen translates it. Stored in `FlowMapReading.errors` as `metric:<code>`. */
+export const FLOW_METRIC_ERRORS = ['unknownMetric', 'notInEnvironment', 'notRead', 'failed'] as const
+export type FlowMetricError = (typeof FLOW_METRIC_ERRORS)[number]
+export const flowMetricErrorText = (code: FlowMetricError): string => `metric:${code}`
+export function flowMetricErrorOf(text: string | undefined): FlowMetricError | undefined {
+  const code = text?.startsWith('metric:') ? text.slice(7) : undefined
+  return (FLOW_METRIC_ERRORS as readonly string[]).includes(code ?? '') ? (code as FlowMetricError) : undefined
 }
 
 /** The hour a measure was slowest (highest p95 with at least one call), or null without data. */
@@ -380,12 +425,21 @@ export function worstHour(timing: Pick<FlowTiming, 'hourly'>): FlowHourPoint | n
   return worst
 }
 
-/** Every measure of a map with the key its value is stored under. */
+/** Every APM measure of a map with the key its value is stored under. Parts that show a metric are not here (see `flowMetricParts`). */
 export function flowMeasures(map: FlowMap): { key: string; of: 'edges' | 'nodes' | 'stages'; measure: FlowMeasure }[] {
   const out: { key: string; of: 'edges' | 'nodes' | 'stages'; measure: FlowMeasure }[] = []
-  map.edges.forEach((e, i) => e.measure && out.push({ key: edgeId(map, i), of: 'edges', measure: e.measure }))
-  for (const n of map.nodes) if (n.measure) out.push({ key: n.id, of: 'nodes', measure: n.measure })
-  for (const s of map.stages) if (s.measure) out.push({ key: s.id, of: 'stages', measure: s.measure })
+  map.edges.forEach((e, i) => e.measure && e.measure.type !== 'metric' && out.push({ key: edgeId(map, i), of: 'edges', measure: e.measure }))
+  for (const n of map.nodes) if (n.measure && n.measure.type !== 'metric') out.push({ key: n.id, of: 'nodes', measure: n.measure })
+  for (const s of map.stages) if (s.measure && s.measure.type !== 'metric') out.push({ key: s.id, of: 'stages', measure: s.measure })
+  return out
+}
+
+/** The parts of a map that show a metric of the profile's metrics file, with the metric's id. */
+export function flowMetricParts(map: FlowMap): { key: string; of: 'edges' | 'nodes' | 'stages'; id: string }[] {
+  const out: { key: string; of: 'edges' | 'nodes' | 'stages'; id: string }[] = []
+  map.edges.forEach((e, i) => e.measure?.type === 'metric' && out.push({ key: edgeId(map, i), of: 'edges', id: e.measure.id }))
+  for (const n of map.nodes) if (n.measure?.type === 'metric') out.push({ key: n.id, of: 'nodes', id: n.measure.id })
+  for (const s of map.stages) if (s.measure?.type === 'metric') out.push({ key: s.id, of: 'stages', id: s.measure.id })
   return out
 }
 
@@ -607,12 +661,16 @@ export function flowPartLabel(map: FlowMap, part: FlowPartRef): string {
   return `${names.get(e.from) ?? e.from} → ${names.get(e.to) ?? e.to}${e.label ? ` · ${e.label}` : ''}`
 }
 
-/** Every part of the map, measured or not, in drawing order: edges, nodes, stages. */
-export function flowParts(map: FlowMap): (FlowPartRef & { label: string; measured: boolean })[] {
-  const out: (FlowPartRef & { label: string; measured: boolean })[] = []
-  map.edges.forEach((e, i) => out.push({ of: 'edges', key: edgeId(map, i), label: flowPartLabel(map, { of: 'edges', key: edgeId(map, i) }), measured: Boolean(e.measure) }))
-  for (const n of map.nodes) out.push({ of: 'nodes', key: n.id, label: n.label, measured: Boolean(n.measure) })
-  for (const s of map.stages) out.push({ of: 'stages', key: s.id, label: s.label, measured: Boolean(s.measure) })
+/**
+ * Every part of the map, measured or not, in drawing order: edges, nodes, stages. `measured` is
+ * an APM measure; a part that shows a metric carries the metric's id in `metric` instead.
+ */
+export function flowParts(map: FlowMap): (FlowPartRef & { label: string; measured: boolean; metric?: string })[] {
+  const out: (FlowPartRef & { label: string; measured: boolean; metric?: string })[] = []
+  const what = (m: FlowPartMeasure | undefined) => (m?.type === 'metric' ? { measured: false, metric: m.id } : { measured: Boolean(m) })
+  map.edges.forEach((e, i) => out.push({ of: 'edges', key: edgeId(map, i), label: flowPartLabel(map, { of: 'edges', key: edgeId(map, i) }), ...what(e.measure) }))
+  for (const n of map.nodes) out.push({ of: 'nodes', key: n.id, label: n.label, ...what(n.measure) })
+  for (const s of map.stages) out.push({ of: 'stages', key: s.id, label: s.label, ...what(s.measure) })
   return out
 }
 
@@ -681,7 +739,10 @@ export function rankFlowDeviations(map: FlowMap, reading: FlowMapReading, agains
 /** How much of the map the data covers: measured parts, parts without a measure, measures with no data in the window, and failed reads. */
 export interface FlowCoverage {
   total: number
+  /** Parts with an APM measure. */
   measured: number
+  /** Parts that show a metric of the profile's metrics file. */
+  metrics: number
   /** Drawn, never measured: the map file gives them no `measure`. */
   unmeasured: (FlowPartRef & { label: string })[]
   /** Measured, but APM returned nothing in the window: a wrong name, or a part no longer called. */
@@ -691,8 +752,10 @@ export interface FlowCoverage {
 
 export function flowCoverage(map: FlowMap, reading?: FlowMapReading): FlowCoverage {
   const parts = flowParts(map)
-  const out: FlowCoverage = { total: parts.length, measured: parts.filter((p) => p.measured).length, unmeasured: [], noData: [], failed: [] }
+  const out: FlowCoverage = { total: parts.length, measured: parts.filter((p) => p.measured).length, metrics: parts.filter((p) => p.metric).length, unmeasured: [], noData: [], failed: [] }
   for (const p of parts) {
+    // A part that shows a metric is neither unmeasured nor an APM part without data.
+    if (p.metric) continue
     const ref = { of: p.of, key: p.key, label: p.label }
     if (!p.measured) out.unmeasured.push(ref)
     else if (reading?.errors[p.key]) out.failed.push({ ...ref, error: reading.errors[p.key]! })

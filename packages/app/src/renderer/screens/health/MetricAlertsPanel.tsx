@@ -2,8 +2,9 @@ import { BellOff, Check, ExternalLink, Inbox, LayoutGrid, List, ListFilter, Rota
 import { DropdownMenu } from 'radix-ui'
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { availableAlertActions, moduleScreens, SNOOZE_CHOICES, type MetricAlert, type MetricAlertAction, type MetricAlertActionType, type SnoozeChoice } from '@workhub/core'
-import { Badge, Button, Select, Spinner } from '../../components/atoms'
+import { Button, Select, Spinner } from '../../components/atoms'
 import { EmptyState, RefreshButton, useToast } from '../../components/molecules'
+import { Pill, type ChartTone } from '../../components/molecules/charts'
 import { FILTER_ITEM, FILTER_MENU } from '../../components/molecules/FilterChip'
 import { Sparkline } from '../../components/molecules/Sparkline'
 import { useConfig } from '../../configStore'
@@ -16,6 +17,7 @@ import {
   changeText,
   DEFAULT_ALERT_FILTERS,
   filterAlerts,
+  historyBand,
   KIND_FILTERS,
   KIND_LABEL,
   metricName,
@@ -31,7 +33,7 @@ import {
 import { readPrefs, setPrefs, usePrefs } from '../../lib/prefs'
 import { relativeTime } from '../../lib/pullRequests'
 import { useMetricAlerts } from '../../metricAlertsStore'
-import { AlertCard, alertWhere, dayDate, SNOOZE_LABEL, snoozedText } from './AlertCard'
+import { AlertCard, alertWhere, dayDate, SEVERITY_TEXT, SNOOZE_LABEL, snoozedText } from './AlertCard'
 import { BoardHeading } from './ServiceBoard'
 
 interface ActionContext {
@@ -93,7 +95,9 @@ function AlertRow({ alert, profileId, busy, act, inbox, sendToInbox }: { alert: 
   return (
     <li className="flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0" data-testid="metric-alert">
       <div className="flex flex-wrap items-center gap-3">
-        <Badge tone={SEVERITY_TONE[alert.severity]}>{t(SEVERITY_LABEL[alert.severity])}</Badge>
+        <Pill tone={SEVERITY_TONE[alert.severity] as ChartTone} testId="metric-alert-severity">
+          {t(SEVERITY_LABEL[alert.severity])}
+        </Pill>
         <div className="min-w-0 flex-1">
           <p className="truncate text-base font-semibold text-text" title={`${name} · ${where}`}>
             {name} <span className="font-normal text-muted">· {where}</span>
@@ -107,7 +111,7 @@ function AlertRow({ alert, profileId, busy, act, inbox, sendToInbox }: { alert: 
             {snoozed && <span>{snoozed}</span>}
           </p>
         </div>
-        <Sparkline values={alert.history.map((h) => h.value)} label={t('metricAlerts.sparkline', { name, where })} />
+        <Sparkline values={alert.history.map((h) => h.value)} band={historyBand(alert.history)} fill label={t('metricAlerts.sparkline', { name, where })} className={SEVERITY_TEXT[alert.severity]} />
         <div className="flex shrink-0 items-center gap-1">
           {alert.link && (
             <Button size="sm" variant="ghost" icon={<ExternalLink className="size-3.5" aria-hidden />} title={t('metricAlerts.openLink')} aria-label={t('metricAlerts.openLink')} onClick={() => window.hub.openExternal(alert.link!, profileId)} />

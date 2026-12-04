@@ -15,7 +15,8 @@ export const KIND_LABEL: Record<ConnectionKind, MessageKey> = {
   tracker: 'kind.tracker',
   chat: 'kind.chat',
   health: 'kind.health',
-  calendar: 'kind.calendar'
+  calendar: 'kind.calendar',
+  metrics: 'kind.metrics'
 }
 
 export const MODULE_LABEL: Record<OfferedModule, MessageKey> = {

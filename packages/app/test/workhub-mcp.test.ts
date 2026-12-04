@@ -202,6 +202,44 @@ describe.skipIf(process.platform === 'win32')('workhub MCP server', () => {
     }
   })
 
+  it('reads and changes the metrics file through /v1/metrics', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wh-mcp-'))
+    dirs.push(dir)
+    const socket = controlSocketPath(dir)
+    const seen: { what: string; params?: string; body?: unknown }[] = []
+    const server = await startControlServer(socket, {
+      auth: { sessionOf: (t) => (t === 'tok-1' ? 'sess-1' : undefined), readOnly: () => false },
+      openReview: () => ({ ok: true }),
+      metrics: {
+        get: async (p) => (seen.push({ what: 'get', params: p.toString() }), { status: 200, body: { ok: true, document: null, connections: [] } }),
+        save: async (b) => (seen.push({ what: 'save', body: b }), { status: 400, body: { ok: false, error: 'metric "checkout-completed": unknown connection "nowhere"' } })
+      }
+    })
+    const client = mcp({ WORKHUB_SOCKET: socket, WORKHUB_SESSION: 'sess-1', WORKHUB_SESSION_TOKEN: 'tok-1', WORKHUB_CWD: '/w/acme' })
+    try {
+      const init = (await client.rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } }))['result'] as { instructions: string }
+      expect(init.instructions).toMatch(/metrics_get, metrics_save/)
+      const list = (await client.rpc('tools/list'))['result'] as { tools: { name: string; description: string; inputSchema: { properties: Record<string, unknown>; required: string[] } }[] }
+      const tool = (name: string) => list.tools.find((t) => t.name === name)!
+      expect(tool('metrics_get').description).toMatch(/workhub-metrics/)
+      expect(Object.keys(tool('metrics_save').inputSchema.properties)).toEqual(['metrics', 'logs', 'users', 'views', 'remove'])
+      expect(tool('metrics_save').description).toMatch(/never secrets/)
+
+      const call = async (name: string, args: unknown) => (await client.rpc('tools/call', { name, arguments: args }))['result'] as { isError: boolean; content: { text: string }[] }
+      expect((await call('metrics_get', {})).isError).toBe(false)
+      const metric = { id: 'checkout-completed', label: 'Checkouts', connection: 'nowhere', query: { type: 'mixpanel.event', event: 'Checkout Completed' } }
+      const refused = await call('metrics_save', { metrics: [metric], views: [{ id: 'checkout', label: 'Checkout', metrics: ['checkout-completed'] }], remove: { metrics: ['old'] } })
+      expect(refused).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('unknown connection') }] })
+      expect(seen).toEqual([
+        { what: 'get', params: 'session=sess-1&cwd=%2Fw%2Facme' },
+        { what: 'save', body: { metrics: [metric], views: [{ id: 'checkout', label: 'Checkout', metrics: ['checkout-completed'] }], remove: { metrics: ['old'] }, session: 'sess-1', cwd: '/w/acme' } }
+      ])
+    } finally {
+      client.close()
+      server?.close()
+    }
+  })
+
   it('sends neither session nor folder without a session token (installed outside Workhub)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'wh-mcp-'))
     dirs.push(dir)

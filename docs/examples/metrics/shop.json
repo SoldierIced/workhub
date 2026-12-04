@@ -1,0 +1,188 @@
+{
+  "format": "workhub.metrics",
+  "version": 1,
+  "metrics": [
+    {
+      "id": "checkout.completed",
+      "label": "Checkout completed",
+      "description": "Orders people finished in the app, counted when the confirmation screen shows.",
+      "goal": {
+        "min": 400
+      },
+      "connection": "analytics",
+      "query": {
+        "type": "mixpanel.event",
+        "event": "Checkout Completed",
+        "count": "total"
+      },
+      "direction": "downIsBad",
+      "expectDaily": true,
+      "link": "https://example.com/boards/checkout",
+      "breakdowns": ["$os", "$app_version_string"],
+      "logs": ["backend-errors"]
+    },
+    {
+      "id": "signup.funnel",
+      "label": "Sign-up funnel",
+      "connection": "analytics",
+      "query": {
+        "type": "mixpanel.funnel",
+        "funnelId": "1234"
+      },
+      "logs": ["backend-errors"]
+    },
+    {
+      "id": "checkout.report",
+      "label": "Checkout conversion (report)",
+      "connection": "analytics",
+      "query": {
+        "type": "mixpanel.report",
+        "bookmarkId": "5550123",
+        "series": "Checkout conversion",
+        "segment": "$overall",
+        "as": "rate"
+      },
+      "link": "https://example.com/boards/checkout",
+      "goal": {
+        "min": 55,
+        "max": 90
+      }
+    },
+    {
+      "id": "order.push.delivered",
+      "label": "Order push delivered",
+      "connection": "engage",
+      "query": {
+        "type": "moengage.campaign",
+        "campaignId": "order-confirmed",
+        "stat": "delivered"
+      }
+    },
+    {
+      "id": "orders.created",
+      "label": "Orders created",
+      "connection": "elastic",
+      "query": {
+        "type": "elastic.count",
+        "index": "logs-shop-*",
+        "query": "message:\"order created\""
+      },
+      "environments": ["production"],
+      "breakdowns": ["service.name", "payment.result"],
+      "description": "Orders the backend saved, whatever the app showed."
+    },
+    {
+      "id": "order.push.reach",
+      "label": "Order pushes per order",
+      "query": {
+        "type": "ratio",
+        "numerator": "order.push.delivered",
+        "denominator": "orders.created",
+        "over100": true
+      }
+    },
+    {
+      "id": "promo.push.sent",
+      "label": "Weekend promo sent",
+      "description": "The weekend promotion push going out: a marker on the days it was sent.",
+      "connection": "engage",
+      "query": {
+        "type": "moengage.campaign",
+        "campaignId": "weekend-promo",
+        "stat": "sent"
+      }
+    }
+  ],
+  "logs": [
+    {
+      "id": "backend-errors",
+      "label": "Backend errors",
+      "connection": "elastic",
+      "index": "logs-shop-*",
+      "query": "log.level:error",
+      "levelField": "log.level",
+      "groupField": "error.type",
+      "userField": "user.id",
+      "fields": ["service.name", "trace.id"],
+      "messageField": ["error.message", "message"],
+      "story": "Payment of {order.amount} stopped: {error.type}",
+      "valueLabels": {
+        "error.type": {
+          "TimeoutError": "the bank did not answer",
+          "CardDeclined": "the card was declined"
+        }
+      },
+      "fieldLabels": {
+        "service.name": "Service",
+        "trace.id": "Trace"
+      }
+    }
+  ],
+  "users": [
+    {
+      "type": "mixpanel.user",
+      "connection": "analytics",
+      "label": "App events"
+    },
+    {
+      "type": "moengage.user",
+      "connection": "engage-data",
+      "label": "Campaign profile",
+      "idFrom": "customer_id"
+    }
+  ],
+  "views": [
+    {
+      "id": "checkout",
+      "label": "Checkout",
+      "description": "From the cart to the order confirmation push.",
+      "link": "https://example.com/boards/checkout",
+      "metrics": [
+        "checkout.completed",
+        "checkout.report",
+        "orders.created",
+        "order.push.delivered",
+        "order.push.reach"
+      ],
+      "logs": ["backend-errors"],
+      "flowMap": "checkout",
+      "funnel": {
+        "steps": [
+          {
+            "metric": "checkout.completed",
+            "label": "Finished checkout"
+          },
+          {
+            "metric": "orders.created",
+            "label": "Order saved"
+          },
+          {
+            "metric": "order.push.delivered",
+            "label": "Got the confirmation push"
+          }
+        ],
+        "reasons": [
+          {
+            "step": 2,
+            "metric": "orders.created",
+            "by": "payment.result",
+            "labels": {
+              "declined": "Card declined",
+              "timeout": "Bank did not answer"
+            }
+          }
+        ]
+      },
+      "markers": ["promo.push.sent"],
+      "peopleFunnel": {
+        "connection": "analytics",
+        "steps": [
+          { "event": "Checkout Started", "label": "Pressed Pay" },
+          { "event": "Plan Chosen", "label": "Chose a plan" },
+          { "event": "Checkout Completed", "label": "Paid" }
+        ],
+        "windowDays": 7
+      }
+    }
+  ]
+}

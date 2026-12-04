@@ -246,6 +246,31 @@ export function buildHub(transport: HubTransport, platform: Platform): HubApi {
       onChanged: (cb) => subscribe<[string]>('metricAlerts:changed', cb),
       onOpen: (cb) => subscribe<[string]>('metricAlerts:open', cb)
     },
+    metrics: {
+      view: (profileId) => invoke('metrics:view', profileId),
+      refresh: (profileId) => invoke('metrics:refresh', profileId),
+      importFile: (profileId) => invoke('metrics:import', profileId),
+      importText: (profileId, text) => invoke('metrics:importText', profileId, text),
+      exportFile: (profileId) => invoke('metrics:export', profileId),
+      rename: (profileId, metricId, label) => invoke('metrics:rename', profileId, metricId, label),
+      dayDetail: (profileId, metricId, day) => invoke('metrics:dayDetail', profileId, metricId, day),
+      lookupPerson: (profileId, personId, days) => invoke('metrics:lookupPerson', profileId, personId, days),
+      breakdownDays: (profileId, metricId, by, days) => invoke('metrics:breakdownDays', profileId, metricId, by, days),
+      peopleFunnel: (profileId, viewId, source, days, reportId) => invoke('metrics:peopleFunnel', profileId, viewId, source, days, reportId),
+      moengageCampaigns: (connectionId, search, page) => invoke('metrics:moengageCampaigns', connectionId, search, page),
+      campaignDetail: (profileId, metricId, fresh) => invoke('metrics:campaignDetail', profileId, metricId, fresh === true),
+      saveImage: (rect, name) => invoke('metrics:saveImage', rect, name),
+      remove: (profileId) => invoke('metrics:remove', profileId),
+      test: (probe, secret) => invoke('metrics:test', probe, secret),
+      usage: () => invoke('metrics:usage'),
+      onChanged: (cb) => subscribe<[string]>('metrics:changed', cb)
+    },
+    mixpanelSignIn: {
+      start: (connectionId) => invoke('mixpanelSignIn:start', connectionId),
+      cancel: (connectionId) => invoke('mixpanelSignIn:cancel', connectionId),
+      signOut: (connectionId) => invoke('mixpanelSignIn:signOut', connectionId),
+      status: (connectionId) => invoke('mixpanelSignIn:status', connectionId)
+    },
     prEvents: {
       ready: () => send('prEvents:ready'),
       onEvents: (cb) => subscribe<[PrEventBatch]>('prEvents:events', cb),
@@ -359,6 +384,9 @@ export function buildHub(transport: HubTransport, platform: Platform): HubApi {
       status: () => invoke('agentTools:status'),
       installSkills: (targetId, skills) => invoke('agentTools:installSkills', targetId, skills),
       removeSkills: (targetId, skills) => invoke('agentTools:removeSkills', targetId, skills),
+      skillText: (name) => invoke('agentTools:skillText', name),
+      saveSkill: (name, text) => invoke('agentTools:saveSkill', name, text),
+      restoreSkill: (name) => invoke('agentTools:restoreSkill', name),
       installGlobalMcp: (accountId) => invoke('agentTools:installGlobalMcp', accountId),
       removeGlobalMcp: (accountId) => invoke('agentTools:removeGlobalMcp', accountId)
     },

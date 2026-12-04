@@ -61,6 +61,38 @@ export const PROFILE_SCREEN_LABEL: Readonly<Record<ProfileScreen, MessageKey>> =
 export const isProfileScreen = (key: string | undefined): key is ProfileScreen => (PROFILE_SCREENS as readonly string[]).includes(key ?? '')
 
 /**
+ * The pages of the Health screen's settings: what is not tied to one source, one page per metric
+ * source (each with its connections, the metrics of the file that read from it and how to add
+ * more) and the metrics file itself.
+ */
+export const HEALTH_PAGES = ['general', 'elastic', 'mixpanel', 'moengage', 'file'] as const
+export type HealthPage = (typeof HEALTH_PAGES)[number]
+
+/** The anchor (`#health-mixpanel`) that points at each page; General keeps the old `#health`. */
+export const HEALTH_PAGE_GROUP: Readonly<Record<HealthPage, string>> = {
+  general: 'health',
+  elastic: 'health-elastic',
+  mixpanel: 'health-mixpanel',
+  moengage: 'health-moengage',
+  file: 'health-file'
+}
+
+/** The title of each page, in the navigation, the page's tabs and a search result. */
+export const HEALTH_PAGE_LABEL: Readonly<Record<HealthPage, MessageKey>> = {
+  general: 'healthPages.general',
+  elastic: 'healthPages.elastic',
+  mixpanel: 'healthPages.mixpanel',
+  moengage: 'healthPages.moengage',
+  file: 'healthPages.file'
+}
+
+/** The Health page an anchor points at (`health` is General; `metrics`, the group of the metrics file before the split, is the file's page). */
+export function healthPageOfGroup(group: string | undefined): HealthPage | undefined {
+  if (group === 'metrics') return 'file'
+  return HEALTH_PAGES.find((page) => HEALTH_PAGE_GROUP[page] === group)
+}
+
+/**
  * Where Settings opens: a section and, inside Profiles, a profile (`id` absent: the active one) and
  * one of its tabs; `group` points at one group (in the Screens tab, one screen's row, opened).
  */
@@ -85,6 +117,10 @@ export const LEGACY_TABS: Readonly<Record<string, SettingsTarget>> = {
   modules: { section: 'profiles', profile: { tab: 'screens' } },
   tickets: { section: 'profiles', profile: { tab: 'screens' }, group: 'tickets' },
   health: { section: 'profiles', profile: { tab: 'screens' }, group: 'health' },
+  healthElastic: { section: 'profiles', profile: { tab: 'screens' }, group: 'health-elastic' },
+  healthMixpanel: { section: 'profiles', profile: { tab: 'screens' }, group: 'health-mixpanel' },
+  healthMoengage: { section: 'profiles', profile: { tab: 'screens' }, group: 'health-moengage' },
+  healthFile: { section: 'profiles', profile: { tab: 'screens' }, group: 'health-file' },
   flowMaps: { section: 'profiles', profile: { tab: 'screens' }, group: 'flowMaps' },
   plan: { section: 'profiles', profile: { tab: 'screens' }, group: 'plan' },
   boards: { section: 'profiles', profile: { tab: 'screens' }, group: 'boards' },
@@ -124,7 +160,7 @@ export function settingsTarget(target: string | undefined | null): SettingsTarge
     if (isProfileTab(maybeTab)) return { section: 'profiles', profile: { id, tab: maybeTab }, ...(group ? { group } : {}) }
     // `profiles/acme#agents`: an anchor that names a tab opens that tab.
     if (isProfileTab(group)) return { section: 'profiles', profile: { id, tab: group } }
-    return { section: 'profiles', profile: { id, tab: isProfileScreen(group) ? 'screens' : 'folders' }, ...(group ? { group } : {}) }
+    return { section: 'profiles', profile: { id, tab: isProfileScreen(group) || healthPageOfGroup(group) ? 'screens' : 'folders' }, ...(group ? { group } : {}) }
   }
   return group ? { ...base, group } : base
 }
@@ -138,7 +174,8 @@ export function issueTarget(target: IssueTarget): SettingsTarget {
     case 'modules':
       return { section: 'profiles', profile: { ...id, tab: target.profileTab ?? 'screens' } }
     case 'health':
-      return { section: 'profiles', profile: { tab: 'screens' }, group: 'health' }
+      // A Health connection (Elasticsearch) problem: its form is the Elastic page.
+      return { section: 'profiles', profile: { tab: 'screens' }, group: HEALTH_PAGE_GROUP.elastic }
     case 'plan':
       return { section: 'profiles', profile: { tab: 'screens' }, group: 'plan' }
     case 'trackers':

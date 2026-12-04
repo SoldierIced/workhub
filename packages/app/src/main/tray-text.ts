@@ -2,6 +2,7 @@ import type { FlowAlert, HealthAlert, MetricAlert, TrayText } from '@workhub/cor
 // The renderer's dictionaries are plain data; the main process words the tray menu and its own
 // notifications (tickets, Health) with them, in the language the renderer reports.
 import { DICTIONARIES, translate, translatePlural, type Locale, type MessageKey, type PluralKey } from '../renderer/i18n/translate'
+import { formatMinutes } from '../shared/duration'
 
 export function isLocale(value: unknown): value is Locale {
   return typeof value === 'string' && value in DICTIONARIES
@@ -28,7 +29,7 @@ export function healthAlertWords(alert: HealthAlert, t: TrayText['t']): { title:
   }
   switch (alert.kind) {
     case 'stoppedReporting':
-      return { title: t('notify.health.stoppedReporting', { service: alert.subject, environment }), body: t('notify.health.stoppedReportingBody', { minutes: alert.silentMinutes ?? 0 }) }
+      return { title: t('notify.health.stoppedReporting', { service: alert.subject, environment }), body: t('notify.health.stoppedReportingBody', { duration: formatMinutes(alert.silentMinutes ?? 0, t) }) }
     case 'podDown':
       return { title: t(alert.crashLoop ? 'notify.health.podCrashLoop' : 'notify.health.podDown', { pod: alert.subject, environment }), body: t('notify.health.podDownBody') }
     case 'errorsWorsening': {

@@ -55,6 +55,8 @@ export const DEMO_HEALTH_SETTINGS: HealthSettings = {
 }
 
 const series = (recent: number, days: number[]) => trendStats(days, recent)!
+/** A made-up service whose errors are PHP exceptions: long namespaced class names for the sheet to shorten. */
+const PHP_SERVICE = 'partner-webhook-dispatcher-service'
 const err = (service: string, recent: number, days: number[]): ServiceErrorCount => ({ service, stats: series(recent, days) })
 const pod = (name: string, over: Partial<PodIssue>): PodIssue => ({ pod: name, notReady: false, restarts: 0, recentRestarts: 0, backOff: false, kind: 'restarting', ...over })
 const tx = (service: string, name: string, calls: number, p50: number, p95: number, p99: number, failure: number): SlowTransaction => ({ service, name, type: 'request', calls, p50Ms: p50, p95Ms: p95, p99Ms: p99, failureRate: failure })
@@ -94,7 +96,7 @@ function signalsFor(id: string, now: number): Partial<HealthSignals> {
   }
   if (id === 'staging') {
     // No kube-state metrics: the verdict can only be blind, never healthy; container stderr stands in.
-    return { podVisibility: 'notExpected', reporting: reporting([{ service: 'report-batch', silent: 95 }]), errors: [err('checkout-api', 4, [0, 0, 0, 1, 0, 2, 4])], events: [], stderr: stderrTrends(), slow: slow.slice(0, 2), failures: {} }
+    return { podVisibility: 'notExpected', reporting: reporting([{ service: 'report-batch', silent: 1245 }]), errors: [err('checkout-api', 4, [0, 0, 0, 1, 0, 2, 4])], events: [], stderr: stderrTrends(), slow: slow.slice(0, 2), failures: {} }
   }
   return {
     podVisibility: 'visible',
@@ -102,12 +104,21 @@ function signalsFor(id: string, now: number): Partial<HealthSignals> {
     restarts: [pod('notifier-worker-7d9f6b5c4-x2k8p', { restarts: 14, recentRestarts: 6 })],
     backOff: [pod('notifier-worker-7d9f6b5c4-x2k8p', { backOff: true })],
     reporting: reporting(),
-    errors: [err('notifier-worker', 212, [0, 0, 0, 0, 3, 40, 212]), err('checkout-api', 120, [20, 25, 22, 24, 21, 50, 120]), err('search-gateway', 41, [38, 40, 39, 41, 40, 42, 41, 38, 40, 41, 39, 40, 41, 40])],
+    errors: [
+      err('notifier-worker', 212, [0, 0, 0, 0, 3, 40, 212]),
+      err('checkout-api', 120, [20, 25, 22, 24, 21, 50, 120]),
+      err('search-gateway', 41, [38, 40, 39, 41, 40, 42, 41, 38, 40, 41, 39, 40, 41, 40]),
+      // A long service name (the card truncates it) whose errors are PHP exceptions with long namespaces.
+      err(PHP_SERVICE, 162, [70, 72, 60, 52, 55, 110, 75, 74, 90, 66, 52, 80, 78, 96, 162])
+    ],
     events: eventsFor(now),
     slow,
     failures: {}
   }
 }
+
+/** The hours (of the window, modulo a day) a sparse demo part is called in: runs of three, two and one. */
+const SPARSE_HOURS = new Set([0, 1, 2, 7, 12, 13, 17, 18, 19, 20])
 
 /** A provider that answers from the synthetic data above; nothing leaves the machine. */
 export class DemoHealthProvider implements HealthProvider {
@@ -149,6 +160,35 @@ export class DemoHealthProvider implements HealthProvider {
         typicalDay: 30
       })
     ]
+    if (service === PHP_SERVICE) {
+      const php: ErrorGroup[] = [
+        group(`${service}-p1`, {
+          exceptionType: 'Acme\\Accounts\\Verification\\Exception\\DuplicateEntityException',
+          message: 'Two records share the same document number',
+          culprit: '/srv/app/packages/acme/accounts-verification/src/Verification/Repository.php:212',
+          recent: 97,
+          total: 410,
+          firstSeen: now - 9 * 24 * hour,
+          lastSeen: now - 4 * 60_000,
+          activeDays: 9,
+          daysWithData: 14,
+          typicalDay: 40
+        }),
+        group(`${service}-p2`, {
+          exceptionType: 'Acme\\PartnerApi\\Exception\\PartnerApiException',
+          message: 'Partner account without permission',
+          culprit: '/srv/app/packages/acme/partner-api/src/PartnerApi/Client.php:88',
+          recent: 65,
+          total: 300,
+          firstSeen: now - 12 * 24 * hour,
+          lastSeen: now - 11 * 60_000,
+          activeDays: 11,
+          daysWithData: 14,
+          typicalDay: 30
+        })
+      ]
+      return { service, groups: php, fetchedAt: now }
+    }
     return { service, groups: env.id === 'staging' ? groups.slice(1) : groups, fetchedAt: now }
   }
 
@@ -205,6 +245,8 @@ export class DemoHealthProvider implements HealthProvider {
     const all = flowMeasures(map)
     // One part, the first with a span or the first overall, runs about 2.5x slower than its weekly baseline.
     const slowKey = (all.find((m) => m.measure.type === 'apm.span') ?? all[0])?.key
+    // On a map with a few parts, the last one is called only now and then: its hourly charts have gaps.
+    const sparseKey = all.length > 2 ? all.at(-1)?.key : undefined
     for (const m of all) {
       const seed = [...m.key].reduce((s, c) => (s * 31 + c.charCodeAt(0)) % 9973, 7)
       const base = 40 + (seed % 900)
@@ -215,7 +257,8 @@ export class DemoHealthProvider implements HealthProvider {
         const hourOfDay = new Date(at).getUTCHours()
         const traffic = 0.3 + 0.7 * Math.max(0, Math.sin(((hourOfDay - 6) / 24) * Math.PI * 2) + 0.4)
         const spike = hourOfDay === (seed % 24) ? 2.6 : 1
-        hourly.push({ at, count: Math.round(traffic * (20 + (seed % 200))), p50Ms: Math.round(base * spike), p95Ms: Math.round(base * 2.4 * spike) })
+        const quiet = m.key === sparseKey && !SPARSE_HOURS.has(i % 24)
+        hourly.push({ at, count: quiet ? 0 : Math.round(traffic * (20 + (seed % 200))), p50Ms: quiet ? 0 : Math.round(base * spike), p95Ms: quiet ? 0 : Math.round(base * (2.2 + ((i * 7) % 5) / 10) * spike) })
       }
       const count = hourly.reduce((s, h) => s + h.count, 0)
       const p95 = Math.round(base * 2.6)

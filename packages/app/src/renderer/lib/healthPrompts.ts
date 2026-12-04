@@ -16,6 +16,7 @@ import {
   type TrendStats
 } from '@workhub/core'
 import { translate, translatePlural, type Locale, type MessageKey, type Params } from '../i18n/translate'
+import { formatMinutes } from '@shared/duration'
 import { formatMs, formatRate } from './health'
 
 /**
@@ -69,12 +70,6 @@ const kibanaLine = (w: Words, url: string | null | undefined) => (url ? `${w.t('
 const closing = (w: Words, close: boolean, overrides: PromptOverrides | undefined, flow = false) =>
   close ? promptTemplate(overrides, flow ? 'health.flowAsk' : 'health.ask', w.t(flow ? 'healthPrompt.flow.ask' : 'healthPrompt.ask')) : ''
 
-/** How long a service has been silent: 45 min, 3 h, 2 d. */
-export function silence(minutes: number): string {
-  if (minutes >= 2880) return `${Math.floor(minutes / 1440)} d`
-  if (minutes >= 120) return `${Math.floor(minutes / 60)} h`
-  return `${minutes} min`
-}
 
 export function errorsPrompt(locale: Locale, entry: ServiceErrorCount, details: Read<ServiceErrorDetails>, env: PromptEnvironment, kibana: string | null | undefined, close = true, overrides?: PromptOverrides): string {
   const w = words(locale)
@@ -103,7 +98,7 @@ export function errorsPrompt(locale: Locale, entry: ServiceErrorCount, details: 
 
 export function silentPrompt(locale: Locale, service: ServiceReporting, errors: ServiceErrorCount | undefined, env: PromptEnvironment, kibana: string | null | undefined, close = true, overrides?: PromptOverrides): string {
   const w = words(locale)
-  let text = `${w.t('healthPrompt.silent.title', { service: service.service, environment: env.name })}\n${w.t('healthPrompt.silent.since', { silence: silence(service.silentMinutes), time: w.time(service.lastSeen) })}\n`
+  let text = `${w.t('healthPrompt.silent.title', { service: service.service, environment: env.name })}\n${w.t('healthPrompt.silent.since', { silence: formatMinutes(service.silentMinutes, w.t), time: w.time(service.lastSeen) })}\n`
   if (errors) text += `${w.t('healthPrompt.silent.before', { trend: trendLine(w, errors.stats, env.thresholds.errorWindowHours, 'errors') })}\n`
   return `${text}${kibanaLine(w, kibana)}${w.t('healthPrompt.silent.hint')}${close ? ` ${closing(w, true, overrides)}` : ''}`
 }

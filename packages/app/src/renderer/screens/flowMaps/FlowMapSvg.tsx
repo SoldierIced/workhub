@@ -1,12 +1,29 @@
 import { useEffect, useMemo, useRef, type Ref } from 'react'
-import { edgeId, flowPartLabel, formatMs, layoutFlowMap, placeFlowLabels, routeFlowEdge, type FlowCoverage, type FlowLabelSpot, type FlowMap, type FlowMapReading, type FlowNodeKind, type FlowPartRank, type FlowPartRef, type FlowTrace } from '@workhub/core'
+import { edgeId, flowPartLabel, formatMs, layoutFlowMap, placeFlowLabels, routeFlowEdge, type FlowCoverage, type FlowLabelSpot, type FlowMap, type FlowMapReading, type FlowNodeKind, type FlowPartRank, type FlowPartRef, type FlowTiming, type FlowTrace } from '@workhub/core'
+import { useI18n } from '../../i18n/I18nProvider'
+import { FLOW_METRIC_ERROR_KEY, flowMetricShown, flowMetricValues, metricPartIndex, type FlowMetricShown } from '../../lib/metricsUi'
 import { pressable } from '../../lib/pressable'
+import { inkOn, seriesColor, useChartTip, type TipContent } from '../../components/molecules/charts'
 
-/** Stroke per node kind; fixed colours so the map reads the same in both themes. */
-export const KIND_COLOR: Record<FlowNodeKind, string> = { app: '#22d3ee', orchestrator: '#2dd4bf', service: '#f59e0b', worker: '#a78bfa', datastore: '#60a5fa', queue: '#f472b6', external: '#94a3b8' }
-export const WAIT = '#fb7185'
-const HEAT = '#f97316'
-const PICK = '#2dd4bf'
+/**
+ * Stroke per node kind: the chart kit's categorical colors (theme tokens, a light and a dark step),
+ * one fixed slot per kind so a kind keeps its color on every map; an external system in the neutral gray.
+ */
+export const KIND_COLOR: Record<FlowNodeKind, string> = { app: seriesColor(3), orchestrator: seriesColor(6), service: seriesColor(4), worker: seriesColor(7), datastore: seriesColor(1), queue: seriesColor(5), external: seriesColor(0) }
+/** The arrows of a wait (a hop that is waited on, not called): the red slot. */
+export const WAIT = seriesColor(8)
+/** What failed in a chosen execution or a metric that could not be read: the reserved danger color. */
+export const FAIL = 'var(--wh-danger)'
+/** The rank badge of the slowest parts. */
+export const HEAT_SLOT = 2
+const HEAT = seriesColor(HEAT_SLOT)
+const PICK = 'var(--wh-accent)'
+/** A plain edge, an arrowhead, a chip's outline. */
+export const EDGE = 'var(--wh-text-subtle)'
+const LANE = 'var(--wh-border)'
+const COMET = 'var(--wh-accent)'
+/** The dashes of a part that shows a metric (day values) rather than a latency; apart from the dotted outline of an unmeasured part. */
+const METRIC_DASH = '6 3'
 
 export interface FlowMapSvgProps {
   map: FlowMap
@@ -33,8 +50,8 @@ export interface FlowMapSvgProps {
 
 /** How a part stands: fine, slower or failing more than its own usual, or over one of its limits. */
 export type FlowPartTone = 'ok' | 'warn' | 'bad'
-export const TONE_COLOR: Record<FlowPartTone, string> = { ok: '#34d399', warn: '#f59e0b', bad: '#fb7185' }
-const NEUTRAL = '#475569'
+export const TONE_COLOR: Record<FlowPartTone, string> = { ok: 'var(--wh-success)', warn: 'var(--wh-warning)', bad: 'var(--wh-danger)' }
+const NEUTRAL = 'var(--wh-border-strong)'
 
 /** A text cut to what fits `width` at about `charWidth` per character, with an ellipsis. */
 const clip = (text: string, width: number, charWidth: number): string => {
@@ -42,10 +59,41 @@ const clip = (text: string, width: number, charWidth: number): string => {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }
 
+/** What a part that carries a metric writes on the diagram: its numbers (today / yesterday) or why it has none; the metric's label goes first when there is room. */
+export function metricCaption(shown: FlowMetricShown, locale: string, errorText: (code: Extract<FlowMetricShown, { state: 'error' }>['code']) => string): { label: string; values: string; failed: boolean } {
+  if (shown.state === 'reading') {
+    const v = flowMetricValues(shown.reading, locale)
+    return { label: shown.reading.label, values: `${v.today} / ${v.yesterday}`, failed: false }
+  }
+  if (shown.state === 'error') return { label: shown.id, values: errorText(shown.code), failed: true }
+  return { label: shown.id, values: '–', failed: false }
+}
+
+/**
+ * What hovering or focusing a part of a diagram says, in the chart kit's tooltip: its name, its
+ * p95, p50 and calls over the window (or its metric's day values), what it is.
+ */
+export function partTip(t: ReturnType<typeof useI18n>['t'], locale: string, part: { label: string; subtitle?: string; note?: string }, timing?: FlowTiming, metric?: { label: string; values: string } | null): TipContent {
+  const rows = metric
+    ? [{ value: metric.values, label: `${metric.label} · ${t('flowMaps.metric.tag')}` }]
+    : timing && timing.count > 0
+      ? [
+          { value: formatMs(timing.p95Ms), label: 'p95' },
+          { value: formatMs(timing.p50Ms), label: 'p50' },
+          { value: timing.count.toLocaleString(locale), label: t('flowMaps.calls') }
+        ]
+      : []
+  const note = [part.subtitle, part.note].filter(Boolean).join(' · ')
+  return { title: part.label, rows, ...(note ? { note } : {}) }
+}
+
+/** What marks a part as a metric for a screen reader (the diagram draws it with dashes and three small bars). */
+export const metricNote = (t: ReturnType<typeof useI18n>['t'], metric: { label: string }): string => `${t('flowMaps.metric.badge')}: ${metric.label} · ${t('flowMaps.metric.tag')}`
+
 const sameRef = (a: FlowPartRef | null, b: FlowPartRef): boolean => a !== null && a.of === b.of && a.key === b.key
 
 /** A part of the diagram: pointer cursor, and a glow instead of the browser outline when focused from the keyboard. */
-export const PART_CLASS = 'cursor-pointer outline-none focus-visible:[filter:drop-shadow(0_0_4px_#2dd4bf)]'
+export const PART_CLASS = 'cursor-pointer outline-none focus-visible:[filter:drop-shadow(0_0_4px_var(--wh-accent))]'
 
 /**
  * The Archify-style diagram: lanes, nodes, orthogonal edges with their p50 as label, stage chips, and
@@ -53,7 +101,15 @@ export const PART_CLASS = 'cursor-pointer outline-none focus-visible:[filter:dro
  * get a warmer, thicker outline; parts without a measure are faded, measured parts without data hatched.
  */
 export function FlowMapSvg({ map, reading, trace, flow, picked, onPick, ranks, coverage, scale = 1, svgRef, stagesRow = false, tones }: FlowMapSvgProps) {
+  const { t, locale } = useI18n()
+  const { tip, bind } = useChartTip()
   const layout = useMemo(() => layoutFlowMap(map, stagesRow ? { stages: 'row' } : {}), [map, stagesRow])
+  // Parts that carry a metric write its day values (not a latency) and are left out of every timing below.
+  const metricParts = useMemo(() => metricPartIndex(map), [map])
+  const caption = (ref: FlowPartRef) => {
+    const shown = metricParts.has(`${ref.of}:${ref.key}`) ? flowMetricShown(map, reading, ref) : null
+    return shown ? metricCaption(shown, locale, (code) => t(FLOW_METRIC_ERROR_KEY[code])) : null
+  }
   const names = useMemo(() => new Map(map.nodes.map((n) => [n.id, n.label])), [map])
   const kinds = useMemo(() => new Map(map.nodes.map((n) => [n.id, n.kind])), [map])
   const heat = useMemo(() => new Map((ranks ?? []).map((r, i) => [`${r.of}:${r.key}`, { rank: i + 1, share: r.share }])), [ranks])
@@ -68,10 +124,12 @@ export function FlowMapSvg({ map, reading, trace, flow, picked, onPick, ranks, c
       const key = edgeId(map, i)
       const timing = reading?.edges[key]
       const hop = trace?.hops[key]
-      const label = trace ? (hop ? formatMs(hop.durationMs) : e.label) : (e.label ?? (timing ? formatMs(timing.p50Ms) : undefined))
-      return { e, key, d: routeFlowEdge(layout.nodes[e.from]!, layout.nodes[e.to]!, n, e.entry), timing, hop, label }
+      const metric = metricParts.has(`edges:${key}`) ? flowMetricShown(map, reading, { of: 'edges', key }) : null
+      const metricText = metric ? metricCaption(metric, locale, (code) => t(FLOW_METRIC_ERROR_KEY[code])) : null
+      const label = metricText ? `${clip(metricText.label, 150, 5.6)} · ${metricText.values}` : trace ? (hop ? formatMs(hop.durationMs) : e.label) : (e.label ?? (timing ? formatMs(timing.p50Ms) : undefined))
+      return { e, key, d: routeFlowEdge(layout.nodes[e.from]!, layout.nodes[e.to]!, n, e.entry), timing, hop, label, metric: metricText !== null }
     })
-  }, [map, layout, reading, trace])
+  }, [map, layout, reading, trace, metricParts, locale, t])
   // Label pills sit where they cover no node: the stage chips and every node box are obstacles.
   const labelSpots = useMemo(() => {
     const obstacles = [...Object.values(layout.nodes), ...Object.values(layout.stages?.chips ?? {})]
@@ -128,7 +186,7 @@ export function FlowMapSvg({ map, reading, trace, flow, picked, onPick, ranks, c
     return (
       <g pointerEvents="none">
         <circle cx={x} cy={y} r={8} fill={HEAT} />
-        <text x={x} y={y + 3.5} fontSize={10} fontWeight={700} textAnchor="middle" fill="#fff">{h.rank}</text>
+        <text x={x} y={y + 3.5} fontSize={10} fontWeight={700} textAnchor="middle" fill={inkOn(HEAT_SLOT)} className="tabular-nums">{h.rank}</text>
       </g>
     )
   }
@@ -150,12 +208,12 @@ export function FlowMapSvg({ map, reading, trace, flow, picked, onPick, ranks, c
       <defs>
         {(['arrow', 'emph', 'wait'] as const).map((k) => (
           <marker key={k} id={`fm-${k}`} viewBox="0 0 10 10" refX={9} refY={5} markerWidth={7} markerHeight={7} orient="auto-start-reverse">
-            <path d="M0 0 L10 5 L0 10 z" fill={k === 'wait' ? WAIT : k === 'emph' ? PICK : '#64748b'} />
+            <path d="M0 0 L10 5 L0 10 z" fill={k === 'wait' ? WAIT : k === 'emph' ? PICK : EDGE} />
           </marker>
         ))}
         <pattern id="fm-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <rect width="6" height="6" fill="currentColor" className="text-surface" />
-          <line x1="0" y1="0" x2="0" y2="6" stroke="#64748b" strokeWidth="1.2" strokeOpacity="0.5" />
+          <line x1="0" y1="0" x2="0" y2="6" stroke={EDGE} strokeWidth="1.2" strokeOpacity="0.5" />
         </pattern>
         <filter id="fm-glow" x="-30%" y="-30%" width="160%" height="160%">
           <feGaussianBlur stdDeviation="3" result="b" />
@@ -168,31 +226,32 @@ export function FlowMapSvg({ map, reading, trace, flow, picked, onPick, ranks, c
       {layout.phases.map((p) => (
         <g key={p.label}>
           <line x1={p.x1} y1={48} x2={p.x2} y2={48} stroke="currentColor" className="text-border" />
-          <rect x={(p.x1 + p.x2) / 2 - p.label.length * 3.2 - 8} y={40} width={p.label.length * 6.4 + 16} height={16} rx={8} fill="currentColor" className="text-surface" stroke="#64748b" strokeWidth={0.6} />
+          <rect x={(p.x1 + p.x2) / 2 - p.label.length * 3.2 - 8} y={40} width={p.label.length * 6.4 + 16} height={16} rx={8} fill="currentColor" className="text-surface" stroke={EDGE} strokeWidth={0.6} />
           <text x={(p.x1 + p.x2) / 2} y={51.5} fontSize={10} textAnchor="middle" fill="currentColor" className="text-muted">{p.label}</text>
         </g>
       ))}
       {layout.lanes.map((l) => (
         <g key={l.id} onClick={() => onPick(null)}>
-          <rect x={40} y={l.y} width={layout.width - 80} height={l.h} rx={10} fill="currentColor" className="text-surface" fillOpacity={0.5} stroke="#334155" strokeDasharray={l.kind === 'exception' ? '6 5' : undefined} />
+          <rect x={40} y={l.y} width={layout.width - 80} height={l.h} rx={10} fill="currentColor" className="text-surface" fillOpacity={0.5} stroke={LANE} strokeDasharray={l.kind === 'exception' ? '6 5' : undefined} />
           <text x={52} y={l.y + 15} fontSize={tones ? 10 : 11} fill="currentColor" className="text-muted" style={tones ? { textTransform: 'uppercase', letterSpacing: '0.05em' } : undefined}>{l.label}</text>
         </g>
       ))}
       {layout.stages && (
         <g>
-          <rect x={layout.stages.box.x} y={layout.stages.box.y} width={layout.stages.box.w} height={layout.stages.box.h} rx={10} fill="none" stroke="#475569" />
+          <rect x={layout.stages.box.x} y={layout.stages.box.y} width={layout.stages.box.w} height={layout.stages.box.h} rx={10} fill="none" stroke={NEUTRAL} />
           {map.stages.map((s) => {
             const c = layout.stages!.chips[s.id]!
             const ref: FlowPartRef = { of: 'stages', key: s.id }
             const timing = reading?.stages[s.id]
             const hop = trace?.hops[s.id]
             const active = sameRef(picked, ref)
-            const second = trace ? (hop ? formatMs(hop.durationMs) : undefined) : timing ? formatMs(timing.p50Ms) : undefined
+            const metric = caption(ref)
+            const second = metric ? clip(metric.values, c.w - 12, 4.9) : trace ? (hop ? formatMs(hop.durationMs) : undefined) : timing ? formatMs(timing.p50Ms) : undefined
             return (
-              <g key={s.id} className={PART_CLASS} opacity={dim(ref) * traced(ref)} data-part={`stages:${s.id}`} {...pressable(() => onPick(ref), { label: s.label, pressed: active })}>
-                <rect x={c.x} y={c.y} width={c.w} height={c.h} rx={7} fill={fillOf(ref)} className="text-surface" stroke={active ? PICK : '#475569'} strokeWidth={active ? 2 : widthOf(ref, 1)} strokeOpacity={outlineOpacity(ref)} strokeDasharray={dash(ref)} filter={active ? 'url(#fm-glow)' : undefined} />
+              <g key={s.id} className={PART_CLASS} opacity={dim(ref) * traced(ref)} data-part={`stages:${s.id}`} data-metric={metric ? '' : undefined} aria-description={metric ? metricNote(t, metric) : undefined} {...pressable(() => onPick(ref), { label: s.label, pressed: active })} {...bind(partTip(t, locale, { label: s.label }, timing, metric), { focusable: false, label: false })}>
+                <rect x={c.x} y={c.y} width={c.w} height={c.h} rx={7} fill={fillOf(ref)} className="text-surface" stroke={active ? PICK : NEUTRAL} strokeWidth={active ? 2 : widthOf(ref, 1)} strokeOpacity={outlineOpacity(ref)} strokeDasharray={metric ? METRIC_DASH : dash(ref)} filter={active ? 'url(#fm-glow)' : undefined} />
                 <text x={c.x + c.w / 2} y={c.y + (second ? 13 : 19)} fontSize={9.5} textAnchor="middle" fill="currentColor" className="text-text">{s.label}</text>
-                {second && <text x={c.x + c.w / 2} y={c.y + 25} fontSize={9} textAnchor="middle" fill="currentColor" className="text-muted">{second}</text>}
+                {second && <text x={c.x + c.w / 2} y={c.y + 25} fontSize={9} textAnchor="middle" fill={metric?.failed ? FAIL : 'currentColor'} className={metric?.failed ? 'tabular-nums' : 'text-muted tabular-nums'}>{second}</text>}
                 {rankBadge(ref, c.x + c.w - 2, c.y + 2)}
               </g>
             )
@@ -204,9 +263,9 @@ export function FlowMapSvg({ map, reading, trace, flow, picked, onPick, ranks, c
         const wait = x.e.kind === 'wait'
         const active = sameRef(picked, ref)
         const touches = pickedNode !== null && (x.e.from === pickedNode || x.e.to === pickedNode)
-        const color = active ? PICK : wait ? WAIT : x.e.emphasis ? PICK : x.hop?.failed ? WAIT : '#64748b'
+        const color = active ? PICK : wait ? WAIT : x.e.emphasis ? PICK : x.hop?.failed ? FAIL : EDGE
         return (
-          <g key={x.key} className={PART_CLASS} opacity={dim(ref, touches) * traced(ref)} data-part={`edges:${x.key}`} {...pressable(() => onPick(ref), { label: flowPartLabel(map, ref), pressed: active })}>
+          <g key={x.key} className={PART_CLASS} opacity={dim(ref, touches) * traced(ref)} data-part={`edges:${x.key}`} data-metric={x.metric ? '' : undefined} {...pressable(() => onPick(ref), { label: flowPartLabel(map, ref), pressed: active })}>
             <path
               ref={(el) => void (pathRefs.current[i] = el)}
               d={x.d}
@@ -219,7 +278,7 @@ export function FlowMapSvg({ map, reading, trace, flow, picked, onPick, ranks, c
               filter={active ? 'url(#fm-glow)' : undefined}
             />
             <path d={x.d} fill="none" stroke="transparent" strokeWidth={10} />
-            <circle ref={(el) => void (cometRefs.current[i] = el)} r={3.2} fill={wait ? WAIT : '#67e8f9'} opacity={0} style={{ filter: `drop-shadow(0 0 4px ${wait ? WAIT : '#22d3ee'})` }} />
+            <circle ref={(el) => void (cometRefs.current[i] = el)} r={3.2} fill={wait ? WAIT : COMET} opacity={0} style={{ filter: `drop-shadow(0 0 4px ${wait ? WAIT : COMET})` }} />
           </g>
         )
       })}
@@ -232,8 +291,9 @@ export function FlowMapSvg({ map, reading, trace, flow, picked, onPick, ranks, c
         const tone = tones?.get(`nodes:${n.id}`)
         // With standings, colour is how the part stands (a part that is fine keeps a quiet border); without, its kind.
         const color = tones ? (tone && tone !== 'ok' ? TONE_COLOR[tone] : NEUTRAL) : kindColor
-        const dot = tones ? (tone ? TONE_COLOR[tone] : '#64748b') : kindColor
+        const dot = tones ? (tone ? TONE_COLOR[tone] : EDGE) : kindColor
         const active = sameRef(picked, ref)
+        const metric = caption(ref)
         const second = trace
           ? hop
             ? `${formatMs(hop.durationMs)} · +${formatMs(hop.startMs)}${hop.failed ? ' · ✕' : ''}`
@@ -242,12 +302,11 @@ export function FlowMapSvg({ map, reading, trace, flow, picked, onPick, ranks, c
             ? `p50 ${formatMs(timing.p50Ms)} · p95 ${formatMs(timing.p95Ms)}`
             : n.subtitle ?? ''
         // Standings layout: what the node does on the left, its p95 on the right, its share of the flow's time as a bar.
-        const split = Boolean(tones) && !trace && timing !== undefined && timing.count > 0
+        const split = !metric && Boolean(tones) && !trace && timing !== undefined && timing.count > 0
         const p95 = split ? formatMs(timing.p95Ms) : ''
         const share = heatOf(ref)?.share
         return (
-          <g key={n.id} className={PART_CLASS} opacity={dim(ref) * traced(ref)} data-part={`nodes:${n.id}`} {...pressable(() => onPick(ref), { label: n.label, pressed: active })}>
-            <title>{[n.label, n.subtitle, n.note, timing ? `p50 ${formatMs(timing.p50Ms)} · p95 ${formatMs(timing.p95Ms)} · ${timing.count}` : undefined].filter(Boolean).join('\n')}</title>
+          <g key={n.id} className={PART_CLASS} opacity={dim(ref) * traced(ref)} data-part={`nodes:${n.id}`} data-metric={metric ? '' : undefined} aria-description={metric ? metricNote(t, metric) : undefined} {...pressable(() => onPick(ref), { label: n.label, pressed: active })} {...bind(partTip(t, locale, n, timing, metric), { focusable: false, label: false })}>
             <rect
               x={b.x}
               y={b.y}
@@ -256,18 +315,30 @@ export function FlowMapSvg({ map, reading, trace, flow, picked, onPick, ranks, c
               rx={9}
               fill={fillOf(ref)}
               className="text-surface"
-              stroke={active ? PICK : hop?.failed ? WAIT : color}
+              stroke={active ? PICK : hop?.failed ? FAIL : color}
               strokeWidth={active ? 2.4 : tones ? (tone && tone !== 'ok' ? 2 : 1.2) : widthOf(ref, 1.3)}
               strokeOpacity={outlineOpacity(ref)}
-              strokeDasharray={dash(ref)}
+              strokeDasharray={metric ? METRIC_DASH : dash(ref)}
               filter={active ? 'url(#fm-glow)' : undefined}
             />
             <circle cx={b.x + 12} cy={b.y + 13} r={3} fill={dot} />
             <text x={b.x + 22} y={b.y + 17} fontSize={11.5} fontWeight={600} fill="currentColor" className="text-text">{n.label}</text>
-            {split ? (
+            {metric ? (
+              <>
+                {/* Three small bars mark a metric part; the numbers are day values (today / yesterday), not a window. */}
+                <g fill="currentColor" className="text-muted" aria-hidden>
+                  <rect x={b.x + 12} y={b.y + 28} width={2} height={3} />
+                  <rect x={b.x + 15.5} y={b.y + 25} width={2} height={6} />
+                  <rect x={b.x + 19} y={b.y + 22} width={2} height={9} />
+                </g>
+                <text x={b.x + 25} y={b.y + 30} fontSize={9} fill="currentColor" className="text-muted">{clip(metric.label, b.w - 37, 4.9)}</text>
+                <text x={b.x + 12} y={b.y + 42} fontSize={10} fontWeight={600} fill={metric.failed ? FAIL : 'currentColor'} className={metric.failed ? 'tabular-nums' : 'text-text tabular-nums'} data-testid="flow-node-metric">{clip(metric.values, b.w - 24, 5.6)}</text>
+                {metric.values.length <= 15 && !metric.failed && <text x={b.x + b.w - 10} y={b.y + 42} fontSize={7.5} textAnchor="end" fill="currentColor" className="text-subtle">{t('flowMaps.metric.tagShort')}</text>}
+              </>
+            ) : split ? (
               <>
                 <text x={b.x + 12} y={b.y + 31} fontSize={9} fill="currentColor" className="text-muted">{clip(n.subtitle ?? '', b.w - 34 - p95.length * 6, 4.9)}</text>
-                <text x={b.x + b.w - 10} y={b.y + 31} fontSize={10.5} fontWeight={600} textAnchor="end" fill="currentColor" className="text-text" data-testid="flow-node-p95">{p95}</text>
+                <text x={b.x + b.w - 10} y={b.y + 31} fontSize={10.5} fontWeight={600} textAnchor="end" fill="currentColor" className="text-text tabular-nums" data-testid="flow-node-p95">{p95}</text>
                 <rect x={b.x + 12} y={b.y + 37} width={b.w - 24} height={3} rx={1.5} fill="currentColor" className="text-border" />
                 {share !== undefined && <rect x={b.x + 12} y={b.y + 37} width={Math.max(3, (b.w - 24) * Math.min(1, share))} height={3} rx={1.5} fill={dot} />}
               </>
@@ -288,11 +359,12 @@ export function FlowMapSvg({ map, reading, trace, flow, picked, onPick, ranks, c
         const spot = labelSpots[i]!
         return (
           <g key={`label:${x.key}`} className="cursor-pointer" opacity={dim(ref, touches) * traced(ref)} onClick={() => onPick(ref)} aria-hidden>
-            <EdgeLabel spot={spot} text={x.label} color={wait ? WAIT : active ? PICK : x.hop?.failed ? WAIT : undefined} />
+            <EdgeLabel spot={spot} text={x.label} color={wait ? WAIT : active ? PICK : x.hop?.failed ? FAIL : undefined} dashed={x.metric} />
             {rankBadge(ref, spot.x, spot.y + 15)}
           </g>
         )
       })}
+      {tip}
     </svg>
   )
 }
@@ -301,14 +373,14 @@ export function FlowMapSvg({ map, reading, trace, flow, picked, onPick, ranks, c
 export const labelWidth = (text: string): number => text.length * 6.2 + 16
 
 /** A pill on the edge (see `placeFlowLabels`); a pill that had to leave the path gets a thin leader back to it. */
-function EdgeLabel({ spot, text, color }: { spot: FlowLabelSpot; text: string; color?: string }) {
+function EdgeLabel({ spot, text, color, dashed = false }: { spot: FlowLabelSpot; text: string; color?: string; dashed?: boolean }) {
   const w = labelWidth(text)
   return (
     <g>
-      {spot.anchor && Math.abs(spot.anchor.y - spot.y) < 1 && <line x1={spot.x + (spot.anchor.x > spot.x ? w / 2 : -w / 2)} y1={spot.y} x2={spot.anchor.x} y2={spot.anchor.y} stroke={color ?? '#475569'} strokeWidth={0.8} strokeDasharray="2 2" />}
-      {spot.anchor && Math.abs(spot.anchor.y - spot.y) >= 1 && <line x1={spot.x} y1={spot.y + (spot.anchor.y > spot.y ? 8 : -8)} x2={spot.anchor.x} y2={spot.anchor.y} stroke={color ?? '#475569'} strokeWidth={0.8} strokeDasharray="2 2" />}
-      <rect x={spot.x - w / 2} y={spot.y - 8} width={w} height={16} rx={6} fill="currentColor" className="text-surface" stroke={color ?? '#475569'} strokeWidth={0.8} />
-      <text x={spot.x} y={spot.y + 3.5} fontSize={9.5} textAnchor="middle" fill={color ?? 'currentColor'} className="text-muted">{text}</text>
+      {spot.anchor && Math.abs(spot.anchor.y - spot.y) < 1 && <line x1={spot.x + (spot.anchor.x > spot.x ? w / 2 : -w / 2)} y1={spot.y} x2={spot.anchor.x} y2={spot.anchor.y} stroke={color ?? NEUTRAL} strokeWidth={0.8} strokeDasharray="2 2" />}
+      {spot.anchor && Math.abs(spot.anchor.y - spot.y) >= 1 && <line x1={spot.x} y1={spot.y + (spot.anchor.y > spot.y ? 8 : -8)} x2={spot.anchor.x} y2={spot.anchor.y} stroke={color ?? NEUTRAL} strokeWidth={0.8} strokeDasharray="2 2" />}
+      <rect x={spot.x - w / 2} y={spot.y - 8} width={w} height={16} rx={6} fill="currentColor" className="text-surface" stroke={color ?? NEUTRAL} strokeWidth={0.8} strokeDasharray={dashed ? METRIC_DASH : undefined} />
+      <text x={spot.x} y={spot.y + 3.5} fontSize={9.5} textAnchor="middle" fill={color ?? 'currentColor'} className="text-muted tabular-nums">{text}</text>
     </g>
   )
 }
@@ -329,7 +401,11 @@ export async function flowMapToPng(svg: SVGSVGElement, scale = 2): Promise<strin
     for (const prop of ['fill', 'stroke'] as const) {
       const attr = copy.getAttribute(prop)
       if (attr === 'currentColor' || (attr === null && el.tagName === 'text')) copy.setAttribute(prop, cs.color)
+      // A theme token (`var(--wh-…)`) means nothing outside the page: written as the color it resolves to.
+      else if (attr?.includes('var(')) copy.setAttribute(prop, cs.getPropertyValue(prop))
     }
+    const style = copy.getAttribute('style')
+    if (style?.includes('var(')) copy.setAttribute('style', style.replace(/filter:[^;]*/, `filter:${cs.filter}`))
     if (el.tagName === 'text') {
       copy.setAttribute('font-family', cs.fontFamily)
       if (cs.fontWeight !== 'normal' && !copy.getAttribute('font-weight')) copy.setAttribute('font-weight', cs.fontWeight)

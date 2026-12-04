@@ -67,12 +67,21 @@ npm run demo         # dev build with synthetic data in .demo-data/ (add -- --re
   `packages/adapters/src/sqlite-store/read-query.ts`, queries run in the `analytics-worker.ts` utility process) and
   `skills/workhub-sessions` (other sessions of the profile, proposals and messages the user approves,
   notifications, `packages/app/src/main/session-control.ts`), and
-  `skills/workhub-review` (the user's review of the session's changes, `POST /v1/sessions/<id>/review`). Keep a skill in step with the endpoint it describes.
+  `skills/workhub-review` (the user's review of the session's changes, `POST /v1/sessions/<id>/review`), and
+  `skills/workhub-metrics` (the profile's metrics file: `GET`/`POST /v1/metrics`,
+  `packages/app/src/main/metrics-control.ts`, MCP tools `metrics_get`/`metrics_save`; journaled as `metricsFile`). Keep a skill in step with the endpoint it describes.
 - `skills/workhub-cooking` teaches no endpoint: it is a way of working (the cooking method) that sends its
   job as a live board. The chat command `/cooking` (`packages/app/src/renderer/lib/chatCommands.ts`) starts it;
   its measured results are in `docs/cooking-benchmarks.md`, which describe the skill as it was measured.
 - Live boards: the chat's board panel, `packages/app/src/renderer/screens/boards/ChatBoards.tsx` (module
   `boards`, no route of its own); the format and its limits are `packages/core/src/boards/` (`BOARD_LIMITS`, `parseBoard`).
+- Metric sources (daily numbers from product analytics, campaign tools and Elastic counts): the file format and
+  the history rules are `packages/core/src/metrics/`; `packages/app/src/main/metrics-service.ts` reads them
+  (budget, back-off, stored days in `sqlite-store/metrics.ts`), `metrics-providers.ts` builds a provider from a
+  connection, the vendor adapters are `packages/adapters/src/metrics-*`. Looking into a day or a person:
+  `main/metrics-insight.ts` (memory only, never stored, except the numbers of a campaign that is over), the screens `screens/health/MetricDayPanel.tsx`
+  and `PeoplePanel.tsx`. The user guide is
+  `docs/user-guide/metrics.md`; examples carry synthetic names only.
 - Settings screen: `packages/app/src/renderer/screens/SettingsScreen.tsx`, shown in its own window
   (`screens/SettingsWindow.tsx`, `main/settings-window.ts`).
 - Product name, app id and release repository: `scripts/brand.mjs` only.

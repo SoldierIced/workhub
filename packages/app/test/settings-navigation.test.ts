@@ -3,7 +3,7 @@ import { accountEnvRef, emptyConfig, NO_MODULES, type Profile } from '@workhub/c
 import { en } from '../src/renderer/i18n/en'
 import { es } from '../src/renderer/i18n/es'
 import { translate, type MessageKey } from '../src/renderer/i18n/translate'
-import { issueSection, issueTarget, LEGACY_TABS, PROFILE_SCREENS, PROFILE_TABS, SETTINGS_SECTIONS, settingsSection, settingsTarget } from '../src/renderer/screens/settings/sections'
+import { HEALTH_PAGE_GROUP, HEALTH_PAGES, issueSection, issueTarget, LEGACY_TABS, PROFILE_SCREENS, PROFILE_TABS, SETTINGS_SECTIONS, settingsSection, settingsTarget } from '../src/renderer/screens/settings/sections'
 import { entryBreadcrumb, foldText, hitKey, searchSettings, SETTINGS_INDEX, profileEntries } from '../src/renderer/screens/settings/settings-index'
 import { NOTIFICATIONS_INDEX } from '../src/renderer/screens/settings/notifications-index'
 import { profileSummary, SCREEN_ROWS } from '../src/renderer/screens/settings/profileSummary'
@@ -44,7 +44,7 @@ describe('Settings sections', () => {
   it('points every old per-profile screen at a row of the Screens tab', () => {
     for (const target of Object.values(LEGACY_TABS)) {
       expect(SETTINGS_SECTIONS.map((s) => s.id)).toContain(target.section)
-      if (target.profile?.tab === 'screens' && target.group) expect(PROFILE_SCREENS).toContain(target.group)
+      if (target.profile?.tab === 'screens' && target.group) expect([...PROFILE_SCREENS, ...HEALTH_PAGES.map((p) => HEALTH_PAGE_GROUP[p])]).toContain(target.group)
     }
   })
 
@@ -77,7 +77,8 @@ describe('Settings sections', () => {
     expect(issueTarget({ tab: 'modules', id: 'acme' })).toEqual({ section: 'profiles', profile: { id: 'acme', tab: 'screens' } })
     expect(issueTarget({ tab: 'modules', id: 'acme', profileTab: 'agents' })).toEqual({ section: 'profiles', profile: { id: 'acme', tab: 'agents' } })
     expect(issueTarget({ tab: 'profiles', id: 'acme' })).toEqual({ section: 'profiles', profile: { id: 'acme', tab: 'folders' } })
-    expect(issueTarget({ tab: 'health', id: 'es-acme' })).toEqual({ section: 'profiles', profile: { tab: 'screens' }, group: 'health' })
+    // An Elasticsearch connection problem opens the Elastic page of Health.
+    expect(issueTarget({ tab: 'health', id: 'es-acme' })).toEqual({ section: 'profiles', profile: { tab: 'screens' }, group: 'health-elastic' })
     expect(issueTarget({ tab: 'plan', id: 'cal' })).toEqual({ section: 'profiles', profile: { tab: 'screens' }, group: 'plan' })
   })
 })

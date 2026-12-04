@@ -1,5 +1,5 @@
 import { accountEnvRef, isValidEnvName, type AgentAccount, type AgentDefinition } from '../domain/agent'
-import { connectionSecretRef, type Connection } from '../domain/connection'
+import { connectionSecretRef, connectionSignInRef, connectionSignsIn, findProvider, type Connection } from '../domain/connection'
 import type { Profile } from '../domain/profile'
 import { appOptions, emptyConfig, type AppOptions, type WorkhubConfig } from '../config/schema'
 import { ConfigParseError } from '../config/migrations'
@@ -220,7 +220,9 @@ export async function secretForConnectionTest(
   if (change.action === 'clear') return { ok: true, secret: null }
   const saved = config.connections.find((c) => c.id === connection.id)
   if (!saved) return { ok: true, secret: null }
-  if ((saved.endpoint ?? '').trim() !== (connection.endpoint ?? '').trim()) return { ok: false, error: RETYPE_SECRET_TO_TEST }
+  // An empty address is the provider's default one: picking that default by name is not a change.
+  const address = (c: Connection): string => (c.endpoint ?? '').trim() || (findProvider(c.provider)?.defaultEndpoint ?? '')
+  if (saved.provider !== connection.provider || address(saved) !== address(connection)) return { ok: false, error: RETYPE_SECRET_TO_TEST }
   return { ok: true, secret: await secrets.get(connectionSecretRef(saved.id)) }
 }
 
@@ -295,7 +297,10 @@ export class ConfigurationService {
       if (!result.ok) return result
       if (secret.action === 'set') await this.secrets.set(ref, secret.value)
       if (secret.action === 'clear' && previous?.secretRef === ref) await this.secrets.delete(ref)
-      return this.persist(result)
+      const saved = await this.persist(result)
+      // Back to a service account: the sign-in it no longer reads with is dropped.
+      if (saved.ok && previous && connectionSignsIn(previous) && !connectionSignsIn(next) && (await this.secrets.has(connectionSignInRef(next.id)))) await this.secrets.delete(connectionSignInRef(next.id))
+      return saved
     })
   }
 
@@ -308,6 +313,8 @@ export class ConfigurationService {
       const saved = await this.persist(result)
       // Only the secret Workhub manages for this connection; a shared ref is left alone.
       if (previous?.secretRef === connectionSecretRef(id)) await this.secrets.delete(previous.secretRef)
+      // A sign-in (OAuth tokens) is never shared: it goes with its connection.
+      if (saved.ok && previous && (await this.secrets.has(connectionSignInRef(id)))) await this.secrets.delete(connectionSignInRef(id))
       return saved
     })
   }

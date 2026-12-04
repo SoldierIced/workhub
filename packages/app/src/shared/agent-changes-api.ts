@@ -2,8 +2,8 @@
 // keep or revert them: types of the preload bridge (window.hub.agentChanges). Never offered to
 // paired devices or to agents.
 
-/** What an agent changed: an automation, a flow map (and its alert limits), a milestone or an inbox item. */
-export type AgentChangeKind = 'automation' | 'flowMap' | 'milestone' | 'inboxItem'
+/** What an agent changed: an automation, a flow map (and its alert limits), a milestone, an inbox item or a profile's metrics file (object id: the profile id). */
+export type AgentChangeKind = 'automation' | 'flowMap' | 'milestone' | 'inboxItem' | 'metricsFile'
 
 export interface AgentChange {
   id: string

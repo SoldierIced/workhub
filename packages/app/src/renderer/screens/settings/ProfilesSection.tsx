@@ -10,7 +10,7 @@ import { ProfileAgentsTab } from './ProfileAgentsTab'
 import { ProfileScreensTab } from './ProfileScreensTab'
 import { profileSummary } from './profileSummary'
 import { ProfileEditor } from './ProfileSections'
-import { PROFILE_TABS, type ProfileScreen, type ProfileTab } from './sections'
+import { PROFILE_TABS, type HealthPage, type ProfileScreen, type ProfileTab } from './sections'
 import type { SectionProps } from './shared'
 
 /** The profile Settings has open: `id` null is a new one (a copy of `copyOf` when set). */
@@ -31,6 +31,9 @@ export interface ProfilesSectionProps extends SectionProps {
   openScreen?: { key: ProfileScreen; at: number } | null
   focusHealthSecret?: boolean
   trackerId?: string
+  /** The Health page shown while Health is open on the Screens tab (null: Health closed). */
+  healthPage?: HealthPage | null
+  onHealthPage?: (page: HealthPage | null) => void
 }
 
 /** The profile's colour with its symbol (or its first letter). */
@@ -93,7 +96,7 @@ function ProfileList({ snap, onOpen }: ProfilesSectionProps) {
   )
 }
 
-function ProfileDetail({ snap, run, open, onOpen, onTab, openScreen, focusHealthSecret, trackerId }: ProfilesSectionProps & { open: OpenProfile }) {
+function ProfileDetail({ snap, run, open, onOpen, onTab, openScreen, focusHealthSecret, trackerId, healthPage, onHealthPage }: ProfilesSectionProps & { open: OpenProfile }) {
   const { t } = useI18n()
   const profileId = open.id
   // Screens and Agents hold forms of their own: kept mounted once seen, so a tab change keeps their drafts.
@@ -138,7 +141,7 @@ function ProfileDetail({ snap, run, open, onOpen, onTab, openScreen, focusHealth
     >
       {profileId && seen.has('screens') && (
         <div hidden={open.tab !== 'screens'} data-testid="profile-tab-screens">
-          <ProfileScreensTab snap={snap} run={run} profileId={profileId} openScreen={openScreen} focusHealthSecret={focusHealthSecret} trackerId={trackerId} />
+          <ProfileScreensTab snap={snap} run={run} profileId={profileId} openScreen={openScreen} focusHealthSecret={focusHealthSecret} trackerId={trackerId} healthPage={healthPage} onHealthPage={onHealthPage} />
         </div>
       )}
       {profileId && seen.has('agents') && (

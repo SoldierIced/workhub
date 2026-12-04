@@ -3,13 +3,14 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_HEALTH_THRESHOLDS, emptySignals, makeSnapshot, type HealthEnvironment, type HealthSnapshot, type MetricAlert, type TrendStats } from '@workhub/core'
 import type { HealthEnvironmentView } from '../src/shared/health-api'
-import { boardServices, errorBars, favoriteServices, healthFavoriteKey, leadReason, primaryRow, quietBlocks, toggleKey } from '../src/renderer/lib/healthBoard'
+import { boardServices, errorBars, errorBarsLayout, favoriteServices, healthFavoriteKey, leadReason, primaryRow, quietBlocks, toggleKey, TYPICAL_LABEL_ROW } from '../src/renderer/lib/healthBoard'
 import { ErrorBars } from '../src/renderer/screens/health/ErrorBars'
 import { activeFilters, historyBand, pinnedAlertKey, sparklinePoints, splitPinned } from '../src/renderer/lib/metricAlerts'
 import { parsePrefs } from '../src/renderer/lib/prefs'
 import { HealthRowsProvider, type HealthRowActions } from '../src/renderer/screens/health/HealthRows'
 import { ServiceBoard, SlowEndpoints } from '../src/renderer/screens/health/ServiceBoard'
-import { LatencyRange, ServiceSheetPanel } from '../src/renderer/screens/health/ServiceSheet'
+import { GroupRow, LatencyRange, ServiceSheetPanel } from '../src/renderer/screens/health/ServiceSheet'
+import { LeadSentence } from '../src/renderer/screens/health/HealthRows'
 import { AlertCard } from '../src/renderer/screens/health/AlertCard'
 import { Sparkline } from '../src/renderer/components/molecules/Sparkline'
 import { TooltipProvider } from '../src/renderer/components/atoms'
@@ -159,15 +160,41 @@ describe('Health board services', () => {
     expect(errorBars(undefined, 0)).toEqual([])
     expect(errorBars(undefined, 7)).toEqual([7])
     const html = renderToStaticMarkup(createElement(ErrorBars, { daily: [3, 4, 5, 2], recent: 9, typicalDay: 4, hours: 24, tone: 'bad', height: 60, label: 'x', showTypical: true }))
-    expect(html.match(/<rect/g)).toHaveLength(4)
-    expect(html).toContain('fill-danger')
+    expect(html.match(/data-testid="error-bar"/g)).toHaveLength(4)
+    // The complete days in a soft series tint, the rolling window in the card's state color, each on a light track.
+    expect(html).toMatch(/fill="var\(--wh-danger\)"[^>]*data-testid="error-bar" data-last=""/)
+    expect(html.match(/fill="var\(--wh-series-1\)"[^>]*fill-opacity="0.5"/g)).toHaveLength(3)
+    expect(html.match(/fill="var\(--wh-chart-track\)"/g)).toHaveLength(4)
     expect(html).toContain('Last 24 h: 9 errors')
     expect(html).toContain('data-testid="error-bars-typical"')
+    // The label of the typical line is a row of its own before the plot, not laid over it.
     expect(html).toContain('typical 4')
+    expect(html.indexOf('data-testid="error-bars-typical-label"')).toBeLessThan(html.indexOf('<svg'))
+    expect(html).toContain(`<svg width="140" height="${60 - TYPICAL_LABEL_ROW}"`)
+    expect(html).not.toMatch(/error-bars-typical-label"[^>]*absolute/)
     // A service without errors keeps an empty baseline.
     const empty = renderToStaticMarkup(createElement(ErrorBars, { recent: 0, typicalDay: 0, hours: 24, tone: 'ok', height: 28, label: 'x' }))
     expect(empty).toContain('<line')
     expect(empty).not.toContain('<rect')
+  })
+
+  it('keeps the typical label outside the plot, and every column and the typical line inside it', () => {
+    const bars = [30, 28, 35, 33, 31, 29, 30, 36, 34, 32, 31, 30, 33, 38]
+    const withLabel = errorBarsLayout(bars, 31, 66, true)
+    expect(withLabel.label).toBe(true)
+    expect(withLabel.plot).toBe(66 - TYPICAL_LABEL_ROW)
+    expect(Math.max(...withLabel.heights)).toBeLessThan(withLabel.plot)
+    expect(withLabel.typicalY).toBeGreaterThan(0)
+    expect(withLabel.typicalY).toBeLessThan(withLabel.plot)
+    // A tall day still leaves the label its row: the plot never grows into it.
+    expect(Math.max(...errorBarsLayout([1, 2, 500], 31, 66, true).heights)).toBeLessThanOrEqual(66 - TYPICAL_LABEL_ROW)
+    // Small cards: no label, the plot takes the whole height; one error still shows; a quiet day draws nothing.
+    const small = errorBarsLayout([0, 1, 400], 2, 28, false)
+    expect(small).toMatchObject({ label: false, plot: 28 })
+    expect(small.heights[0]).toBe(0)
+    expect(small.heights[1]).toBeGreaterThanOrEqual(2)
+    // No typical day, no line and no label.
+    expect(errorBarsLayout([3, 4], 0, 66, true)).toMatchObject({ label: false, typicalY: null })
   })
 
   it('leads a card with the reason for its color when it is not its errors', () => {
@@ -193,6 +220,20 @@ describe('Service sheet', () => {
     const service = boardServices(v, [], [])[0]!
     return withRows(createElement(ServiceSheetPanel, { env: v, service, errorsRead: true, favorite: false, onFavorite: () => {}, onClose: () => {}, top: 46, width: 520, ...over }))
   }
+
+  it('shows a long exception class by its short name: in code style in the sentence, namespace muted under the title, full path on hover', () => {
+    const full = 'Acme\\Accounts\\Verification\\Exception\\DuplicateEntityException'
+    const lead = renderToStaticMarkup(createElement(LeadSentence, { lead: { before: '', type: 'DuplicateEntityException', fullType: full, after: ' is 60% of them.' } }))
+    expect(lead).toMatch(/<code [^>]*title="Acme\\Accounts\\Verification\\Exception\\DuplicateEntityException"[^>]*>DuplicateEntityException<\/code> is 60% of them\./)
+    const group = { groupingKey: 'g1', exceptionType: full, message: 'Two records share the same document number', recent: 97, total: 97, activeDays: 1, daysWithData: 7, typicalDay: 0, isNew: false }
+    const row = withRows(createElement(GroupRow, { group: group, share: 0.6, count: '97' }))
+    expect(row).toMatch(/data-testid="health-error-group-title">DuplicateEntityException</)
+    expect(row).toMatch(/class="truncate[^"]*"[^>]*title="Acme[^"]*DuplicateEntityException" data-testid="health-error-group-namespace">Acme\\Accounts\\Verification\\Exception</)
+    // A group without a type keeps its culprit whole, with no namespace line.
+    const plain = withRows(createElement(GroupRow, { group: { ...group, exceptionType: undefined, culprit: 'OrderHandler in Handle' }, share: 0.6, count: '97' }))
+    expect(plain).toContain('>OrderHandler in Handle<')
+    expect(plain).not.toContain('health-error-group-namespace')
+  })
 
   it('opens at the right at the remembered width, with a handle to drag and a button to widen it', () => {
     const html = sheet()

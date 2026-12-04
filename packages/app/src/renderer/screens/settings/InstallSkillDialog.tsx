@@ -11,6 +11,8 @@ export const MODULE_SKILL: Partial<Record<OfferedModule, string>> = {
   boards: 'workhub-board',
   automations: 'workhub-automations',
   flowMaps: 'workhub-flow-map',
+  // Metrics show on the Health screen.
+  health: 'workhub-metrics',
   planner: 'workhub-plan'
 }
 

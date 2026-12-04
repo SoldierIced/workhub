@@ -4,10 +4,11 @@ import { createPortal } from 'react-dom'
 import { flowKey, type ErrorGroup, type FlowDetails, type ServiceErrorCount, type ServiceErrorDetails, type SlowTransaction } from '@workhub/core'
 import type { HealthEnvironmentView } from '@shared/health-api'
 import { Badge, IconButton, StateDot } from '../../components/atoms'
+import { chartClass, CHART_INK, HBar, seriesColor, TONE_COLOR } from '../../components/molecules/charts'
 import { PaneResizeHandle } from '../../components/molecules/PaneResizeHandle'
 import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
-import { formatMs, formatRate, groupTitle, leadGroupText, shortType, TREND_LABEL, TREND_TONE, whyText } from '../../lib/health'
+import { formatMs, formatRate, groupTitle, leadGroup, splitType, TREND_LABEL, TREND_TONE, whyText } from '../../lib/health'
 import { primaryRow, SERVICE_TONE, serviceLabel, type BoardService } from '../../lib/healthBoard'
 import { DEFAULT_PREFS, setPrefs, SIZE_RANGES, usePrefs } from '../../lib/prefs'
 import { relativeTime } from '../../lib/pullRequests'
@@ -15,20 +16,20 @@ import { scrollParentOf } from '../../lib/rowAnchor'
 import { ErrorBars } from './ErrorBars'
 import { PodRow, SilentRow } from './HealthCards'
 import { FlowDetailsView } from './FlowDetailsView'
-import { DetailFooter, Disclosure, InvestigateButton, KibanaLink, useHealthDetail } from './HealthRows'
+import { DetailFooter, Disclosure, InvestigateButton, KibanaLink, LeadSentence, useHealthDetail } from './HealthRows'
 
 /** A slow endpoint's failure share is coloured from here up: a fraction of a percent is noise, not a warning. */
 export const SLOW_FAILURES_WARN = 0.02
 
-/** One endpoint's latency as a range on a shared scale: a track, a bar from p50 to p95 and a tick at p99. */
+/** One endpoint's latency as a range on a shared scale: a light track, a bar from p50 to p95 and a tick at p99. */
 export function LatencyRange({ tx, max }: { tx: SlowTransaction; max: number }) {
   const { t } = useI18n()
   const pct = (ms: number) => `${Math.min((ms / max) * 100, 100)}%`
   return (
     <div className="relative h-3" role="img" aria-label={t('health.board.range', { p50: formatMs(tx.p50Ms), p95: formatMs(tx.p95Ms), p99: formatMs(tx.p99Ms) })} data-testid="latency-range">
-      <span className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-border-strong" />
-      <span className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-accent/70" style={{ left: pct(tx.p50Ms), width: `calc(${pct(tx.p95Ms)} - ${pct(tx.p50Ms)})`, minWidth: 3 }} />
-      <span className="absolute top-0 h-3 w-0.5 rounded-full bg-text/70" style={{ left: pct(tx.p99Ms) }} />
+      <span className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full" style={{ background: CHART_INK.track }} />
+      <span className={cn('absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full', chartClass.grow)} style={{ left: pct(tx.p50Ms), width: `calc(${pct(tx.p95Ms)} - ${pct(tx.p50Ms)})`, minWidth: 3, background: seriesColor(1) }} />
+      <span className="absolute top-0 h-3 w-0.5 -translate-x-1/2 rounded-full bg-text/70" style={{ left: pct(tx.p99Ms) }} />
     </div>
   )
 }
@@ -67,7 +68,7 @@ export function ErrorGroups({ entry, env }: { entry: ServiceErrorCount; env: Hea
   )
 }
 
-function GroupRow({ group: g, share, count }: { group: ErrorGroup; share: number; count: string }) {
+export function GroupRow({ group: g, share, count }: { group: ErrorGroup; share: number; count: string }) {
   const { t, locale } = useI18n()
   const when = [
     g.firstSeen !== undefined ? t('health.errors.groupFirst', { time: relativeTime(g.firstSeen, Date.now(), locale) }) : undefined,
@@ -76,14 +77,21 @@ function GroupRow({ group: g, share, count }: { group: ErrorGroup; share: number
   ]
     .filter(Boolean)
     .join(' · ')
+  const full = groupTitle(g)
+  const type = splitType(full)
   return (
     <li className="flex items-start gap-3 py-2.5" data-testid="health-error-group">
       <div className="min-w-0 flex-1">
         <p className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-sm font-semibold" title={g.exceptionType ?? groupTitle(g)}>{shortType(groupTitle(g))}</span>
+          <span className={cn('truncate text-sm font-semibold', g.exceptionType && 'font-mono text-[13px]')} title={full} data-testid="health-error-group-title">{type.name}</span>
           {g.isNew && <Badge tone={TREND_TONE.new} className="shrink-0">{t(TREND_LABEL.new)}</Badge>}
           {g.endpoint && <span className="truncate font-mono text-xs text-subtle">{g.endpoint}</span>}
         </p>
+        {type.namespace && (
+          <p className="truncate font-mono text-[11px] leading-snug text-subtle" title={full} data-testid="health-error-group-namespace">
+            {type.namespace}
+          </p>
+        )}
         {g.message && <p className="line-clamp-2 text-xs text-muted select-text">{g.message}</p>}
         <p className="truncate text-[11.5px] text-subtle" title={[g.culprit, when].filter(Boolean).join(' · ')}>
           {[g.culprit && g.culprit !== groupTitle(g) ? t('health.errors.culprit', { culprit: g.culprit }) : undefined, when].filter(Boolean).join(' · ')}
@@ -96,9 +104,7 @@ function GroupRow({ group: g, share, count }: { group: ErrorGroup; share: number
           <span className="flex-1" />
           <KibanaLink url={g.kibanaUrl} label={t('health.errors.kibanaGroup')} />
         </p>
-        <span className="mt-1 block h-1 overflow-hidden rounded-full bg-border" aria-hidden>
-          <span className={cn('block h-full rounded-full', g.isNew ? 'bg-danger' : 'bg-warning')} style={{ width: `${Math.max(2, Math.round(share * 100))}%` }} />
-        </span>
+        <HBar fraction={share} color={TONE_COLOR[g.isNew ? 'danger' : 'warning']} height={5} className="mt-1" />
       </div>
     </li>
   )
@@ -109,12 +115,17 @@ function Verdict({ entry, env }: { entry: ServiceErrorCount; env: HealthEnvironm
   const i18n = useI18n()
   const details = useHealthDetail<ServiceErrorDetails>({ kind: 'errors', service: entry.service }, true)
   const groups = details.value?.groups
-  const lead = groups ? leadGroupText(groups, entry.stats.recent, i18n) : null
+  const lead = groups ? leadGroup(groups, entry.stats.recent, i18n) : null
   const top = groups?.[0]
   return (
     <p className="text-sm leading-relaxed text-muted" data-testid="health-sheet-verdict">
       <span className="text-text">{whyText(entry.stats, env.errorWindowHours, i18n)}</span>
-      {lead && ` ${lead}`}
+      {lead && (
+        <>
+          {' '}
+          <LeadSentence lead={lead} />
+        </>
+      )}
       {top?.isNew && top.firstSeen !== undefined && <span className="font-semibold text-warning"> {i18n.t('health.errors.newSince', { time: relativeTime(top.firstSeen, Date.now(), i18n.locale) })}</span>}
     </p>
   )

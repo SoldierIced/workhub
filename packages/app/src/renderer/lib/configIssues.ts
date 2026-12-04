@@ -19,7 +19,7 @@ export interface HumanIssue {
   technical: string
 }
 
-const KIND_KEY: Record<ConnectionKind, MessageKey> = { codeHost: 'kind.codeHost', tracker: 'kind.tracker', chat: 'kind.chat', health: 'kind.health', calendar: 'kind.calendar' }
+const KIND_KEY: Record<ConnectionKind, MessageKey> = { codeHost: 'kind.codeHost', tracker: 'kind.tracker', chat: 'kind.chat', health: 'kind.health', calendar: 'kind.calendar', metrics: 'kind.metrics' }
 
 /**
  * Turns a validation issue (`connections.jira-acme.secretRef: a secret is required`) into a sentence

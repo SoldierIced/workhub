@@ -92,7 +92,7 @@ export const trayEs: Record<keyof typeof trayEn, string> = {
   'notify.health.recovered': '{environment} volvió a estar saludable',
   'notify.health.recoveredBody': 'Todas las señales que se pudieron leer están tranquilas.',
   'notify.health.stoppedReporting': '{service} dejó de reportar ({environment})',
-  'notify.health.stoppedReportingBody': 'Sin métricas del agente desde hace {minutes} min.',
+  'notify.health.stoppedReportingBody': 'Sin métricas del agente desde hace {duration}.',
   'notify.health.podDown': '{pod} no está listo ({environment})',
   'notify.health.podCrashLoop': '{pod} está en crash loop ({environment})',
   'notify.health.podDownBody': 'Abre Salud para ver por qué.',

@@ -1,7 +1,7 @@
 import { cn } from '../../lib/cn'
 import { OTHER_KEY } from '../../lib/usageReports'
-import { Tooltip } from '../atoms/Tooltip'
-import { seriesColor, type ChartSeries } from './StackedBarChart'
+import { chartClass, HBar, seriesColor, stagger, Swatch, useChartTip } from './charts'
+import type { ChartSeries } from './StackedBarChart'
 
 export interface ShareRow extends ChartSeries {
   value: number
@@ -50,55 +50,56 @@ export function ShareBars({
   highlight?: string | null
 }) {
   const geo = shareGeometry(rows, total)
+  const { tip, bind } = useChartTip()
   return (
-    <ul aria-label={label} className="flex flex-col gap-1.5" data-testid="share-bars">
+    <ul aria-label={label} className={cn('flex flex-col gap-0.5', chartClass.root)} data-testid="share-bars">
       {rows.map((r, i) => {
         const g = geo[i]!
         const pickable = onPick && r.key !== OTHER_KEY && !r.key.startsWith('\u0000')
         const faded = highlight && highlight !== r.key
-        const content = (
-          <span className="flex flex-col gap-0.5">
-            <span className="font-medium">{r.fullLabel ?? r.label}</span>
-            <span className="tabular-nums">
-              {format(r.value)} · {formatPercent(g.share)}
-            </span>
-            {r.details?.map((d) => (
-              <span key={d} className="text-xs text-muted tabular-nums">
-                {d}
-              </span>
-            ))}
-            {pickable && pickHint && <span className="text-xs text-subtle">{pickHint}</span>}
-          </span>
+        const color = seriesColor(r.slot)
+        const hover = bind(
+          {
+            title: r.fullLabel ?? r.label,
+            rows: [{ value: format(r.value), label: formatPercent(g.share), color }, ...(r.details ?? []).map((d) => ({ value: d }))],
+            ...(pickable && pickHint ? { note: pickHint } : {})
+          },
+          { focusable: false, label: false }
         )
         return (
-          <li key={r.key} className={cn('transition-opacity', faded && 'opacity-40')}>
-            <Tooltip side="left" content={content} className="max-w-80">
-              <button
-                type="button"
-                onClick={pickable ? () => onPick!(r.key) : undefined}
-                onMouseEnter={() => onHighlight?.(r.key)}
-                onMouseLeave={() => onHighlight?.(null)}
-                onFocus={() => onHighlight?.(r.key)}
-                onBlur={() => onHighlight?.(null)}
-                aria-disabled={pickable ? undefined : true}
-                className={cn('grid w-full grid-cols-[minmax(0,10rem)_minmax(3rem,1fr)_auto] items-center gap-2.5 rounded-md px-1.5 py-1 text-left text-sm hover:bg-surface-hover', !pickable && 'cursor-default')}
-                data-testid="share-row"
-              >
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="size-2.5 shrink-0 rounded-sm" style={{ background: seriesColor(r.slot) }} aria-hidden />
-                  <span className="truncate">{r.label}</span>
-                </span>
-                <span className="h-2.5 overflow-hidden rounded-r bg-surface-hover" aria-hidden>
-                  <span className="block h-full rounded-r" style={{ width: `${Math.max(1, g.length * 100)}%`, background: seriesColor(r.slot) }} />
-                </span>
-                <span className="text-right text-xs whitespace-nowrap text-muted tabular-nums">
-                  <span className="font-medium text-text">{format(r.value)}</span> · {formatPercent(g.share)}
-                </span>
-              </button>
-            </Tooltip>
+          <li key={r.key} className={cn('transition-opacity', chartClass.mark, faded && 'opacity-40')}>
+            <button
+              type="button"
+              {...hover}
+              onClick={pickable ? () => onPick!(r.key) : undefined}
+              onMouseEnter={() => onHighlight?.(r.key)}
+              onMouseLeave={() => onHighlight?.(null)}
+              onFocus={(e) => {
+                onHighlight?.(r.key)
+                ;(hover.onFocus as (e: unknown) => void)(e)
+              }}
+              onBlur={() => {
+                onHighlight?.(null)
+                ;(hover.onBlur as () => void)()
+              }}
+              aria-disabled={pickable ? undefined : true}
+              className={cn('grid w-full grid-cols-[minmax(0,10rem)_minmax(3rem,1fr)_auto] items-center gap-3 rounded-md px-1.5 py-1.5 text-left text-sm hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40', !pickable && 'cursor-default')}
+              data-testid="share-row"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <Swatch color={color} />
+                <span className="truncate">{r.label}</span>
+              </span>
+              <HBar fraction={g.length} color={color} delay={stagger(i, 40, 400)} />
+              <span className="text-right text-xs whitespace-nowrap tabular-nums">
+                <span className="font-semibold text-text">{format(r.value)}</span>
+                <span className="ml-2 inline-block w-10 text-muted">{formatPercent(g.share)}</span>
+              </span>
+            </button>
           </li>
         )
       })}
+      {tip}
     </ul>
   )
 }
