@@ -3,13 +3,14 @@ import { join } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { flowCoverage, parseFlowMap, rankFlowParts, type FlowMap, type FlowMapReading } from '@workhub/core'
-import { flowMapDigest, flowMapStanding, flowPartStanding, flowPartTones, splitFlowFavorites, toggleFlowFavorite } from '../src/renderer/lib/flowMapCards'
+import { flowCoverage, flowMetricErrorText, parseFlowMap, rankFlowParts, type FlowMap, type FlowMapReading } from '@workhub/core'
+import { TooltipProvider } from '../src/renderer/components/atoms'
+import { flowMapDigest, flowMapStanding, flowPartHeading, flowPartStanding, flowPartTones, openRowAfterPick, splitFlowFavorites, toggleFlowFavorite } from '../src/renderer/lib/flowMapCards'
 import { parsePrefs } from '../src/renderer/lib/prefs'
 import { FlowMapList } from '../src/renderer/screens/flowMaps/FlowMapList'
 import { FlowMiniMap } from '../src/renderer/screens/flowMaps/FlowMiniMap'
 import { PartsTab } from '../src/renderer/screens/flowMaps/FlowMapView'
-import { FlowSummaryTiles, PartDetail, StandingLegend } from '../src/renderer/screens/flowMaps/FlowSplitParts'
+import { FlowBand, PartDetail, StandingLegend } from '../src/renderer/screens/flowMaps/FlowSplitParts'
 
 const map = (parseFlowMap(JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'docs', 'examples', 'flow-maps', 'checkout.json'), 'utf8'))) as { ok: true; map: FlowMap }).map
 const noop = () => {}
@@ -166,10 +167,15 @@ describe('how a flow stands', () => {
   })
 })
 
-describe('the flow\'s own numbers as tiles', () => {
-  it('shows the entry\'s p95 against its usual, its calls, its failure share and the slowest part', () => {
-    const r: FlowMapReading = { ...reading, nodes: { ...reading.nodes, bff: { ...reading.nodes['bff']!, perMinute: 2.4, weekly: { count: 200, p50Ms: 100, p95Ms: 400 } } } }
-    const html = renderToStaticMarkup(createElement(FlowSummaryTiles, { map, reading: r, ranks: rankFlowParts(map, r), standing: flowMapStanding(map, r), onPick: noop }))
+describe('the band under the diagram', () => {
+  const r: FlowMapReading = { ...reading, nodes: { ...reading.nodes, bff: { ...reading.nodes['bff']!, perMinute: 2.4, weekly: { count: 200, p50Ms: 100, p95Ms: 400 } } } }
+  const band = (props: Partial<Parameters<typeof FlowBand>[0]> = {}) =>
+    renderToStaticMarkup(createElement(TooltipProvider, null, createElement(FlowBand, { map, reading: r, ranks: rankFlowParts(map, r), standing: flowMapStanding(map, r), tones: flowPartTones(map, r), picked: null, onPick: noop, ...props })))
+
+  it('shows the whole flow\'s numbers with nothing picked: the entry\'s p95 against its usual, its calls, its failures and the slowest part', () => {
+    const html = band()
+    expect(html).toContain('aria-label="Whole flow"')
+    expect(html).toContain('Pick a part of the diagram to see its numbers')
     expect(html).toContain('Flow p95')
     expect(html).toContain('800 ms')
     expect(html).toContain('×2.0 against 7 d')
@@ -178,6 +184,118 @@ describe('the flow\'s own numbers as tiles', () => {
     expect(html).toContain('limit 5.0 %')
     expect(html).toContain('Slowest part')
     expect(html).toContain('shop-bff')
+    // Nothing to go back to, and the band is not marked as picked.
+    expect(html).not.toContain('flow-band-close')
+    expect(html).not.toContain('data-picked')
+    expect(html).toContain('border-border')
+  })
+
+  it('shows a picked node\'s numbers in the same place, with its rank, its limits and a way back to the flow', () => {
+    const html = band({ picked: { of: 'nodes', key: 'orders' } })
+    expect(html).toContain('data-picked="nodes:orders"')
+    expect(html).toContain('border-accent')
+    expect(html).toContain('data-testid="flow-band-name">orders<')
+    expect(html).toContain('place order')
+    expect(html).toContain('rank 2 of 2 parts')
+    expect(html).toContain('400 ms')
+    expect(html).toContain('p50 90 ms')
+    expect(html).toContain('28')
+    // The example file limits orders to a p95 of 1.5 s, and every part to 5 % of failures.
+    expect(html).toContain('limit 5.0 %')
+    expect(html).toContain('Share')
+    expect(html).toContain('of the flow&#x27;s time')
+    expect(html).toContain('aria-label="Back to the whole flow"')
+    expect(html).not.toContain('Flow p95')
+  })
+
+  it('reds the p95 of a part over its limit', () => {
+    const slow: FlowMapReading = { ...r, nodes: { ...r.nodes, orders: { ...r.nodes['orders']!, p95Ms: 1700 } } }
+    const html = band({ reading: slow, ranks: rankFlowParts(map, slow), tones: flowPartTones(map, slow), picked: { of: 'nodes', key: 'orders' } })
+    expect(html).toMatch(/text-danger">1\.7 s</)
+    expect(html).toContain('bg-danger')
+  })
+
+  it('names a hop by its two ends, with its label under them', () => {
+    const html = band({ picked: { of: 'edges', key: 'payments->acquirer' } })
+    expect(html).toContain('payments → Acquirer')
+    expect(html).toContain('authorize')
+  })
+
+  it('says why a picked part has no numbers, in place of them', () => {
+    const html = band({ picked: { of: 'nodes', key: 'acquirer' } })
+    expect(html).toContain('data-testid="flow-band-note"')
+    expect(html).toContain('This part has no measure')
+    expect(html).not.toContain('flow-band-p95')
+  })
+
+  it('says the flow has no numbers while Health is off, with a way to turn it on', () => {
+    const html = band({ reading: undefined, ranks: [], standing: null, tones: new Map(), healthOff: true, onTurnOnHealth: noop })
+    expect(html).toContain('data-testid="flow-band-note"')
+    expect(html).toContain('No numbers while Health is off · <button')
+    expect(html).toContain('turn on Health')
+    expect(html).not.toContain('flow-band-p95')
+  })
+  it('keeps its height in the narrow layout: the hint reserves two lines, a note lies over two rows of numbers', () => {
+    // The whole flow's hint is as tall as the two lines under a picked part's name.
+    expect(band()).toContain('min-h-[2lh]')
+    // A note covers one row of numbers when wide and two when narrow (the second spacer hides from @xl on).
+    const note = band({ picked: { of: 'nodes', key: 'acquirer' } })
+    expect(note.match(/data-testid="flow-band-spacer"/g)).toHaveLength(2)
+    expect(note).toContain('<div class="@xl:hidden">')
+  })
+
+  it('puts a back button and the slowest part\'s link where the focus can go when the band swaps', () => {
+    expect(band()).toContain('data-testid="flow-band-slowest-link"')
+    // The band itself takes the focus when there is no link to give it to.
+    expect(band({ reading: undefined, ranks: [], standing: null, tones: new Map() })).toContain('tabindex="-1"')
+    expect(band({ picked: { of: 'nodes', key: 'orders' } })).toContain('data-testid="flow-band-close"')
+  })
+
+  describe('a part that shows a metric', () => {
+    const metricMap: FlowMap = { ...map, nodes: map.nodes.map((n) => (n.id === 'acquirer' ? { ...n, measure: { type: 'metric' as const, id: 'acquirer.calls' } } : n.id === 'events' ? { ...n, measure: { type: 'metric' as const, id: 'events.published' } } : n)) }
+    const metricReading: FlowMapReading = {
+      ...r,
+      metrics: { acquirer: { id: 'acquirer.calls', label: 'Acquirer calls', kind: 'count', today: 1204, yesterday: 31567, days: [] } },
+      errors: { ...r.errors, events: flowMetricErrorText('unknownMetric') }
+    }
+    const metricBand = (key: string) => band({ map: metricMap, reading: metricReading, ranks: rankFlowParts(metricMap, metricReading), tones: flowPartTones(metricMap, metricReading), picked: { of: 'nodes', key } })
+
+    it('shows today and yesterday, named as a metric, and keeps the narrow second row', () => {
+      const html = metricBand('acquirer')
+      expect(html).toContain('data-testid="flow-band-today"')
+      expect(html).toContain('data-testid="flow-band-yesterday"')
+      expect(html).toContain('Acquirer calls')
+      expect(html).toContain('1,204')
+      expect(html).toContain('31,567')
+      expect(html).not.toContain('flow-band-p95')
+      expect(html).toContain('invisible col-span-2 @xl:hidden')
+    })
+
+    it('says why a metric could not be read, in place of its numbers', () => {
+      const html = metricBand('events')
+      expect(html).toContain('data-testid="flow-band-note"')
+      expect(html).toContain('text-warning')
+      expect(html).not.toContain('flow-band-today')
+    })
+  })
+})
+
+describe('the Parts row left open after a pick', () => {
+  it('stays open only for the part picked; another part, or none, closes it', () => {
+    expect(openRowAfterPick('nodes:orders', { of: 'nodes', key: 'orders' })).toBe('nodes:orders')
+    expect(openRowAfterPick('nodes:orders', { of: 'nodes', key: 'payments' })).toBeNull()
+    expect(openRowAfterPick('nodes:orders', null)).toBeNull()
+    expect(openRowAfterPick(null, { of: 'nodes', key: 'orders' })).toBeNull()
+  })
+})
+
+describe('how a picked part is named', () => {
+  it('gives a node its subtitle, a hop its two ends and its label, a stage its label alone', () => {
+    expect(flowPartHeading(map, { of: 'nodes', key: 'payments' })).toEqual({ name: 'payments', subtitle: 'authorize card', kind: 'node' })
+    expect(flowPartHeading(map, { of: 'edges', key: 'orders->events' })).toEqual({ name: 'orders → order-events', subtitle: 'publish', kind: 'edge' })
+    expect(flowPartHeading(map, { of: 'edges', key: 'bff->orders' })).toEqual({ name: 'shop-bff → orders', kind: 'edge' })
+    expect(flowPartHeading(map, { of: 'stages', key: map.stages[0]!.id })).toEqual({ name: map.stages[0]!.label, kind: 'stage' })
+    expect(flowPartHeading(map, { of: 'nodes', key: 'gone' })).toEqual({ name: 'gone', kind: 'node' })
   })
 })
 
@@ -317,6 +435,22 @@ describe('the parts table', () => {
     expect(html).toMatch(/\d+ parts without a measure · show/)
     expect(html).not.toContain('>Acquirer<')
     expect(table({ picked: { of: 'nodes', key: 'acquirer' } })).toContain('Hide the parts without a measure')
+  })
+
+  it('opens a pressed row and only highlights a part picked elsewhere, so nothing scrolls to it', () => {
+    const picked = { of: 'nodes' as const, key: 'bff' }
+    // Picked in the diagram: the row is highlighted, closed, and nothing opens under it.
+    const highlighted = table({ picked, opened: null, onOpen: noop, detail: (part) => `detail of ${part.key}` })
+    expect(highlighted).toContain('data-picked=""')
+    expect(highlighted).toContain('aria-pressed="true"')
+    expect(highlighted).not.toContain('flow-part-open')
+    expect(highlighted).not.toContain('aria-expanded="true"')
+    // Pressed in the table: that row opens.
+    const open = table({ picked, opened: 'nodes:bff', onOpen: noop, detail: (part) => `detail of ${part.key}` })
+    expect(open).toContain('detail of bff')
+    expect((open.match(/aria-expanded="true"/g) ?? []).length).toBe(1)
+    // A row opened for another part than the picked one does not stay open.
+    expect(table({ picked, opened: 'nodes:orders', onOpen: noop, detail: () => 'x' })).not.toContain('flow-part-open')
   })
 
   it('opens the picked row and shows its detail under it, only when a detail is given', () => {

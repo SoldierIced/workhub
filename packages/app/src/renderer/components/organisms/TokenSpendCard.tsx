@@ -13,7 +13,7 @@ const AGENT_NAME: Record<string, MessageKey> = { claude: 'agentUsage.agent.claud
 const ROWS = 7
 
 /**
- * Home's "Token spend by folder" (Workhub 1's "Claude by folder"): the active profile's folders
+ * "Token spend by folder" on the Usage report (Workhub 1's "Claude by folder"): the active profile's folders
  * over the last days, from the transcripts the main process scans in the background. Below, what
  * agents billed by API key spent in money.
  */
@@ -55,7 +55,7 @@ export function TokenSpendCard({ spend, apiSpend = [], onOpenSettings }: { spend
                 <span className="text-right text-xs tabular-nums text-muted">
                   {formatTokens(f.tokens, locale)}
                   {f.cacheRead > 0 && (
-                    <span className="block text-[10px] text-subtle" data-testid="token-spend-cache">
+                    <span className="block text-2xs text-subtle" data-testid="token-spend-cache">
                       {t('home.tokensByFolderCache', { value: formatTokens(f.cacheRead, locale) })}
                     </span>
                   )}

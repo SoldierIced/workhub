@@ -16,7 +16,7 @@ import {
   orderedIds,
   parseCardChartPrefs,
   parseCardOrderPrefs,
-  parseFunnelTabPrefs, HEALTH_TAB_KEYS_MAX, healthTabPref, healthTabShown, OPEN_METRIC_KEYS_MAX, openMetricPref, parseHealthTabPrefs, parseOpenMetricPrefs } from '../src/renderer/lib/metricsPrefs'
+  parseFunnelTabPrefs, HEALTH_TAB_KEYS_MAX, healthTabPref, healthTabShown, parseHealthTabPrefs } from '../src/renderer/lib/metricsPrefs'
 import { parsePrefs } from '../src/renderer/lib/prefs'
 
 describe('the order of a view\'s metric cells', () => {
@@ -149,22 +149,6 @@ describe('where Health was left', () => {
     expect(parseHealthTabPrefs(null)).toEqual({})
     expect(parseHealthTabPrefs(['metrics'])).toEqual({})
     expect(parseHealthTabPrefs({ ['x'.repeat(500)]: 'metrics' })).toEqual({})
-  })
-
-  it('remembers the metric left open in a view, and nothing when every cell is closed', () => {
-    const one = openMetricPref({}, 'work/checkout', 'orders')
-    expect(one).toEqual({ 'work/checkout': 'orders' })
-    expect(openMetricPref(one, 'work/checkout', 'errors')).toEqual({ 'work/checkout': 'errors' })
-    expect(openMetricPref(one, 'work/checkout', null)).toEqual({})
-    expect(openMetricPref(one, 'work/other', 'x'.repeat(300))).toEqual(one)
-    let all: Record<string, string> = {}
-    for (let i = 0; i < OPEN_METRIC_KEYS_MAX + 3; i++) all = openMetricPref(all, `v${i}`, 'm')
-    expect(Object.keys(all)).toHaveLength(OPEN_METRIC_KEYS_MAX)
-  })
-
-  it('reads the open metrics back: one short id per view', () => {
-    expect(parseOpenMetricPrefs({ a: 'orders', b: '', c: 5, d: 'x'.repeat(300) })).toEqual({ a: 'orders' })
-    expect(parseOpenMetricPrefs('orders')).toEqual({})
   })
 })
 

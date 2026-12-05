@@ -3,7 +3,6 @@ export const plannerEn = {
   'planner.tab.inbox': 'Inbox',
   'planner.tab.tasks': 'Tasks',
   'planner.inbox.noMatch': 'No item matches the filters.',
-  'planner.tasks.intro': 'The work you took on, by the milestone it moves forward. Marking a task done moves its milestone. What still waits for review is in the Inbox.',
   'planner.tasks.empty': 'No tasks in progress',
   'planner.tasks.emptyHint': 'Keep an Inbox item as a local task, or create its ticket, and it shows here.',
   'planner.tasks.noMilestone': 'In no milestone',
@@ -27,7 +26,6 @@ export const plannerEn = {
   'metricAlerts.action.sendToInboxHint': "Adds a pending bug with this alert's details to Plan's inbox. Nothing reaches the tracker until you choose Create ticket.",
   'metricAlerts.sentToInbox': 'Sent to the inbox, to review',
 
-  'planner.milestones.intro': 'Periods of work with their progress against the time gone. Progress is typed by hand, counted from a tracker query, or weighed from the pieces it is made of.',
   'planner.milestones.add': 'Add milestone',
   'planner.milestones.refresh': 'Count again',
   'planner.milestones.empty': 'No milestones yet',
@@ -48,7 +46,6 @@ export const plannerEn = {
   'planner.milestone.link': 'Link (optional)',
   'planner.milestone.notes': 'Notes (optional)',
   'planner.milestone.save': 'Save milestone',
-  'planner.milestone.edit': 'Edit {name}',
   'planner.milestone.remove': 'Remove {name}',
   'planner.milestone.confirmDelete': 'Delete milestone “{name}”?',
   'planner.milestone.openLink': 'Open link',
@@ -161,7 +158,6 @@ export const plannerEn = {
   'planner.home.pending.one': '{count} to review',
   'planner.home.pending.other': '{count} to review',
   'planner.home.inboxNone': 'Nothing to review',
-  'planner.home.open': 'Open',
 
   'planner.settings.inbox': 'Inbox',
   'planner.settings.inboxHelp': 'How inbox items are filed, and where tasks and bugs become issues when you choose Create ticket. Decisions are recorded in Workhub, never sent to the tracker.',
@@ -203,7 +199,6 @@ export const plannerEn = {
   'planner.proposal.progress': '{progress}% done',
   'planner.proposal.query': 'counted from {query}',
 
-  'planner.detail.open': 'Open the details in a window',
   'planner.detail.edit': 'Edit',
   'planner.move.button': 'Move to profile',
   'planner.move.title': 'Move "{name}" to another profile',
@@ -340,5 +335,20 @@ export const plannerEn = {
   'planner.triage.window': 'Open in its own window',
   'planner.triage.milestone': 'Milestone',
   'planner.triage.working.one': '{count} task in progress is on Tasks',
-  'planner.triage.working.other': '{count} tasks in progress are on Tasks'
+  'planner.triage.working.other': '{count} tasks in progress are on Tasks',
+  'planner.toolbar.tasksHint': 'grouped by the milestone they move forward',
+  'planner.toolbar.milestonesHint': 'their progress against the time gone',
+  'planner.select.toggle': 'Select',
+  'planner.select.none': 'Tick the items to edit together',
+  'planner.row.more': 'More actions for {title}',
+  'planner.check.done': 'Mark “{title}” done',
+  'planner.check.reopen': 'Reopen “{title}”',
+  'planner.sheet.label': 'Details of {title}',
+  'planner.sheet.actions': 'Actions',
+  'planner.sheet.markDone': 'Mark as done',
+  'planner.sheet.progress': 'done',
+  'planner.sheet.elapsed': 'of the time gone',
+  'planner.sheet.weighs': 'weighs {share}% of its progress',
+  'planner.milestone.more': 'More actions for {name}',
+  'planner.milestone.delete': 'Delete'
 }

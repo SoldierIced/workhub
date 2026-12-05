@@ -5,7 +5,11 @@ import type { SessionMonitorSnapshot } from '@workhub/core'
 export type MenuCommand =
   /** A new session; `agentKey` preselects the agent (an `EffectiveAgent.key`). */
   | { kind: 'newSession'; agentKey?: string }
-  /** One of the main navigation screens (the ⌘1-⌘8 items, Sessions, Settings). */
+  /**
+   * A screen of the main window: a route (the View menu lists every screen, and shows only Home ⌘1
+   * and Sessions ⌘0), Settings, or `bar:N` for ⌘2-⌘9, hidden menu items the renderer resolves
+   * against the profile's top bar.
+   */
   | { kind: 'navigate'; route: string }
   /** Closes the session of the window: the session window's, else the main window's selection. */
   | { kind: 'closeSession' }
@@ -58,14 +62,17 @@ export interface WindowsApi {
 
 /** Settings in a window of its own (`#settings?section=…`); one at a time. */
 export interface SettingsWindowApi {
-  /** Opens the Settings window on a section (or an old tab id); an open one comes to the front and moves there. */
-  open(section?: string): void
+  /**
+   * Opens the Settings window on a section (or an old tab id) and, with `row` (a `settingRowId` of
+   * the Settings search index), on that row, scrolled to and marked; an open one comes to the front and moves there.
+   */
+  open(section?: string, row?: string): void
   /** Settings window only: whether its forms hold unsaved drafts (its close button asks about them first). */
   setDirty(dirty: boolean): void
   /** Settings window only: closes it (once the drafts were saved or discarded). */
   close(): void
-  /** Settings window only: another opener asked for a section. */
-  onNavigate(cb: (section: string) => void): () => void
+  /** Settings window only: another opener asked for a section (and maybe one of its rows). */
+  onNavigate(cb: (section: string, row?: string) => void): () => void
   /** Settings window only: its close button was used while drafts were unsaved. */
   onCloseRequest(cb: () => void): () => void
 }

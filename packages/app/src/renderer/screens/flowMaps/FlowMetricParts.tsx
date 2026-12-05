@@ -91,9 +91,10 @@ export function MetricPartDetail({ shown, part, onInvestigate, compact = false }
 
 /**
  * The parts that show a metric, apart from the latency table: the part, the metric, today so far, yesterday and 14 days. A row picks its
- * part; with `detail` the picked row opens under itself.
+ * part; with `detail` a pressed row opens under itself. `opened` and `onOpen` work as in the parts table: left out, the picked row is the
+ * open one.
  */
-export function MetricPartsTable({ map, reading, picked, onPick, detail }: { map: FlowMap; reading?: FlowMapReading; picked: FlowPartRef | null; onPick: (p: FlowPartRef | null) => void; detail?: (part: FlowPartRef) => ReactNode }) {
+export function MetricPartsTable({ map, reading, picked, onPick, detail, opened, onOpen }: { map: FlowMap; reading?: FlowMapReading; picked: FlowPartRef | null; onPick: (p: FlowPartRef | null) => void; detail?: (part: FlowPartRef) => ReactNode; opened?: string | null; onOpen?: (key: string | null) => void }) {
   const { t, locale } = useI18n()
   const parts = flowParts(map).filter((p) => p.metric !== undefined)
   if (parts.length === 0) return null
@@ -120,15 +121,21 @@ export function MetricPartsTable({ map, reading, picked, onPick, detail }: { map
               const ref: FlowPartRef = { of: p.of, key: p.key }
               const shown = flowMetricShown(map, reading, ref)!
               const active = picked?.of === p.of && picked.key === p.key
+              const key = `${p.of}:${p.key}`
+              const isOpen = Boolean(detail) && active && (opened === undefined || opened === key)
+              const release = active && (!detail || isOpen)
               const r = shown.state === 'reading' ? shown.reading : undefined
               const v = r ? flowMetricValues(r, locale) : undefined
               return (
-                <Fragment key={`${p.of}:${p.key}`}>
+                <Fragment key={key}>
                   <tr
                     className={cn('cursor-pointer border-t border-border hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none', active && 'bg-accent-soft')}
-                    aria-expanded={detail ? active : undefined}
+                    aria-expanded={detail ? isOpen : undefined}
                     data-testid="flow-metric-row"
-                    {...pressable(() => onPick(active ? null : ref), { pressed: active })}
+                    {...pressable(() => {
+                      onPick(release ? null : ref)
+                      onOpen?.(release ? null : key)
+                    }, { pressed: active })}
                   >
                     <td className="py-1.5 pr-2">{p.label}</td>
                     <td className="py-1.5 pr-2 text-muted">{r?.label ?? shown.id}</td>
@@ -143,9 +150,9 @@ export function MetricPartsTable({ map, reading, picked, onPick, detail }: { map
                         {shown.state === 'error' ? <MetricErrorText code={shown.code} /> : t('flowMaps.tile.noNumbers')}
                       </td>
                     )}
-                    {detail && <td className="py-1.5 pl-1 text-subtle">{active ? <ChevronDown className="size-3.5" aria-hidden /> : <ChevronRight className="size-3.5" aria-hidden />}</td>}
+                    {detail && <td className="py-1.5 pl-1 text-subtle">{isOpen ? <ChevronDown className="size-3.5" aria-hidden /> : <ChevronRight className="size-3.5" aria-hidden />}</td>}
                   </tr>
-                  {detail && active && (
+                  {isOpen && detail && (
                     <tr data-testid="flow-part-open">
                       <td colSpan={6} className="border-b border-border-strong p-0">
                         <div className="bg-surface-raised py-3 pl-6 pr-4">{detail(ref)}</div>

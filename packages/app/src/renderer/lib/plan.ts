@@ -207,3 +207,14 @@ export function minutesUntil(event: Pick<CalendarEvent, 'start' | 'allDay'>, now
 
 /** The meetings among `events` that start within the next seven days (or are on now). */
 export const withinWeek = <T extends Pick<CalendarEvent, 'start'>>(events: readonly T[], now: number): T[] => events.filter((e) => e.start < now + 7 * DAY_MS)
+
+/**
+ * People in the order of their next meeting, the soonest first; those with none keep their order
+ * after them. `next` gives a person's next meeting start, or undefined.
+ */
+export function byNextMeeting<T>(people: readonly T[], next: (person: T) => number | undefined): T[] {
+  return people
+    .map((person, index) => ({ person, index, at: next(person) }))
+    .sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || a.index - b.index)
+    .map((x) => x.person)
+}

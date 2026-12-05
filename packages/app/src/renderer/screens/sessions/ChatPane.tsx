@@ -44,6 +44,7 @@ import { openSubagent, subagentOfCall } from '../../lib/subagentView'
 import { errorText } from '../../lib/errorText'
 import { terminalChannel } from '@shared/api'
 import { FileChecker } from '../../lib/chatLinks'
+import { useBoardPanelOpen } from '../../lib/boardPanel'
 
 /** The Claude adapter's English compaction and `/clear` notices, shown in the reader's language. */
 const COMPACTED_TEXT = 'The conversation was compacted.'
@@ -396,8 +397,11 @@ export function ChatPane({ data, active = false }: { data: SessionData; active?:
   }, [v.id, text])
   useEffect(() => flushStoredDrafts, [])
   const queued = useQueuedPrompts(v.id)
+  const boardOpen = useBoardPanelOpen(v.id)
   const bottom = useRef<HTMLDivElement>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
+  // The find bar is open over the chat.
+  const [finding, setFinding] = useState(false)
   const open = acceptsInput(v.state)
   const midTurn = v.capabilities.midTurnInput === true
   // Workhub 1's Console.focus(): picking a session puts the cursor in its composer.
@@ -406,7 +410,12 @@ export function ChatPane({ data, active = false }: { data: SessionData; active?:
     const next = { active, enabled: open }
     const typingElsewhere = isEditable(document.activeElement) && document.activeElement !== composer.current
     if (shouldFocusComposer(focusState.current, next, typingElsewhere)) {
-      const frame = requestAnimationFrame(() => composer.current?.focus())
+      // Unless something else took the focus meanwhile (the find bar a picked message opened).
+      const frame = requestAnimationFrame(() => {
+        const now = document.activeElement
+        if (isEditable(now) && now !== composer.current) return
+        composer.current?.focus()
+      })
       focusState.current = next
       return () => cancelAnimationFrame(frame)
     }
@@ -903,10 +912,12 @@ export function ChatPane({ data, active = false }: { data: SessionData; active?:
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <ChatFind sessionId={v.id} items={data.items} active={active} log={log} />
+      {/* The conversation: an open live board covers this much, and stops above what follows. */}
+      <div className="relative flex min-h-0 flex-1 flex-col" data-chat-area={v.id}>
+        <ChatFind sessionId={v.id} identity={sessionIdentity(v)} items={data.items} active={active} log={log} onOpenChange={setFinding} />
         <div ref={log} data-chat-log={v.id} onScroll={onLogScroll} className="min-h-0 flex-1 overflow-y-auto text-[length:var(--wh-chat-font-size,13px)]" aria-live="polite" aria-label={t('chat.log')} role="log">
-          <div className="flex w-full min-w-0 flex-col gap-3.5 px-6 py-5">
+          {/* While the find bar is open, room above the first message: a match there is never under the bar. */}
+          <div className={cn('flex w-full min-w-0 flex-col gap-3.5 px-6 py-5', finding && 'pt-14')}>
             {data.items.length === 0 && !v.origin && <p className="py-10 text-center text-sm text-subtle">{t('chat.empty')}</p>}
             {start > 0 && (
               <div className="flex justify-center">
@@ -974,7 +985,8 @@ export function ChatPane({ data, active = false }: { data: SessionData; active?:
           ))}
         </section>
       )}
-      <div className="shrink-0 px-6 pb-4">
+      {/* With the live board open over the chat, a gap keeps the board's edge off the prompt box; the box itself does not move. */}
+      <div className={cn('shrink-0 px-6 pb-4', boardOpen && 'pt-3')}>
         <div
           className={cn('@container w-full rounded-xl border border-border bg-surface shadow-sm transition-colors focus-within:border-accent/60', open && 'cursor-text')}
           onDragOver={onDragOver}

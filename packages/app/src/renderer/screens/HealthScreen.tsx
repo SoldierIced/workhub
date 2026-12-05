@@ -1,18 +1,22 @@
-import { Activity, BarChart3, BellRing, ListChecks, RotateCcw, Sparkles, Star, UserSearch } from 'lucide-react'
+import { Activity, ListChecks, RotateCcw, Sparkles, Star } from 'lucide-react'
+import { Tabs as RTabs } from 'radix-ui'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { folderForEvent, folderForPod, folderName, matchFolder, moduleScreens, pruneSelection, selectableItems, toggleItem, workloadName, type HealthItemId, type Profile } from '@workhub/core'
 import type { HealthEnvironmentView, HealthState } from '@shared/health-api'
-import { Badge, Button, IconButton, Spinner, StateDot } from '../components/atoms'
-import { EmptyState, useToast, RefreshButton } from '../components/molecules'
+import { Button, IconButton, Spinner, StateDot } from '../components/atoms'
+import { EmptyState, PageFrame, PageHeader, SegmentedControl, useToast } from '../components/molecules'
 import { useHealth } from '../healthStore'
+import { useMetrics } from '../metricsStore'
 import { useI18n } from '../i18n/I18nProvider'
 import type { MessageKey } from '../i18n/translate'
 import { cn } from '../lib/cn'
 import { HEALTH_LABEL, HEALTH_TONE } from '../lib/health'
+import { healthHeaderStatus } from '../lib/healthHeader'
 import { errorText } from '../lib/errorText'
 import { investigateRow, investigateTogether, type HealthRow, type Investigation } from '../lib/healthInvestigate'
-import { relativeTime } from '../lib/pullRequests'
 import { EnvironmentPanel } from './health/EnvironmentPanel'
+import { HealthRefresh, HealthStatus } from './health/HealthHeader'
+import { HealthTabs } from './health/HealthTabs'
 import { HealthRowsProvider, type HealthRowActions } from './health/HealthRows'
 import { MetricAlertsPanel } from './health/MetricAlertsPanel'
 import { MetricsPanel } from './health/MetricsPanel'
@@ -82,7 +86,10 @@ export function HealthScreen({ profile, projectFolders, onOpenSettings, onOpenFl
     setTab('people')
   }, [setTab])
   useMetricAlertsOpen(profile?.id, useCallback(() => setTab('alerts'), [setTab]))
-  const alertsView = useMetricAlerts(enabled ? profile?.id : null).view
+  const alerts = useMetricAlerts(enabled ? profile?.id : null)
+  const alertsView = alerts.view
+  // Metrics are read while their tab is open; the header shows their age and refreshes them.
+  const metrics = useMetrics(enabled && tab === 'metrics' ? profile?.id : null)
   const openCount = openAlerts(alertsView?.alerts ?? []).length
   const [selected, setSelected] = useState<string | null>(null)
   const environments = enabled ? (view?.environments ?? []) : []
@@ -169,50 +176,30 @@ export function HealthScreen({ profile, projectFolders, onOpenSettings, onOpenFl
 
   // Without the module (or the profile) nothing is asked for: say so instead of waiting forever.
   const copy = enabled ? (view ? STATUS_COPY[view.state] : undefined) : STATUS_COPY.moduleOff
-  return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4 px-8 py-7">
-      <header className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{profile?.name ? `${profile.name} · ${t('nav.health')}` : t('nav.health')}</h1>
-          <p className="mt-0.5 max-w-2xl text-base text-muted">{t('health.subtitle')}</p>
-        </div>
-        {view?.state === 'demo' && <Badge tone="info">{t('health.demo')}</Badge>}
-        {view?.updatedAt !== undefined && <span className="mt-1.5 text-sm text-subtle">{t('health.updated', { time: relativeTime(view.updatedAt, Date.now(), locale) })}</span>}
-        {environments.length > 0 && tab === 'environments' && (
-          <RefreshButton variant="button" label={t('health.refresh')} loading={loading} onRefresh={refresh} />
-        )}
-      </header>
-
-      {enabled && profile && (
-        <div role="tablist" aria-label={t('health.sections')} className="flex gap-1 border-b border-border">
-          {(['environments', 'alerts', 'metrics', 'people'] as const).map((id) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={tab === id}
-              onClick={() => setTab(id)}
-              className={cn(
-                'relative inline-flex h-9 items-center gap-1.5 border-b-2 px-3 text-base transition-colors',
-                tab === id ? 'border-accent font-medium text-text' : 'border-transparent text-muted hover:text-text'
-              )}
-            >
-              {id === 'alerts' && <BellRing className="size-3.5" aria-hidden />}
-              {id === 'metrics' && <BarChart3 className="size-3.5" aria-hidden />}
-              {id === 'people' && <UserSearch className="size-3.5" aria-hidden />}
-              {t(id === 'alerts' ? 'health.tab.alerts' : id === 'metrics' ? 'health.tab.metrics' : id === 'people' ? 'health.tab.people' : 'health.tab.environments')}
-              {id === 'alerts' && openCount > 0 && <Badge tone="danger">{openCount}</Badge>}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {enabled && profile && tab === 'alerts' && <MetricAlertsPanel profileId={profile.id} />}
-      {enabled && profile && tab === 'metrics' && <MetricsPanel key={profile.id} profileId={profile.id} onOpenSettings={onOpenSettings} onOpenAlerts={() => setTab('alerts')} onInvestigate={(draft) => onInvestigate(draft, undefined)} onLookupPerson={lookupPerson} onOpenFlowMap={onOpenFlowMap} />}
-      {enabled && profile && tab === 'people' && <PeoplePanel key={profile.id} profileId={profile.id} request={personRequest} onConsumed={() => setPersonRequest(null)} onOpenSettings={onOpenSettings} onInvestigate={(draft) => onInvestigate(draft, undefined)} />}
-
-      {tab === 'environments' && (
-        <>
+  // The one status-and-refresh cluster at the right of the tabs speaks of the open tab's data.
+  const status = healthHeaderStatus({
+    tab,
+    healthDemo: view?.state === 'demo',
+    ...(view?.updatedAt !== undefined ? { healthUpdatedAt: view.updatedAt } : {}),
+    hasEnvironments: environments.length > 0,
+    ...(metrics.view ? { metricsDemo: metrics.view.demo, ...(metrics.view.updatedAt !== undefined ? { metricsUpdatedAt: metrics.view.updatedAt } : {}) } : {}),
+    ...(alertsView?.updatedAt !== undefined ? { alertsUpdatedAt: alertsView.updatedAt } : {})
+  })
+  const refreshOf = { health: { run: refresh, busy: loading }, alerts: { run: alerts.refresh, busy: alerts.loading }, metrics: { run: metrics.refresh, busy: metrics.loading }, none: { run: undefined, busy: false } }[status.refresh]
+  const tabs = enabled ? profile : undefined
+  const header = (
+    <PageHeader
+      title={t('nav.health')}
+      titleSlot={tabs !== undefined ? <HealthTabs openAlerts={openCount} /> : undefined}
+      status={tabs !== undefined ? <HealthStatus status={status} /> : undefined}
+      refresh={tabs !== undefined ? <HealthRefresh status={status} busy={refreshOf.busy} onRefresh={refreshOf.run} /> : undefined}
+      testId="health-header"
+    />
+  )
+  // Every panel starts with its own controls: the panel itself takes no Tab stop (Radix gives it one).
+  const panelClass = 'flex min-w-0 flex-col gap-4'
+  const environmentsBody = (
+    <>
 
       {error && (
         <div role="alert" className="flex items-center gap-3 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3">
@@ -246,29 +233,24 @@ export function HealthScreen({ profile, projectFolders, onOpenSettings, onOpenFl
       {current && (
         <>
           <div className="flex flex-wrap items-center gap-2" data-testid="health-toolbar">
-            <div role="tablist" aria-label={t('health.environments')} className="inline-flex rounded-[9px] border border-border bg-surface-raised p-0.5">
-              {environments.map((e) => {
-                const active = e.id === current.id
-                return (
-                  <button
-                    key={e.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    title={t(HEALTH_LABEL[e.snapshot.state])}
-                    onClick={() => setSelected(e.id)}
-                    className={cn(
-                      'inline-flex h-[26px] items-center gap-1.5 rounded-[7px] px-2.5 text-[12.5px] whitespace-nowrap transition-colors',
-                      active ? 'bg-accent-soft font-semibold text-text' : 'text-muted hover:text-text'
-                    )}
-                  >
+            <SegmentedControl
+              label={t('health.environments')}
+              value={current.id}
+              onChange={setSelected}
+              testId="health-environments"
+              options={environments.map((e) => ({
+                value: e.id,
+                label: e.name,
+                // The dot is the state at a glance; its word is the tooltip, and part of the radio's name for a screen reader.
+                icon: (
+                  <>
                     <StateDot tone={HEALTH_TONE[e.snapshot.state]} />
-                    {e.name}
                     <span className="sr-only">{t(HEALTH_LABEL[e.snapshot.state])}</span>
-                  </button>
-                )
-              })}
-            </div>
+                  </>
+                ),
+                tooltip: t(HEALTH_LABEL[e.snapshot.state])
+              }))}
+            />
             <span className="ml-1.5 min-w-0 truncate text-xs text-subtle" data-testid="health-summary">
               {[tn('health.board.services', services.length), tn('health.board.favoriteCount', favoriteCount), t('health.board.window', { hours: current.errorWindowHours })].join(' · ')}
             </span>
@@ -334,8 +316,34 @@ export function HealthScreen({ profile, projectFolders, onOpenSettings, onOpenFl
           )}
         </>
       )}
-        </>
-      )}
-    </div>
+    </>
+  )
+  if (tabs === undefined) {
+    return (
+      <PageFrame>
+        {header}
+        {environmentsBody}
+      </PageFrame>
+    )
+  }
+  return (
+    <PageFrame>
+      {/* The tabs live in the header and their panels under it: one Root around both. */}
+      <RTabs.Root value={tab} onValueChange={(v) => setTab(v as HealthTab)} className="contents">
+        {header}
+        <RTabs.Content value="environments" tabIndex={-1} className={panelClass}>
+          {environmentsBody}
+        </RTabs.Content>
+        <RTabs.Content value="alerts" tabIndex={-1} className={panelClass}>
+          <MetricAlertsPanel profileId={tabs.id} />
+        </RTabs.Content>
+        <RTabs.Content value="metrics" tabIndex={-1} className={panelClass}>
+          <MetricsPanel key={tabs.id} profileId={tabs.id} metrics={metrics} onOpenSettings={onOpenSettings} onOpenAlerts={() => setTab('alerts')} onInvestigate={(draft) => onInvestigate(draft, undefined)} onLookupPerson={lookupPerson} onOpenFlowMap={onOpenFlowMap} />
+        </RTabs.Content>
+        <RTabs.Content value="people" tabIndex={-1} className={panelClass}>
+          <PeoplePanel key={tabs.id} profileId={tabs.id} request={personRequest} onConsumed={() => setPersonRequest(null)} onOpenSettings={onOpenSettings} onInvestigate={(draft) => onInvestigate(draft, undefined)} />
+        </RTabs.Content>
+      </RTabs.Root>
+    </PageFrame>
   )
 }

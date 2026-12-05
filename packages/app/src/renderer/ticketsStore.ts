@@ -74,6 +74,11 @@ function start(): void {
   }, TICK_MS)
 }
 
+/** A profile's tickets as last read; never reads (the command palette lists what the screens already loaded). */
+export function cachedTickets(profileId: string): Ticket[] {
+  return state[profileId]?.tickets ?? []
+}
+
 /** Stops the polling (tests). */
 export function stopTicketsPolling(): void {
   if (timer) clearInterval(timer)

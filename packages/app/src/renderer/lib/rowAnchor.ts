@@ -9,6 +9,25 @@ export function scrollParentOf(el: HTMLElement): Element | null {
   return document.scrollingElement
 }
 
+/** The minimum of an element `scrollAreaOf` walks: its parent and its box. */
+interface AreaNode {
+  parentElement: AreaNode | null
+  getBoundingClientRect(): { top: number }
+}
+
+/**
+ * The screen's scrolling area around `el`: the nearest ancestor whose `overflow-y` is `auto` or
+ * `scroll`, whether or not it overflows right now (a page that fits in the window still has its
+ * scroller under the top bar). `null` when there is none: the sheet then starts at the top.
+ */
+export function scrollAreaOf<T extends AreaNode>(el: T, overflowY: (node: T) => string): T | null {
+  for (let n = el.parentElement as T | null; n; n = n.parentElement as T | null) {
+    const o = overflowY(n)
+    if (o === 'auto' || o === 'scroll') return n
+  }
+  return null
+}
+
 /**
  * For a table whose rows open: keeps the row a press opened where it was on screen. Opening it
  * closes another one, and when that one was above, everything under it moves up; the page then

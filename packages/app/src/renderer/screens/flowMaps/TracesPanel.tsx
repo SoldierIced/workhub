@@ -4,13 +4,12 @@ import { FLOW_TRACE_SORTS, flowPartLabel, formatMs, type FlowMap, type FlowPartR
 import type { FlowTraceLogsResult, FlowTraceResult, FlowTracesResult } from '@shared/health-api'
 import { Badge, Button, IconButton, Spinner } from '../../components/atoms'
 import { HBar, seriesColor, TONE_COLOR } from '../../components/molecules/charts'
-import { CopyButton } from '../../components/molecules'
+import { CopyButton, SegmentedControl } from '../../components/molecules'
 import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../lib/errorText'
 import { pressable } from '../../lib/pressable'
 import { useRowAnchor } from '../../lib/rowAnchor'
-import { Segmented } from './Segmented'
 
 export interface TracesPanelProps {
   map: FlowMap
@@ -64,7 +63,7 @@ export function TracesPanel({ map, hours, list, selectedId, selected, loadingTra
   return (
     <div className="flex flex-col gap-2.5" data-testid="flow-traces">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Segmented label={t('flowMaps.traces.title')} value={sort} onChange={setSort} options={FLOW_TRACE_SORTS.map((s) => ({ value: s, label: t(`flowMaps.traces.sort.${s}`) }))} />
+        <SegmentedControl<FlowTraceSort> size="sm" label={t('flowMaps.traces.title')} value={sort} onChange={setSort} options={FLOW_TRACE_SORTS.map((s) => ({ value: s, label: t(`flowMaps.traces.sort.${s}`) }))} />
         {traces && traces.length > 0 && (
           <span className="text-xs text-muted" data-testid="flow-traces-summary">
             {tn('flowMaps.exec.count', traces.length)} · {t('flowMaps.exec.window', { hours })}

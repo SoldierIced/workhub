@@ -37,9 +37,10 @@ import { CampaignsRow } from './CampaignsRow'
 import type { FunnelReasonData } from './FunnelCharts'
 import { MetricGrid } from './MetricGrid'
 import { MetricList } from './MetricList'
-import { Switch, type MetricsLayout } from './MetricsPanel'
+import type { MetricsLayout } from './MetricsPanel'
 import type { TrendSplit } from './TrendCard'
 import { ViewFunnelCard } from './ViewFunnelCard'
+import { SegmentedControl } from '../../components/molecules'
 
 type Reason = MetricViewFunnel['reasons'][number]
 
@@ -94,11 +95,11 @@ export interface ViewDashboardProps {
 }
 
 /**
- * Health → Metrics with a view chosen: what a product team reads first. A summary to share (the
- * day in plain words, "out of every 100" of the funnel's main reason and a cell per metric, or the
- * table; copy it or save it as a picture), the funnel as columns, rings or a flow, and the
- * campaigns. Yesterday or the last 7 days; a cell opens in place to show a metric over 7, 30 or 90
- * days of what is stored.
+ * Health → Metrics with a view chosen: what a product team reads first. A summary to share (a cell
+ * per metric, or the table, first; then the day in plain words beside "out of every 100" of the
+ * funnel's main reason; copy it or save it as a picture), the funnel as columns, rings or a flow,
+ * and the campaigns. Yesterday or the last 7 days; a cell opens its metric in a side sheet, over 7,
+ * 30 or 90 days of what is stored, so nothing on the page moves.
  */
 export function ViewDashboard({ profileId, view, layout = 'cards', alertsOf, onOpenAlerts, onLook, onInvestigate, rows, hasCampaignSource = false, onOpenSettings, now = Date.now() }: ViewDashboardProps) {
   const { t, locale, formatDate } = useI18n()
@@ -237,10 +238,10 @@ interface SummaryCardProps {
 }
 
 /**
- * The section to share: the day in plain words (the key numbers in bold) with "out of every 100" of
- * the funnel's main reason beside it, then a cell per metric of the view (or the table). Copy text
- * copies the words; Save as image saves this section as a picture, with a cell collapsed and the
- * cells' buttons hidden.
+ * The section to share: a cell per metric of the view (or the table) first, then the day in plain
+ * words (the key numbers in bold) with "out of every 100" of the funnel's main reason beside it.
+ * Copy text copies the words; Save as image saves this section as a picture, with the metric sheet
+ * closed and the cells' buttons hidden.
  */
 function SummaryCard({ title, when, content, range, onRange, imageName, loadingReasons, main, children }: SummaryCardProps) {
   const { t } = useI18n()
@@ -270,10 +271,10 @@ function SummaryCard({ title, when, content, range, onRange, imageName, loadingR
   }
   const waffle = main?.shares && main.shares.length > 0 ? main : undefined
   return (
-    <section ref={card} className={cn('flex min-w-0 flex-col gap-4 rounded-[12px] border border-border bg-surface px-5 py-4', capturing && '[&_[data-capture-hide]]:invisible')} data-capturing={capturing} data-testid="dashboard-summary" aria-labelledby="dashboard-summary-title">
+    <section ref={card} className={cn('flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface px-5 py-4', capturing && '[&_[data-capture-hide]]:invisible')} data-capturing={capturing} data-testid="dashboard-summary" aria-labelledby="dashboard-summary-title">
       <header className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
-          <h3 id="dashboard-summary-title" className="text-[15px] font-semibold text-text">
+          <h3 id="dashboard-summary-title" className="text-md font-semibold text-text">
             {title}
           </h3>
           <p className="text-xs text-muted" data-testid="dashboard-summary-when">
@@ -281,14 +282,16 @@ function SummaryCard({ title, when, content, range, onRange, imageName, loadingR
           </p>
         </div>
         <div className={cn('flex flex-wrap items-center gap-2', capturing && 'invisible')}>
-          <Switch label={t('metrics.dash.range')} value={range} options={DASHBOARD_RANGES.map((r) => ({ value: r, text: t(r === 'yesterday' ? 'metrics.dash.range.yesterday' : 'metrics.dash.range.week') }))} onChange={onRange} testId="dashboard-range" />
+          <SegmentedControl<DashboardRange> label={t('metrics.dash.range')} value={range} options={DASHBOARD_RANGES.map((r) => ({ value: r, label: t(r === 'yesterday' ? 'metrics.dash.range.yesterday' : 'metrics.dash.range.week') }))} onChange={onRange} testId="dashboard-range" />
           <CopyButton label={t('metrics.summary.copy')} text={() => summaryText(`${title} · ${when}`, summaryLines(content))} />
           <Button size="sm" variant="secondary" icon={capturing ? <Spinner /> : <ImageDown className="size-3.5" aria-hidden />} disabled={capturing} onClick={() => void save()} data-testid="dashboard-save-image">
             {t('metrics.summary.saveImage')}
           </Button>
         </div>
       </header>
-      <div className="grid min-w-0 gap-x-10 gap-y-4 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-start">
+      {/* Numbers first: the metrics right under the header, then the day in words beside "out of every 100". */}
+      {children(capturing)}
+      <div className="grid min-w-0 gap-x-10 gap-y-4 border-t border-border pt-4 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-start" data-testid="dashboard-summary-words">
         <div className="flex max-w-[62ch] flex-col gap-2" data-testid="dashboard-summary-text">
           <SummaryBody content={content} />
           {loadingReasons && (
@@ -300,8 +303,7 @@ function SummaryCard({ title, when, content, range, onRange, imageName, loadingR
         </div>
         {waffle && <Waffle reason={waffle} />}
       </div>
-      {children(capturing)}
-      <p className="text-[11px] text-subtle">{t('metrics.summary.how')}</p>
+      <p className="text-xs text-subtle">{t('metrics.summary.how')}</p>
       {saved && (
         <p role="status" className={cn('break-all text-xs', saved.ok ? 'text-muted' : 'text-danger')} data-testid="dashboard-save-result">
           {saved.text}
@@ -331,18 +333,18 @@ function Phrase({ text }: { text: string }) {
 function SummaryBody({ content }: { content: SummaryContent }) {
   if (content.kind === 'sentence') {
     return (
-      <p className="text-[20px] leading-[1.5] tracking-[-0.012em] text-text" data-testid="summary-sentence">
+      <p className="text-xl leading-[1.5] tracking-[-0.012em] text-text" data-testid="summary-sentence">
         <Phrase text={content.text} />
       </p>
     )
   }
-  if (content.kind === 'empty') return <p className="text-[14px] text-muted">{content.text}</p>
+  if (content.kind === 'empty') return <p className="text-md text-muted">{content.text}</p>
   return (
     <ul className="flex flex-col gap-2.5" data-testid="summary-rows">
       {content.rows.map((row) => {
         const Icon = ROW_ICON[row.icon]
         return (
-          <li key={row.key} className="flex items-start gap-3 text-[15px] leading-[1.45] text-text" data-testid="summary-row" data-tone={row.tone}>
+          <li key={row.key} className="flex items-start gap-3 text-md leading-[1.45] text-text" data-testid="summary-row" data-tone={row.tone}>
             <span className={cn('mt-[1px] flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-hover', TONE_CLASS[row.tone])}>
               <Icon className="size-3.5" aria-hidden />
             </span>
@@ -373,7 +375,7 @@ function Waffle({ reason }: { reason: FunnelReasonData }) {
   return (
     <div className="flex min-w-0 flex-col gap-2" data-testid="dashboard-waffle">
       <div>
-        <h4 className="text-[13.5px] font-semibold text-text">{t('metrics.waffle.title', { metric: reason.metricLabel })}</h4>
+        <h4 className="text-base font-semibold text-text">{t('metrics.waffle.title', { metric: reason.metricLabel })}</h4>
         <p className="text-xs text-muted">{reason.split}</p>
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-5">

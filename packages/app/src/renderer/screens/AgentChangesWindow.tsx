@@ -2,14 +2,12 @@ import { Bot } from 'lucide-react'
 import { useState } from 'react'
 import type { AgentChange, AgentChangeAnswer } from '@shared/agent-changes-api'
 import { Badge, Button, TooltipProvider } from '../components/atoms'
-import { EmptyState } from '../components/molecules'
+import { EmptyState, useCloseOnEscape, WindowHeader } from '../components/molecules'
 import { useAgentChanges } from '../chatStore'
 import { I18nProvider, useI18n } from '../i18n/I18nProvider'
 import type { MessageKey } from '../i18n/translate'
 import { changeValue, readableValue, shortValue, shownFields, type ValueWords } from '../lib/agentChanges'
-import { cn } from '../lib/cn'
 import { errorText } from '../lib/errorText'
-import { usePlatform } from '../lib/platform'
 import { relativeTime } from '../lib/tickets'
 import { useNow } from '../lib/usage'
 
@@ -41,15 +39,11 @@ const FAILURE: Record<Exclude<AgentChangeAnswer, { ok: true }>['error'], Message
  * reviewed elsewhere leaves it at once.
  */
 export function AgentChangesWindow() {
-  const platform = usePlatform()
   return (
     <I18nProvider>
       <TooltipProvider>
         <div className="flex h-full flex-col bg-bg">
-          <div className={cn('drag-region h-10 shrink-0', platform === 'mac' ? 'pl-20' : 'pr-36')} />
-          <main className="mx-auto min-h-0 w-full max-w-4xl flex-1 overflow-y-auto px-6 pb-6" data-testid="agent-changes-window">
-            <Live />
-          </main>
+          <Live />
         </div>
       </TooltipProvider>
     </I18nProvider>
@@ -57,14 +51,27 @@ export function AgentChangesWindow() {
 }
 
 function Live() {
+  const { t, tn } = useI18n()
   const changes = useAgentChanges()
   const now = useNow()
-  return <AgentChangesList changes={changes} now={now} />
+  useCloseOnEscape(() => window.close())
+  return (
+    <>
+      <WindowHeader title={t('agentChanges.title')} testId="agent-changes-window-header">
+        {changes.length > 0 && <span className="ml-auto shrink-0 text-sm tabular-nums text-muted">{tn('agentChanges.count', changes.length)}</span>}
+      </WindowHeader>
+      <main className="min-h-0 w-full flex-1 overflow-y-auto" data-testid="agent-changes-window">
+        <div className="mx-auto w-full max-w-4xl px-6 pt-4 pb-6">
+          <AgentChangesList changes={changes} now={now} />
+        </div>
+      </main>
+    </>
+  )
 }
 
-/** The changes waiting for review, newest first, each with Revert and Keep and its last error. */
+/** The changes waiting for review, newest first, each with Revert and Keep and its last error; the window's bar names the list and counts it. */
 export function AgentChangesList({ changes, now }: { changes: readonly AgentChange[]; now: number }) {
-  const { t, tn } = useI18n()
+  const { t } = useI18n()
   const [busy, setBusy] = useState<string | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const answer = async (c: AgentChange, revert: boolean) => {
@@ -80,11 +87,6 @@ export function AgentChangesList({ changes, now }: { changes: readonly AgentChan
   }
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-2">
-        <Bot className="size-5 shrink-0 text-accent" aria-hidden />
-        <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">{t('agentChanges.title')}</h1>
-        {changes.length > 0 && <span className="text-sm tabular-nums text-muted">{tn('agentChanges.count', changes.length)}</span>}
-      </div>
       {changes.length === 0 ? (
         <EmptyState icon={<Bot className="size-5" aria-hidden />} title={t('agentChanges.window.empty')} description={t('agentChanges.window.emptyHint')} />
       ) : (
@@ -115,7 +117,7 @@ function AgentChangeRow({ change: c, now, busy, error, onKeep, onRevert }: { cha
     )
   }
   return (
-    <li data-testid="agent-change" data-kind={c.kind} className="flex flex-col gap-1.5 rounded-[10px] border border-border bg-surface px-3 py-2.5 text-sm shadow-sm">
+    <li data-testid="agent-change" data-kind={c.kind} className="flex flex-col gap-1.5 rounded-lg border border-border bg-surface px-3 py-2.5 text-sm shadow-sm">
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge tone="neutral">{t(KIND[c.kind])}</Badge>
         <span className="min-w-0 flex-1 truncate font-semibold" title={c.object.name}>
@@ -157,7 +159,8 @@ function AgentChangeRow({ change: c, now, busy, error, onKeep, onRevert }: { cha
         <Button size="sm" variant="ghost" disabled={busy} data-testid="agent-change-revert" onClick={onRevert}>
           {t('agentChanges.revert')}
         </Button>
-        <Button size="sm" variant="primary" disabled={busy} data-testid="agent-change-keep" onClick={onKeep}>
+        {/* Secondary: every row has a Keep, and a window holds at most one filled button. */}
+        <Button size="sm" disabled={busy} data-testid="agent-change-keep" onClick={onKeep}>
           {t('agentChanges.keep')}
         </Button>
       </div>

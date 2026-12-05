@@ -123,19 +123,22 @@ terminal's output to the screen in batches of about one frame, so a command that
   moving what you are reading. The conversation follows new output while you are at its bottom;
   scroll up while the agent writes and **Jump to latest** takes you back down.
 - **Copy**: under each message of yours and each reply, next to its time.
-- **Find in the conversation**: **⌘/Ctrl+F** (View → **Find in Conversation**) opens a find bar over
-  the chat. It ignores case, shows which match you are on (**3 of 12**), and **Return** /
+- **Find in the conversation**: **⌘/Ctrl+F** (View → **Find in Conversation**), or the search
+  button in the session bar (in **More** when the bar is narrow), opens a find bar over the chat. It ignores case, shows which match you are on (**3 of 12**), and **Return** /
   **Shift+Return** or the arrows go to the next and previous match, wrapping around at the ends.
   Matches are highlighted and the chat scrolls to the current one. It searches your messages, the
   replies, errors and the names of tool calls, not collapsed thinking or tool output. **Esc** closes
-  the bar. It works in the App view; the Terminal and Shell views are not searched.
+  the bar. It works in the App view; the Terminal and Shell views are not searched. A stopped
+  session reopened from the sidebar replays its history into the chat, so that is searchable too. To
+  find a message in any open session, type a few of its words in the command palette (⌘/Ctrl+K):
+  picking it opens the session with the find bar on those words.
 - **Listen**: next to **Copy** under each agent message. A short message (under about 400
   characters once code, links and formatting are left out) is read aloud as it is. A longer one is
   first summarized into a few spoken sentences, in the message's language, by a small Claude model
   (**haiku** by default, **Settings → General → Voice → Model to summarize before reading**) on the session's Claude
   account (Claude's default account for other agents). Each summary is one small paid query that
   spends a few hundred to a few thousand tokens of that account; it is not counted in the
-  token spend on Home. While it summarizes, the button shows a spinner (click to cancel); while it
+  token spend by folder. While it summarizes, the button shows a spinner (click to cancel); while it
   reads, click it to **Pause** and again to **Resume**, and **Stop listening** ends it. One thing
   is read at a time: starting another message stops the current one. If the summary fails (no
   Claude login, a limit reached, a timeout after about 45 seconds), a warning says so and the
@@ -181,18 +184,21 @@ The bar at the top of a session reads, from left to right:
 - The state as a badge with its time: **Ready · 4 min ago**, **Working · 2 min**, **Needs you**,
   **Stopped**, **Error**.
 - The git branch, when the session has one.
+- **Board** (**Boards (n)**), only when the chat sent a live board: it opens the board over the
+  chat, above the message box. It comes first among the controls, so when a board arrives the
+  switch and the buttons after it stay where they were. See [Live boards](live-boards.md).
 - The **Chat / Terminal / Shell** switch (only the views that session has).
 - **Changes**, with the lines added and removed when Workhub knows them, opens the local review.
   **Create PR** appears when the branch is pushed, has commits and no open pull request; it opens
   the form in the monitor.
 - **Stop**, only while the agent is working.
-- **Board** (**Boards (n)**), only when the chat sent a live board: it unfolds the board beside the
-  chat. See [Live boards](live-boards.md).
 - **⋯** (More) holds the rest: the account, the agent's mode and the folder, **Files**,
   **Review before PR**, **Continue elsewhere**, **Stop** while the agent is idle, and, on a
   narrow window, whatever did not fit the row (the branch, **Create PR**).
 - The panel button at the right end (**Hide the monitor**, ⇧⌘M) folds the side panel away and
-  brings it back; its icon shows whether the panel is open.
+  brings it back; its icon shows whether the panel is open. When the chat would be narrower than
+  560 px, the panel folds by itself and comes back when the window has room; see
+  [Monitor](monitor.md).
 
 The Slack threads that wake the session show as a small badge with their count next to the state.
 On a narrow window the bar folds level by level (the switch and **Board** to icons, **Create PR** into **⋯**,
@@ -285,13 +291,22 @@ close**.
 
 **Open in New Window** (session menu, **File → Open Session in New Window**, ⌘/Ctrl+Shift+N) moves
 a session to its own window. The main window shows "This session is in its own window" with **Show
-Window**; closing that window, or **Move to Main Window** there, brings it back. Sub-agents can also
-be opened in a new window.
+Window**; closing that window, or **Move to Main Window** there, brings it back. The window's bar
+shows the session's name and its folder. **Esc** closes it too, except while the agent works, when
+Esc interrupts it. Sub-agents can also be opened in a new window; a sub-agent's window also closes
+with Esc.
 
 Every window shows the whole chat of a running session, including messages sent from another
 window or a paired phone, and a window that reloads (by itself after a crash, or with **Reload**)
 gets its chats back. Workhub keeps the latest part of each chat for this; a very long chat starts
 with "Earlier messages are not shown", and the full conversation stays in History.
+
+## Sessions with none picked
+
+**Sessions** (⌘0) with no session picked points at the sidebar. With the sidebar hidden (⇧⌘S) it
+lists the sessions right there instead, in the sidebar's order, each with its agent, name, folder
+and state: click one to open it (Tab reaches the list, ↑ and ↓ move between its rows). **New session** starts one, as the
+top bar's **New** does.
 
 ## The sidebar
 
@@ -305,8 +320,9 @@ with "Earlier messages are not shown", and the full conversation stays in Histor
 - **From the keyboard**: **⌘/Ctrl+Alt+↓** and **⌘/Ctrl+Alt+↑** show the next and previous session
   in sidebar order, and **⌘/Ctrl+J** jumps to the next session that needs you (**Needs an answer**,
   **Ready to review** or **Error**), cycling through them. **⌘/Ctrl+K** opens the command palette:
-  type part of a session's name, folder or state, a screen, **New session** or a Settings section
-  or setting, and press Return.
+  type part of a session's name, folder or state, a few words of a message, a screen, **New
+  session**, a setting, a pull request or a ticket, and press Return (see
+  [The command palette](keyboard-shortcuts.md#the-command-palette)).
 - **Groups**: **New group** creates a folder of sessions. Drag a session onto a group or onto
   another session to move it; drag groups to reorder them. The row menu has **Move up** and **Move
   down** (Alt+↑ and Alt+↓), **Move to group**, **Take out of group**, and for groups **Rename

@@ -1,16 +1,26 @@
-import { ArrowRight, Ticket as TicketIcon } from 'lucide-react'
 import { sessionsForTicket, ticketsInProgress, type Ticket } from '@workhub/core'
 import type { TicketsStatus } from '@shared/tickets-api'
 import { useI18n } from '../../i18n/I18nProvider'
+import type { MessageKey } from '../../i18n/translate'
 import { keyColumnChars, keyProviders, sessionRefs } from '../../lib/tickets'
 import type { SessionData } from '../../store'
-import { Button } from '../atoms/Button'
 import { Spinner } from '../atoms/Spinner'
-import { Card, CardBody, CardHeader } from '../molecules/Card'
 import { EmptyState } from '../molecules/EmptyState'
+import { HomeCard, HomeCardLink, HomeNote } from '../molecules/HomeCard'
 import { TicketRow } from '../molecules/TicketRow'
 
 const SHOWN = 6
+
+/** Whether the tracker answered (or shows its demo tickets). */
+export function ticketsLive(status: TicketsStatus | undefined): boolean {
+  return status?.state === 'ready' || status?.state === 'demo'
+}
+
+/** The card's count: "4 of 6 in progress". Also shown in the hidden cards' line. */
+export function ticketsCount(status: TicketsStatus | undefined, tickets: readonly Ticket[], t: (key: MessageKey, params?: Record<string, string | number>) => string): string | undefined {
+  if (!ticketsLive(status) || tickets.length === 0) return undefined
+  return t('home.cards.ticketsCount', { count: ticketsInProgress(tickets).length, total: tickets.length })
+}
 
 /** Home's "Tickets" card: my tickets, those in progress first, from the profile's tracker. */
 export function HomeTicketsCard(props: {
@@ -25,59 +35,47 @@ export function HomeTicketsCard(props: {
 }) {
   const { t, tn } = useI18n()
   const { profileId, status, tickets, loading, error, sessions } = props
-  const live = status?.state === 'ready' || status?.state === 'demo'
+  const live = ticketsLive(status)
   const refs = sessionRefs(sessions)
   const providers = keyProviders(status)
   const ordered = [...ticketsInProgress(tickets), ...tickets.filter((x) => x.category !== 'inProgress')]
+  const shown = ordered.slice(0, SHOWN)
 
   return (
-    <Card>
-      <CardHeader
-        title={t('home.tickets')}
-        icon={<TicketIcon className="size-4" aria-hidden />}
-        meta={live && tickets.length > 0 ? tn('home.ticketsAssigned', tickets.length) : undefined}
-        actions={loading ? <Spinner className="size-3.5" /> : undefined}
-      />
-      <CardBody className="px-2">
-        {!live ? (
-          <div className="mx-2 flex items-center justify-between gap-3 rounded-md bg-surface-hover/60 px-3 py-2.5 text-sm">
-            <span className="text-muted">{status?.state === 'incomplete' ? t('tickets.incomplete') : t('home.notConnected.tracker')}</span>
-            <Button size="sm" variant="ghost" className="text-accent hover:text-accent" onClick={props.onOpenSettings}>
-              {t('home.openSettings')}
-              <ArrowRight className="size-3.5" aria-hidden />
-            </Button>
-          </div>
-        ) : error && tickets.length === 0 ? (
-          <p role="alert" className="px-3 text-sm text-danger">
-            {t('home.ticketsError')}: {error}
-          </p>
-        ) : tickets.length === 0 ? (
-          <EmptyState compact title={t('home.ticketsEmpty')} />
-        ) : (
-          <>
-            <ul className="flex flex-col">
-              {ordered.slice(0, SHOWN).map((ticket) => (
-                <li key={ticket.key}>
-                  <TicketRow
-                    ticket={ticket}
-                    keyChars={keyColumnChars(ordered.slice(0, SHOWN))}
-                    sessionCount={sessionsForTicket(ticket.key, refs, providers).length}
-                    onOpen={() => profileId && void window.hub.tickets.openWindow(profileId, ticket.key)}
-                  />
-                </li>
-              ))}
-            </ul>
-            {tickets.length > SHOWN && (
-              <div className="px-2 pt-1">
-                <Button size="sm" variant="ghost" className="text-accent hover:text-accent" onClick={props.onViewAll}>
-                  {t('home.ticketsViewAll')}
-                  <ArrowRight className="size-3.5" aria-hidden />
-                </Button>
-              </div>
-            )}
-          </>
-        )}
-      </CardBody>
-    </Card>
+    <HomeCard
+      title={t('home.tickets')}
+      detail={ticketsCount(status, tickets, t)}
+      trailing={
+        <>
+          {loading && <Spinner className="size-3.5" />}
+          {live && <HomeCardLink label={t('home.cards.viewAll')} onClick={props.onViewAll} />}
+        </>
+      }
+      data-testid="home-tickets"
+    >
+      {!live ? (
+        <HomeNote text={status?.state === 'incomplete' ? t('tickets.incomplete') : t('home.notConnected.tracker')} actionLabel={t('home.openSettings')} onAction={props.onOpenSettings} />
+      ) : error && tickets.length === 0 ? (
+        <p role="alert" className="text-sm text-danger">
+          {t('home.ticketsError')}: {error}
+        </p>
+      ) : tickets.length === 0 ? (
+        <EmptyState compact title={t('home.ticketsEmpty')} />
+      ) : (
+        <ul className="-mx-1.5 flex flex-col">
+          {shown.map((ticket) => (
+            <li key={ticket.key}>
+              <TicketRow
+                ticket={ticket}
+                keyChars={keyColumnChars(shown)}
+                sessionCount={sessionsForTicket(ticket.key, refs, providers).length}
+                onOpen={() => profileId && void window.hub.tickets.openWindow(profileId, ticket.key)}
+              />
+            </li>
+          ))}
+          {tickets.length > SHOWN && <li className="px-1.5 pt-1 text-xs text-subtle">{tn('home.more', tickets.length - SHOWN)}</li>}
+        </ul>
+      )}
+    </HomeCard>
   )
 }

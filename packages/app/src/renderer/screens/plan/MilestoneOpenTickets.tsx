@@ -1,12 +1,17 @@
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight, Ticket } from 'lucide-react'
 import { useState } from 'react'
 import { openTicketsAt, type MilestoneOpenTickets, type MilestoneStatusKind } from '@workhub/core'
-import { Badge, Button } from '../../components/atoms'
+import { Badge, Button, Tooltip } from '../../components/atoms'
 import { useI18n } from '../../i18n/I18nProvider'
-import { explainsBehind, openTicketsHidden, openTicketsSummary, OPEN_FLAG_LABEL, OPEN_FLAG_TONE } from '../../lib/planner'
+import { cn } from '../../lib/cn'
+import { explainsBehind, openTicketsHidden, openTicketsSummary, OPEN_FLAG_LABEL } from '../../lib/planner'
 import { relativeTime } from '../../lib/pullRequests'
 
-/** The list of open tickets: key and title (opens the ticket), status, owner, last update, and a badge per flag. */
+/**
+ * The list of open tickets, one line each: key and title (opens the ticket; it gives way first),
+ * the owner, or "No owner" in the warning colour, and the status. The other flags and the last
+ * update are in the title's tooltip (and read with it), so a narrow sheet keeps one line per ticket.
+ */
 export function OpenTicketsList({ open: counted, profileId, name, now = Date.now() }: { open: MilestoneOpenTickets; profileId: string; name: string; now?: number }) {
   const { t, tn, locale } = useI18n()
   // "No movement" is worked out now, from the same clock as "updated ... ago", not as of the count.
@@ -14,36 +19,40 @@ export function OpenTicketsList({ open: counted, profileId, name, now = Date.now
   const hidden = openTicketsHidden(open)
   return (
     <div className="flex flex-col gap-1" data-testid="milestone-open-tickets">
-      <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+      <ul className="flex flex-col">
         {open.tickets.map((k) => {
           const label = k.title && k.title !== k.key ? `${k.key} · ${k.title}` : k.key
+          const unassigned = k.flags.includes('unassigned')
+          const owner = unassigned ? t(OPEN_FLAG_LABEL.unassigned) : typeof k.assignee === 'string' ? k.assignee : null
+          const more = [...k.flags.filter((f) => f !== 'unassigned').map((f) => t(OPEN_FLAG_LABEL[f])), ...(k.updatedAt !== undefined ? [t('planner.open.updated', { time: relativeTime(k.updatedAt, now, locale) })] : [])]
+          const name = (
+            <>
+              {label}
+              {more.length > 0 && <span className="sr-only"> · {more.join(' · ')}</span>}
+            </>
+          )
+          const details = (
+            <span className="flex max-w-80 flex-col gap-0.5">
+              <span className="break-words">{label}</span>
+              {more.length > 0 && <span className="text-xs text-muted">{more.join(' · ')}</span>}
+            </span>
+          )
           return (
-            <li key={k.key} className="flex flex-col gap-0.5 px-2.5 py-1.5" data-testid="milestone-open-ticket">
-              <div className="flex items-center gap-2">
+            <li key={k.key} className="flex min-h-7 items-center gap-2 py-0.5" data-testid="milestone-open-ticket">
+              <Ticket className="size-3.5 shrink-0 text-subtle" aria-hidden />
+              <Tooltip content={details} side="top" align="start">
                 {k.url ? (
-                  <button type="button" className="min-w-0 flex-1 truncate rounded-sm text-left font-mono text-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40" title={label} onClick={() => window.hub.openExternal(k.url!, profileId)}>
-                    {label}
+                  <button type="button" className="min-w-0 flex-1 truncate rounded-sm text-left font-mono text-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40" onClick={() => window.hub.openExternal(k.url!, profileId)}>
+                    {name}
                   </button>
                 ) : (
-                  <span className="min-w-0 flex-1 truncate font-mono text-sm" title={label}>
-                    {label}
-                  </span>
+                  <span className="min-w-0 flex-1 truncate font-mono text-sm">{name}</span>
                 )}
-                {k.flags.map((f) => (
-                  <Badge key={f} tone={OPEN_FLAG_TONE[f]} className="shrink-0">
-                    {t(OPEN_FLAG_LABEL[f])}
-                  </Badge>
-                ))}
-                <Badge tone="neutral" className="max-w-[10rem] shrink-0 truncate">
-                  {k.status}
-                </Badge>
-              </div>
-              {(typeof k.assignee === 'string' || k.updatedAt !== undefined) && (
-                <p className="flex flex-wrap gap-x-2 text-xs text-subtle">
-                  {typeof k.assignee === 'string' && <span className="max-w-[16rem] truncate">{k.assignee}</span>}
-                  {k.updatedAt !== undefined && <span>{t('planner.open.updated', { time: relativeTime(k.updatedAt, now, locale) })}</span>}
-                </p>
-              )}
+              </Tooltip>
+              {owner && <span className={cn('max-w-36 shrink-0 truncate text-xs', unassigned ? 'text-warning' : 'text-subtle')}>{owner}</span>}
+              <Badge tone="neutral" className="max-w-32 shrink-0 truncate">
+                {k.status}
+              </Badge>
             </li>
           )
         })}

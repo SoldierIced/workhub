@@ -1,13 +1,14 @@
-import { CircleAlert, Plus } from 'lucide-react'
-import { memo, useEffect, useState } from 'react'
-import { sessionIdentity } from '@workhub/core'
+import { CircleAlert } from 'lucide-react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { EMPTY_SESSION_GROUPS, sessionIdentity } from '@workhub/core'
 import { terminalChannel } from '@shared/api'
-import { Button, Spinner } from '../components/atoms'
+import { Spinner } from '../components/atoms'
 import { ErrorBoundary } from '../components/ErrorBoundary'
-import { EmptyState } from '../components/molecules'
-import { BrandMark } from '../components/organisms'
 import { useI18n } from '../i18n/I18nProvider'
-import { usePrefs } from '../lib/prefs'
+import { requestOpen } from '../lib/continuity'
+import { SIZE_RANGES, usePrefs } from '../lib/prefs'
+import { listSessions, sidebarSessionOrder } from '../lib/sessionGroups'
+import { AI_REVIEW_PANEL_WIDTH, chatTooNarrow, monitorDragMax, monitorPanelWidth, reportMonitorRoom, useMonitorFold } from '../lib/sessionMonitorFold'
 import { useConfig } from '../configStore'
 import { cn } from '../lib/cn'
 import { useSession, type SessionData } from '../store'
@@ -18,6 +19,7 @@ import { useBoardPanelOpen } from '../lib/boardPanel'
 import { MonitorPanel } from './sessions/MonitorPanel'
 import { PendingSwitchBar } from './sessions/PendingSwitchBar'
 import { SessionHeader } from './sessions/SessionHeader'
+import { NoSessionPicked } from './sessions/SessionPicker'
 import { StallNotice } from './sessions/StallNotice'
 import { SessionRequestsBar } from './sessions/SessionRequestsBar'
 import { TerminalPane } from './sessions/TerminalPane'
@@ -32,8 +34,12 @@ export interface SessionsScreenProps {
 }
 
 export function SessionsScreen({ sessions, selectedId, visible, theme, onNewSession }: SessionsScreenProps) {
-  const { t } = useI18n()
+  const sidebarHidden = usePrefs().sidebarHidden
+  const config = useConfig()
+  const groups = config?.config.sessionGroups ?? EMPTY_SESSION_GROUPS
   const current = sessions.find((s) => s.view.id === selectedId)
+  // The sessions as the sidebar lists them, for the screen with none picked.
+  const ordered = useMemo(() => (current ? [] : sidebarSessionOrder(groups, listSessions(sessions))), [current, groups, sessions])
   return (
     <div className="flex h-full min-h-0 flex-col">
       {sessions.map((s) => (
@@ -43,20 +49,7 @@ export function SessionsScreen({ sessions, selectedId, visible, theme, onNewSess
           </ErrorBoundary>
         </div>
       ))}
-      {!current && (
-        <div className="flex flex-1 items-center justify-center p-8">
-          <EmptyState
-            icon={<BrandMark className="size-8" />}
-            title={sessions.length ? t('sessions.pick') : t('sessions.emptyTitle')}
-            description={t('sessions.emptyDescription')}
-            action={
-              <Button variant="primary" icon={<Plus className="size-4" aria-hidden />} onClick={onNewSession}>
-                {t('toolbar.newSession')}
-              </Button>
-            }
-          />
-        </div>
-      )}
+      {!current && <NoSessionPicked sessions={ordered} sidebarHidden={sidebarHidden} onNewSession={onNewSession} onOpen={requestOpen} />}
     </div>
   )
 }
@@ -75,11 +68,32 @@ const DockedSessionPane = memo(function DockedSessionPane({ row, visible, theme 
  * changes (or is shown or hidden), not each time the window renders: every open session stays
  * mounted, and re-rendering their chats on each sidebar click froze the window.
  */
-export const SessionPane = memo(function SessionPane({ data, visible, theme }: { data: SessionData; visible: boolean; theme: 'light' | 'dark' }) {
+export const SessionPane = memo(function SessionPane({ data, visible, theme, inWindow = false }: { data: SessionData; visible: boolean; theme: 'light' | 'dark'; inWindow?: boolean }) {
   const { t } = useI18n()
   const v = data.view
-  const monitorHidden = usePrefs().monitorHidden
+  const monitorWidth = usePrefs().monitorWidth
+  const monitor = useMonitorFold()
   const boardPanel = useBoardPanelOpen(v.id)
+  // The row the chat and the side panel share: the panel folds by itself when the chat would be too narrow beside it.
+  const row = useRef<HTMLDivElement>(null)
+  const [rowWidth, setRowWidth] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const el = row.current
+    if (!el) return
+    // A hidden pane measures 0: it keeps its last width.
+    const read = () => el.clientWidth > 0 && setRowWidth(el.clientWidth)
+    read()
+    const observer = new ResizeObserver(read)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  const hasMonitor = v.screens.includes('monitor')
+  const panelWidth = rowWidth === null ? 0 : hasMonitor ? monitorPanelWidth(monitorWidth, rowWidth, SIZE_RANGES.monitorWidth[0]) : AI_REVIEW_PANEL_WIDTH
+  const narrow = rowWidth !== null && chatTooNarrow(rowWidth, panelWidth)
+  // Only the pane on screen speaks for the window (its header's toggle and ⇧⌘M read it).
+  useLayoutEffect(() => {
+    if (visible && rowWidth !== null) reportMonitorRoom(narrow)
+  }, [visible, rowWidth, narrow])
   const config = useConfig()
   const profileId = v.profileId ?? config?.config.activeProfileId ?? null
   // A shell, once opened, stays mounted so its scrollback survives switching back and forth.
@@ -91,7 +105,7 @@ export const SessionPane = memo(function SessionPane({ data, visible, theme }: {
   const hasConsole = v.modes.includes('console')
   return (
     <>
-      <SessionHeader data={data} visible={visible} />
+      <SessionHeader data={data} visible={visible} inWindow={inWindow} />
       {v.state === 'starting' && v.adapter === 'acp' && v.mode === 'app' && (
         <div className="flex shrink-0 items-center gap-2 border-b border-border bg-warning-soft px-4 py-1.5 text-sm text-warning">
           <Spinner className="size-3.5 text-warning" />
@@ -107,7 +121,7 @@ export const SessionPane = memo(function SessionPane({ data, visible, theme }: {
           {v.error}
         </div>
       )}
-      <div className="flex min-h-0 flex-1">
+      <div ref={row} className="flex min-h-0 flex-1">
         <div className="relative flex min-w-0 flex-1 flex-col">
           {hasApp && (
             <div className={cn('flex min-h-0 flex-1', v.mode !== 'app' && 'hidden')}>
@@ -127,8 +141,8 @@ export const SessionPane = memo(function SessionPane({ data, visible, theme }: {
           {/* The chat's live board, unfolded with the Board button of its bar: it floats over the chat, which keeps its width. */}
           {boardPanel && <ChatBoardPanel sessionId={v.id} profileId={profileId} chat={sessionIdentity(v)} visible={visible} />}
         </div>
-        {/* Folded away with the session header's monitor button (⇧⌘M), as Workhub 1's Inspector. */}
-        {monitorHidden ? null : v.screens.includes('monitor') ? <MonitorPanel data={data} visible={visible} /> : <AiReviewAside view={v} />}
+        {/* Folded away with the session header's monitor button (⇧⌘M), as Workhub 1's Inspector, or by itself when the chat would drop under 560 px. */}
+        {!monitor.shown ? null : hasMonitor ? <MonitorPanel data={data} visible={visible} maxWidth={monitorDragMax(rowWidth, SIZE_RANGES.monitorWidth[0], SIZE_RANGES.monitorWidth[1])} /> : <AiReviewAside view={v} />}
       </div>
     </>
   )

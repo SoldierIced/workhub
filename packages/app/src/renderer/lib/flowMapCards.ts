@@ -1,4 +1,4 @@
-import { breaches, flowColumns, flowEntry, flowMeasures, flowThresholds, rankFlowDeviations, type FlowMap, type FlowMapReading, type FlowNode, type FlowPartDeviation, type FlowPartRef, type FlowTiming } from '@workhub/core'
+import { breaches, edgeId, flowColumns, flowEntry, flowMeasures, flowThresholds, rankFlowDeviations, type FlowMap, type FlowMapReading, type FlowNode, type FlowPartDeviation, type FlowPartRef, type FlowTiming } from '@workhub/core'
 import type { FlowMapSummary } from '@shared/health-api'
 
 /** What a map's card says about the flow as a whole: the numbers of its entry and its p95 hour by hour. */
@@ -125,3 +125,36 @@ export function splitFlowFavorites<T extends Pick<FlowMapSummary, 'id' | 'name'>
   const ids = new Set(favorites)
   return { starred: maps.filter((m) => ids.has(m.id)).sort((a, b) => a.name.localeCompare(b.name)), rest: maps.filter((m) => !ids.has(m.id)) }
 }
+
+/** How a picked part is named in the band under the diagram: its name, and the line under it. */
+export interface FlowPartHeading {
+  /** A node's or a stage's label; a hop's two ends ("orders → payments"). */
+  name: string
+  /** A node's subtitle, a hop's label; absent when the map gives none (the kind is said instead). */
+  subtitle?: string
+  kind: 'node' | 'edge' | 'stage'
+}
+
+/** The name of a part in two short lines, so a hop's label does not make its name run out of the band. */
+export function flowPartHeading(map: FlowMap, part: FlowPartRef): FlowPartHeading {
+  if (part.of === 'nodes') {
+    const n = map.nodes.find((x) => x.id === part.key)
+    return { name: n?.label ?? part.key, ...(n?.subtitle ? { subtitle: n.subtitle } : {}), kind: 'node' }
+  }
+  if (part.of === 'stages') return { name: map.stages.find((s) => s.id === part.key)?.label ?? part.key, kind: 'stage' }
+  const i = map.edges.findIndex((_, idx) => edgeId(map, idx) === part.key)
+  const e = map.edges[i]
+  if (!e) return { name: part.key, kind: 'edge' }
+  const names = new Map(map.nodes.map((n) => [n.id, n.label]))
+  return { name: `${names.get(e.from) ?? e.from} → ${names.get(e.to) ?? e.to}`, ...(e.label ? { subtitle: e.label } : {}), kind: 'edge' }
+}
+
+/** A part's key as the tables and the band use it: `nodes:orders`. */
+export const flowPartKey = (part: FlowPartRef): string => `${part.of}:${part.key}`
+
+/**
+ * The Parts row left open after a part is picked anywhere but the table (the diagram, the band, an
+ * execution): it stays open only when it is that part's own row; any other open row closes, and
+ * picking nothing closes it too.
+ */
+export const openRowAfterPick = (open: string | null, part: FlowPartRef | null): string | null => (part && open === flowPartKey(part) ? open : null)

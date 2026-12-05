@@ -35,8 +35,15 @@ for an hour.
 
 ## Reading the screen
 
-Health has four tabs: **Environments**, **Alerts**, **Metrics** and **People**. It opens on the
-tab you last looked at in the profile (Environments the first time).
+Health has four tabs: **Environments**, **Alerts**, **Metrics** and **People**. They are the page's
+title, at the top of the page (the top bar's **Health** says where you are), and the arrow keys move
+between them. It opens on the tab you last looked at in the profile (Environments the first time).
+
+At the right of the tabs, one group stays in place on every tab: **Demo data** on a demo profile,
+the age of the open tab's data (**Updated** for Environments and Metrics, **Checked** for when the
+alert rules last ran) and **Refresh**, which reads the open tab's data again: the environments, the
+alert rules or the metrics. People has no age and nothing to refresh (each search reads live), so
+their places stay empty and nothing in the group moves. In a narrow window the age is left out.
 
 Each environment has one of four states:
 
@@ -83,7 +90,7 @@ environment is a board, worst services first:
   stderr** (a rough proxy when pod metrics are missing) get a card when they have something to
   show. **Show details** expands a row.
 
-The header's **Refresh** reads the environments again.
+**Refresh**, at the right of the tabs, reads the environments again.
 
 ## Metrics
 
@@ -127,17 +134,17 @@ with the view's metrics, the funnel and the campaigns. A switch on the summary, 
 metric speaks of its last complete day: yesterday, or an earlier day for a metric whose numbers keep
 arriving (a Mixpanel funnel), and then the day is named.
 
-- **Summary**: the part to share. A few sentences in large type, written from the numbers on screen
+- **Summary**: the part to share. The numbers come first: right under its header, the view's
+  metrics, one cell each (see [Metrics as cells](#metrics-as-cells)). Under them, a few sentences in large type, written from the numbers on screen
   with fixed sentences in your language (nothing is sent anywhere, no model writes them), the key
   numbers in bold. They say the outcome against a typical day (or against the 7 days before),
   whether the metrics with a goal met it, the metric that moved most, and the main reason of the
   funnel's drop. For example: *Yesterday, Placed an order: 278 (−22 % vs a typical day). Got the
   welcome push was 24 %, below its goal (25–30 %). Drop before Placed an order: −67 %; main reason:
   Out of stock (55 %).* When the funnel has `reasons`, **Out of every 100** shows the main reason's
-  split of the range as a 10 × 10 grid with its legend, beside the sentences. Under them, the
-  view's metrics, one cell each (see [Metrics as cells](#metrics-as-cells)). **Copy text** copies the
+  split of the range as a 10 × 10 grid with its legend, beside the sentences. **Copy text** copies the
   sentences; **Save as image** saves a PNG of the summary with its metrics wherever you choose: an
-  open metric closes first and the buttons are left out, and when the summary is taller than the
+  open metric's sheet steps aside and the buttons are left out, and when the summary is taller than the
   window the picture shows the part on screen.
 - **Funnel**: when the view has a `funnel` or a people funnel. With a [people funnel](metrics.md#people-funnels) the
   card has tabs: **By people** (the same people going through the steps, over yesterday, 7 or 30
@@ -194,13 +201,14 @@ budget, or to try again after a failure) or needs a look; hover it for the reaso
 
 | To | Do this |
 |---|---|
-| Look closer | Click the cell (or Enter). Its detail opens under its row, one at a time; Escape closes it. The view remembers the cell you left open: coming back to it shows the same metric. |
-| Ask why | **Ask Claude** (the sparkles) opens a chat with a draft about the metric. Nothing is sent until you send it, and no source is read to write it. |
+| Look closer | Click the cell (or Enter). The metric opens in a sheet at the right, over the page, so nothing moves: the cell stays where it is, marked. Opened with Enter or Space, the focus moves to the sheet's title, and back to the cell when the sheet closes. A click on another cell shows that metric in the same sheet; a second click on the marked cell, the close button or Escape closes it (when a day is open over it, Escape closes the day first). Drag the sheet's left edge, or use its widen button, to make it wider; the width is remembered. |
+| Ask why | **Ask Claude** (the sparkles on the cell, or the button in its sheet) opens a chat with a draft about the metric. Nothing is sent until you send it, and no source is read to write it. |
 | Change its chart | **⋯ → Chart**: **Bars**, **Line** or **Area**. A count starts as bars, a rate as a line. Remembered per metric on this computer. |
 | Reorder | Drag a cell by its handle, press Alt+← or Alt+→ on a cell, or **⋯ → Move earlier / Move later**. Remembered per view on this computer; **Reset order** in the toolbar brings back the file's order. |
-| Open a day | **⋯ → Look into** the last complete day, or **Read the logs of that day** in the detail: the splits, the log sources and the people of that day ([Look into a day](metrics.md#look-into-a-day)). |
+| Open a day | **⋯ → Look into** the last complete day, or **Read the logs of that day** in the sheet: the splits, the log sources and the people of that day ([Look into a day](metrics.md#look-into-a-day)). |
 
-The detail of a metric shows:
+The sheet of a metric has its name (the pencil renames it), its traffic light and its source at the
+top, with **Ask Claude** and the **⋯** menu, and shows in one column:
 
 - its chart over **7**, **30** or **90 days**, from the days already stored (it asks the source
   nothing): the goal as a shaded band, the last day called out against a typical day, campaign
@@ -315,7 +323,7 @@ alert: pinned alerts come first as large cards, with **To the inbox** next to Re
 follow by severity. The other actions (open the source, Track, Send to inbox, Snooze, Reopen) are in
 the card's **⋯** menu. **List** shows the compact rows instead. **Filters** holds the status,
 severity and rule filters; each one set shows as a chip that clears it. **Only pinned** hides the
-rest, and the refresh icon checks now. Pins, the layout and Only pinned are remembered. Home shows an **Alerts** card with the open count and the top high-severity
+rest, and **Refresh** at the right of the tabs checks now. Pins, the layout and Only pinned are remembered. Home shows an **Alerts** card with the open count and the top high-severity
 ones.
 
 **Send to inbox.** When the profile has the [Plan](plan.md) module on, an open alert also offers

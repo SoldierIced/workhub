@@ -8,7 +8,7 @@ import { dayLabel } from '../../lib/metricsInsight'
 import { METRIC_ERROR_KEY, formatMetricValue } from '../../lib/metricsUi'
 import { formatShare, nobodyEntered, peopleColumnSteps, peopleFunnelLoader, peopleHeadline, readableStepLabels, type PeopleFunnelState } from '../../lib/peopleFunnel'
 import { FunnelColumns } from './FunnelCharts'
-import { Switch } from './MetricsPanel'
+import { SegmentedControl } from '../../components/molecules'
 
 /** The read of a people funnel for the key, only while `enabled` (the tab is shown). `retry` forgets the answer and asks again. */
 export function usePeopleFunnel(profileId: string, viewId: string, source: PeopleFunnelSource, days: PeopleFunnelRangeDays | undefined, enabled: boolean, reportId?: string): { state: PeopleFunnelState; retry: () => void } {
@@ -101,7 +101,7 @@ export function PeopleFunnelBody({ source, state, days, onDays, onRetry, windowD
   const ready = funnel && !funnel.error && !funnel.stale
   const range =
     source === 'steps' && !needsSignIn ? (
-      <Switch label={t('metrics.funnelTab.range')} value={days} options={PEOPLE_FUNNEL_RANGE_DAYS.map((d) => ({ value: d, text: t(RANGE_KEY[d]) }))} onChange={onDays} testId="people-funnel-range" />
+      <SegmentedControl label={t('metrics.funnelTab.range')} value={days} options={PEOPLE_FUNNEL_RANGE_DAYS.map((d) => ({ value: d, label: t(RANGE_KEY[d]) }))} onChange={onDays} testId="people-funnel-range" />
     ) : null
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="people-funnel" data-source={source} data-state={needsSignIn ? 'signIn' : state.status}>

@@ -14,7 +14,7 @@ import { LinksList } from './PlanItemDetail'
 const peopleNames = (item: InboxItem, people: readonly Person[]) => (item.people ?? []).map((id) => people.find((p) => p.id === id)?.name).filter((n): n is string => Boolean(n))
 
 /** A key cap next to a decision; `onFill` inverts it on a filled button. */
-function KeyCap({ children, onFill }: { children: ReactNode; onFill?: boolean }) {
+export function KeyCap({ children, onFill }: { children: ReactNode; onFill?: boolean }) {
   return <kbd className={cn('rounded-[5px] border px-1 font-mono text-2xs leading-4', onFill ? 'border-black/25 text-inherit' : 'border-border-strong text-muted')}>{children}</kbd>
 }
 
@@ -63,7 +63,7 @@ export const TriageRow = forwardRef<HTMLLIElement, { item: InboxItem; people: re
 })
 
 /** One fact under the item: its label above, its value below. */
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+export function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
       <dt className="text-xs text-subtle">{label}</dt>

@@ -61,6 +61,10 @@ import { profileAgentsEs } from './profileAgents.es'
 import { profileHostEs } from './profileHost.es'
 import { settingsAgentsEs } from './settingsAgents.es'
 import { settingsConnectionsEs } from './settingsConnections.es'
+import { uiEs } from './ui.es'
+import { shellEs } from './shell.es'
+import { homeEs } from './home.es'
+import { historyEs } from './history.es'
 
 /** Spanish UI copy (neutral). Strings shared with Workhub 1 reuse its translations. */
 export const es: Record<keyof typeof en, string> = {
@@ -158,8 +162,6 @@ export const es: Record<keyof typeof en, string> = {
 
   'topNav.label': 'Pantallas',
   'topNav.history': 'Historial',
-  'topNav.pullRequests': 'PRs',
-  'topNav.flowMaps': 'Mapas',
   'topNav.slackUnread.one': '{count} hilo de Slack con respuestas nuevas',
   'topNav.slackUnread.other': '{count} hilos de Slack con respuestas nuevas',
   'topNav.prsToReview.one': '{count} pull request espera tu revisión',
@@ -199,22 +201,13 @@ export const es: Record<keyof typeof en, string> = {
   'home.needsYou': 'Te necesita',
   'home.sessionsWaiting.one': '{count} sesión en espera',
   'home.sessionsWaiting.other': '{count} sesiones en espera',
-  'home.needsReply': 'Necesita una respuesta',
   'home.needsReplyEmpty': 'Nada te está esperando',
   'home.ready': 'Lista para revisar',
-  'home.readyEmpty': 'Nada que revisar',
-  'home.working': 'Trabajando',
   'home.workingEmpty': 'Ninguna sesión está trabajando',
   'home.error': 'Con error',
   'home.errorEmpty': 'No hay sesiones con error',
   'home.more.one': '{count} más',
   'home.more.other': '{count} más',
-  'home.myOpenPrs': 'Mis pull requests abiertos',
-  'home.waitingReview': 'Esperando mi revisión',
-  'home.ticketsInProgress': 'Tickets en curso',
-  'home.planUsage': 'Uso del plan',
-  'home.planUsageWindow': 'Ventana más alta: {window}',
-  'home.planUsageEmpty': 'Ningún agente informó el uso del plan todavía',
   'home.myPrs': 'Mis pull requests',
   'home.tickets': 'Tickets',
   'home.tokensByFolder': 'Gasto de tokens por carpeta',
@@ -464,13 +457,11 @@ export const es: Record<keyof typeof en, string> = {
   'mcp.unknown': 'desconocido',
   'usage.defaultAccount': 'Cuenta por defecto',
   'usage.readFailed': 'No se pudo leer el uso del plan',
-  'usage.help': 'Cada barra es cuánto de una ventana del plan ya se usó; vuelve a vaciarse a la hora de reinicio indicada.',
   'history.search': 'Buscar sesiones',
   'history.account': 'Cuenta',
   'history.agent': 'Agente',
   'history.allAgents': 'Todos los agentes',
   'history.allAccounts': 'Todas las cuentas',
-  'history.refresh': 'Recargar',
   'history.loading': 'Leyendo las sesiones…',
   'history.empty': 'Todavía no hay sesiones',
   'history.noMatch': 'Ninguna sesión coincide con la búsqueda o los filtros',
@@ -478,7 +469,6 @@ export const es: Record<keyof typeof en, string> = {
   'history.noFolder': 'Sin carpeta',
   'history.untitled': 'Sesión sin título',
   'history.resume': 'Retomar',
-  'history.resumeConsole': 'Retomar en la terminal',
   'history.accountFailed': '{account}: no se pudieron listar las sesiones ({message})',
   'history.showMore.one': 'Mostrar más ({count} sesión más)',
   'history.showMore.other': 'Mostrar más ({count} sesiones más)',
@@ -554,5 +544,9 @@ export const es: Record<keyof typeof en, string> = {
   ...chatToolsEs,
   ...sessionRequestsEs,
   ...webChangesEs,
-  ...agentChangesEs
+  ...agentChangesEs,
+  ...uiEs,
+  ...shellEs,
+  ...homeEs,
+  ...historyEs
 }

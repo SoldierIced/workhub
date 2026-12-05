@@ -89,7 +89,7 @@ describe('report tag', () => {
     expect(metricTypeTag(row('x', { type: 'mixpanel.report' }))).toBe('metrics.tag.report')
     expect(metricTypeTag(row('x'))).toBeNull()
     expect(table().match(/data-testid="metric-type-tag"/g)).toHaveLength(1)
-    const detail = (r: MetricRow) => wrap(createElement(MetricCellDetail, { row: r, profileId: 'acme', today: '2026-03-20', rows, onCollapse: () => {}, menu: null }))
+    const detail = (r: MetricRow) => wrap(createElement(MetricCellDetail, { row: r, profileId: 'acme', today: '2026-03-20', rows }))
     expect(detail(rows[2]!)).toContain('>report<')
     expect(detail(rows[0]!)).not.toContain('metric-type-tag')
   })

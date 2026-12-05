@@ -23,14 +23,22 @@ In **Settings → Profiles → (profile) → Screens → Slack** (open the row; 
 | **Hours**, **Days** | Reads only run inside these hours and on these days (default 9 to 19, Monday to Friday). Hours may cross midnight (22 to 6 reads from 22:00 to 05:59); equal hours mean the whole day. Days are checked against the current day, so after midnight the next day must be selected too. |
 | **Channels** | **Channel id** (like `C0123…`, from the channel details in Slack), a **Name** to show and what it is for (for example `PR reviews`); the purpose is given to the agent as context. |
 
-The screen's header shows the state (**Off**, **Watching**, **Reading…**, **Paused**, **Failing**),
-the next read, and **Read now**. Reads also wait when the account is past a usage ceiling; see
-[Usage and budgets](usage.md).
+While the watcher is off or has no channels and no thread is followed, the screen shows only its
+title and one message saying what is missing (the watcher is off, it has no channels, or both),
+with **Slack settings**, which opens the watcher's settings.
+
+Once something is watched or followed, the page header shows the state (**Off**, **Watching**,
+**Reading…**, **Paused**, **Failing**), **Read now** (only while the watcher is on; it reads at once,
+whatever the schedule says) and a settings button. Under the header, a line says what is missing
+when the watcher is off or has no channels (a followed thread keeps the screen open), a line gives
+the last and the next read, and another whether the tracking hook is installed. Beside the list of sections
+(**Followed threads**, each channel with its message count, **Reads**) is the section you picked.
+Reads also wait when the account is past a usage ceiling; see [Usage and budgets](usage.md).
 
 ### What watching costs
 
 Every read is a short model run on the chosen Claude account, so watching spends tokens even when
-nothing is new. Under the state, the header shows the reads today, their tokens and cost today and
+nothing is new. Under the header, the screen shows the reads today, their tokens and cost today and
 over the last 7 days, and how often it reads. The same runs count in **Usage and reports** and on
 Home as **Workhub background** (see [Usage and budgets](usage.md#workhub-background)).
 

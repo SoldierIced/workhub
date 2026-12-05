@@ -74,6 +74,15 @@ export function headerDensity(width: number): HeaderDensity {
 const DENSITIES: readonly HeaderDensity[] = ['full', 'icons', 'compact', 'tight', 'narrow']
 
 /**
+ * Whether the search button (find in the conversation) sits on the row: at every density but
+ * `narrow`, where it goes to the "More" menu with the branch. It is an icon, so it never widens
+ * the row by more than one button; `foldDensity` folds a level sooner when it does not fit.
+ */
+export function findInline(density: HeaderDensity): boolean {
+  return density !== 'narrow'
+}
+
+/**
  * The density `steps` levels tighter than `base` (never past `narrow`). The header starts from
  * its width's density and folds one more level each time its row still overflows (long labels,
  * many controls), so nothing is ever drawn over something else.

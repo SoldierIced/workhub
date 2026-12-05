@@ -11,8 +11,8 @@ import { formatGoal, lastCompleteDay, rangeDays, reasonLabel, rangeValue, splitR
 import { formatMetricAxis, formatMetricTypical, formatMetricValue } from '../../lib/metricsUi'
 import { inkOn } from '../../components/molecules/charts'
 import { seriesColor, useChartTip, useWidth } from './chartKit'
-import { Switch } from './MetricsPanel'
 import { BreakdownProblem, useBreakdownDays } from './ReasonsPerDay'
+import { SegmentedControl } from '../../components/molecules'
 
 /** The days the trend can show, from the days already stored (no source is asked). */
 export const TREND_RANGES = [7, 30, 90] as const
@@ -131,7 +131,7 @@ export function TrendCard({ profileId, row, today, markers, split, splitChoice, 
           </h3>
           {!bare && <p className="text-xs text-muted">{t('metrics.trend.note')}</p>}
         </div>
-        <Switch label={t('metrics.trend.range')} value={range} options={TREND_RANGES.map((r) => ({ value: r, text: t('metrics.trend.days', { count: r }) }))} onChange={setRange} testId="trend-range" />
+        <SegmentedControl label={t('metrics.trend.range')} value={range} options={TREND_RANGES.map((r) => ({ value: r, label: t('metrics.trend.days', { count: r }) }))} onChange={setRange} testId="trend-range" />
       </header>
       <div ref={ref} className="wh-chart relative w-full" style={{ height: PLOT + AXIS }}>
         <svg width={width} height={PLOT + AXIS} role="img" aria-label={t('metrics.trend.label', { metric: row.label, count: range })} tabIndex={0} onKeyDown={key} onBlur={() => (setHover(null), hide())} className="block overflow-visible rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent/40" data-testid="trend-chart">
@@ -248,10 +248,10 @@ function ReasonsPercent({ profileId, split, days, choice }: { profileId: string;
     <section className="mt-2 flex min-w-0 flex-col gap-2 border-t border-border pt-4" data-testid="trend-reasons" aria-label={t('metrics.reasons.title', { name: split.metricLabel })}>
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
-          <h4 className="text-[13.5px] font-semibold text-text">{t('metrics.reasons.heading')}</h4>
+          <h4 className="text-base font-semibold text-text">{t('metrics.reasons.heading')}</h4>
           <p className="text-xs text-muted">{t('metrics.trend.reasonsSub', { metric: split.metricLabel, split: split.split })}</p>
         </div>
-        {choice && choice.options.length > 1 && <Switch label={t('metrics.reasons.split')} value={choice.value} options={choice.options.map((o) => ({ value: o.value, text: o.text }))} onChange={choice.onChange} testId="reasons-split" />}
+        {choice && choice.options.length > 1 && <SegmentedControl label={t('metrics.reasons.split')} value={choice.value} options={choice.options.map((o) => ({ value: o.value, label: o.text }))} onChange={choice.onChange} testId="reasons-split" />}
         {!open && (
           <Button size="sm" variant="secondary" icon={<BarChart3 className="size-3.5" aria-hidden />} onClick={() => setAsked(true)} title={t('metrics.reasons.costHint')} data-testid="trend-reasons-show">
             {t('metrics.reasons.show')}

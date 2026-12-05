@@ -89,8 +89,8 @@ Then follow [Getting started](docs/user-guide/getting-started.md).
 - Per session: context window, tokens (per request too), active time, activity, MCP servers
   (status, reconnect and toggle for Claude), sub-agents, local changes per touched repo, and the
   pull requests, tickets and Slack threads the session worked on.
-- Home shows what needs you, tickets in progress, plan usage and token spend per profile and
-  folder (fresh tokens, without cache reads).
+- Home shows what needs you, pull requests, tickets, meetings and alerts, with cards you can pin or
+  hide. Usage and reports has the token spend per folder (fresh tokens, without cache reads).
 
 **Review before the PR**
 - **Review before PR**: the session's agent writes a brief of everything it touched, another agent
@@ -280,7 +280,7 @@ everything below is synthetic.
 
 | Screen | What you see |
 |---|---|
-| Home | Next meetings, open metric alerts, milestones at risk, pending inbox items, tickets in progress |
+| Home | Meetings, open metric alerts, milestones at risk, pending inbox items, tickets in progress |
 | Plan | Today and tomorrow: a daily standup, a 1:1, an activation metrics review, a roadmap check-in, refinement and a support sync, with attendees from the people list. One meeting starts about ten minutes after launch, so a reminder appears quickly |
 | Plan, milestones | Seven milestones, one in every status (on track, at risk, late, not started, done), one tracked by hand and one made of pieces (two tickets in different states, a local task and a link) |
 | Plan, inbox | Items that came from meetings waiting to be reviewed, local tasks (overdue, due today, critical), approved items followed in the tracker with demo tickets, a local task linked to a demo ticket, decisions, and items linked to people |

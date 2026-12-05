@@ -6,7 +6,7 @@ import { TooltipProvider } from '../src/renderer/components/atoms'
 import { meetingDay, minutesUntil, withinWeek } from '../src/renderer/lib/plan'
 import { inboxDecisionKey, INBOX_DECISION_KEYS, stepSelection, triageSelection } from '../src/renderer/lib/planner'
 import { DecisionBar, TriageDetail, TriageRow } from '../src/renderer/screens/plan/InboxTriage'
-import { MeetingRow, PersonHeader, TopicRow } from '../src/renderer/screens/plan/PeopleTab'
+import { MeetingRow, PersonActions, PersonRow, TopicRow } from '../src/renderer/screens/plan/PeopleTab'
 
 const noop = () => {}
 const item = (patch: Partial<InboxItem> = {}): InboxItem => ({
@@ -111,15 +111,26 @@ describe('the People tab', () => {
   const now = Date.now()
   const event = (id: string, minutes: number, title: string): CalendarEvent => ({ id, uid: id, title, start: now + minutes * 60_000, end: now + (minutes + 30) * 60_000, allDay: false, attendees: [{ email: 'ana@example.com' }], calendarId: 'c', recurring: false })
 
-  it('shows Join and Prepare 1:1 once, the second the filled one, and the rest behind the menu', () => {
-    const html = wrap(createElement(PersonHeader, { person: people[0]!, facts: ['Next meeting today 21:05', '2 meetings together in 7 days'], joinUrl: 'https://meet.example.com/x', preparing: false, onJoin: noop, onOneOnOne: noop, onEdit: noop, onRemove: noop }))
-    expect(html).toContain('>AL<')
-    expect(html).toContain('Next meeting today 21:05 · 2 meetings together in 7 days')
+  it('ends a person sheet with Prepare 1:1, the filled one, and Join once', () => {
+    const html = wrap(createElement(PersonActions, { joinUrl: 'https://meet.example.com/x', preparing: false, onJoin: noop, onOneOnOne: noop }))
     expect(html.match(/>Join</g)).toHaveLength(1)
+    expect(html.match(/bg-accent text-accent-fg/g)).toHaveLength(1)
     expect(html).toMatch(/bg-accent text-accent-fg[^>]*>.*Prepare 1:1/)
-    expect(html).toContain('More for Ana Lopez')
     // No call link: no Join.
-    expect(wrap(createElement(PersonHeader, { person: people[0]!, facts: [], preparing: false, onJoin: noop, onOneOnOne: noop, onEdit: noop, onRemove: noop }))).not.toContain('>Join<')
+    expect(wrap(createElement(PersonActions, { preparing: false, onJoin: noop, onOneOnOne: noop }))).not.toContain('>Join<')
+  })
+
+  it('lists a person with the next meeting and its title, "in N min" when close, and the topics as words', () => {
+    const html = wrap(createElement('ul', null, createElement(PersonRow, { person: people[0]!, next: event('e1', 12, '1:1 Ana / Alex'), topics: 3, now, open: true, onOpen: noop })))
+    expect(html).toContain('>AL<')
+    expect(html).toContain('1:1 Ana / Alex')
+    expect(html).toMatch(/in 1[12] min/)
+    expect(html).toContain('3 topics')
+    expect(html).toContain('aria-current="true"')
+    expect(html).toContain('data-plan-row="ana"')
+    const none = wrap(createElement('ul', null, createElement(PersonRow, { person: people[0]!, topics: 0, now, open: false, onOpen: noop })))
+    expect(none).toContain('No meeting coming up')
+    expect(none).not.toContain('topic')
   })
 
   it('gives a meeting together only an icon for its brief, and "in N min" to the one about to start', () => {
@@ -131,10 +142,17 @@ describe('the People tab', () => {
     expect(soon).toMatch(/in 1[12] min/)
   })
 
-  it('ticks a topic done only when it can be: a pending item is decided on the Inbox first', () => {
-    const row = (patch: Partial<InboxItem>) => wrap(createElement('ul', null, createElement(TopicRow, { item: item(patch), busy: false, onDone: noop, onOpen: noop })))
+  it('ticks a topic done only when it can be: a pending item says "Decide" instead of a disabled box', () => {
+    const row = (patch: Partial<InboxItem>) => wrap(createElement('ul', null, createElement(TopicRow, { item: item(patch), busy: false, onDone: noop, onOpen: noop, onDecide: noop })))
     expect(row({ status: 'local' })).toMatch(/<input[^>]*aria-label="Mark “Checkout errors jump” done"/)
-    expect(row({ status: 'pending' })).toMatch(/<input[^>]*disabled=""[^>]*aria-label="Decide what it is on the Inbox tab first"/)
-    expect(row({ status: 'pending' })).toContain('Checkout errors · High')
+    expect(row({ status: 'local' })).not.toContain('Decide')
+    const pending = row({ status: 'pending' })
+    expect(pending).not.toContain('<input')
+    expect(pending).toContain('>Decide<')
+    expect(pending).toContain('Checkout errors · High')
+    // A recorded decision stays open until it is discarded: no box, nothing to decide.
+    const decision = row({ status: 'local', kind: 'decision' })
+    expect(decision).not.toContain('<input')
+    expect(decision).not.toContain('Decide')
   })
 })

@@ -7,8 +7,8 @@ import { funnelTabShown, metricsViewKey, type FunnelTab } from '../../lib/metric
 import { funnelTabsOffered, savedReportShown } from '../../lib/peopleFunnel'
 import { rememberFunnelTab, usePrefs } from '../../lib/prefs'
 import { FunnelCard, type FunnelCardProps } from './FunnelCharts'
-import { Switch } from './MetricsPanel'
 import { PeopleFunnelPanel } from './PeopleFunnelPanel'
+import { SegmentedControl } from '../../components/molecules'
 
 export interface ViewFunnelCardProps {
   profileId: string
@@ -43,10 +43,10 @@ export function ViewFunnelCard({ profileId, view, totals, onOpenSettings }: View
   return (
     <section className="flex min-w-0 flex-col gap-4 rounded-[12px] border border-border bg-surface px-5 py-4" data-testid="view-funnel-card" data-tab={tab} aria-labelledby="view-funnel-title">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h3 id="view-funnel-title" className="min-w-0 flex-1 text-[15px] font-semibold text-text">
+        <h3 id="view-funnel-title" className="min-w-0 flex-1 text-md font-semibold text-text">
           {t('metrics.funnel.title')}
         </h3>
-        {offered.length > 1 && <Switch label={t('metrics.funnelTab.label')} value={tab} options={offered.map((o) => ({ value: o, text: t(TAB_KEY[o]) }))} onChange={(next) => rememberFunnelTab(key, next)} testId="view-funnel-tabs" />}
+        {offered.length > 1 && <SegmentedControl label={t('metrics.funnelTab.label')} value={tab} options={offered.map((o) => ({ value: o, label: t(TAB_KEY[o]) }))} onChange={(next) => rememberFunnelTab(key, next)} testId="view-funnel-tabs" />}
       </header>
       {/* Only the tab shown is mounted: the other tabs read nothing. */}
       {tab === 'totals' && totals && <FunnelCard {...totals} bare />}

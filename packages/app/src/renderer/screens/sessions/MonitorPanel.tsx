@@ -179,8 +179,10 @@ function TicketList({ keys, profileId }: { keys: string[]; profileId: string | n
  * The session monitor (Workhub 1's InspectorView): Slack, tickets, pull requests, then the
  * boards (time, tokens, context, requests, activity, subagents, PRs touched), MCP and local work.
  * Sections fold; the panel is resizable. Data an agent does not report is left out, never made up.
+ * `maxWidth`: how wide a drag may take it, so the chat beside it keeps its minimum (else the panel
+ * would fold away on release).
  */
-export function MonitorPanel({ data, visible }: { data: SessionData; visible: boolean }) {
+export function MonitorPanel({ data, visible, maxWidth = SIZE_RANGES.monitorWidth[1] }: { data: SessionData; visible: boolean; maxWidth?: number }) {
   const { t, tn, formatNumber, locale } = useI18n()
   const requestTip = useChartTip()
   const prefs = usePrefs()
@@ -193,7 +195,8 @@ export function MonitorPanel({ data, visible }: { data: SessionData; visible: bo
   const { changes, loaded } = useLocalChanges(v.id, visible, m.changePaths?.join('\n') ?? '')
   const lists = useCachedPullRequestLists(profileId)
   const [dragging, setDragging] = useState<number | null>(null)
-  const width = dragging ?? prefs.monitorWidth
+  // Drawn no wider than a drag may take it (a narrow window opened by hand); the saved width, kept for wide windows, is left as it is.
+  const width = Math.min(dragging ?? prefs.monitorWidth, maxWidth)
 
   const trackerStatus = useTicketsStatus(profileId)
   const providers = useMemo(() => keyProviders(trackerStatus), [trackerStatus])
@@ -238,7 +241,7 @@ export function MonitorPanel({ data, visible }: { data: SessionData; visible: bo
         edge="left"
         width={width}
         min={SIZE_RANGES.monitorWidth[0]}
-        max={SIZE_RANGES.monitorWidth[1]}
+        max={maxWidth}
         label={t('monitor.resize')}
         title={t('pane.resizeHint')}
         onWidth={(w, done) => {

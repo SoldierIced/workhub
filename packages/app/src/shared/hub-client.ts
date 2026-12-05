@@ -428,10 +428,10 @@ export function buildHub(transport: HubTransport, platform: Platform): HubApi {
       openDefault: (path) => invoke('files:openDefault', path)
     },
     settings: {
-      open: (section) => send('settings:open', section),
+      open: (section, row) => (row ? send('settings:open', section, row) : send('settings:open', section)),
       setDirty: (dirty) => send('settings:setDirty', dirty),
       close: () => send('settings:close'),
-      onNavigate: (cb) => subscribe<[string]>('settings:navigate', cb),
+      onNavigate: (cb) => subscribe<[string, string?]>('settings:navigate', cb),
       onCloseRequest: (cb) => subscribe<[]>('settings:closeRequest', cb)
     },
     tray: {

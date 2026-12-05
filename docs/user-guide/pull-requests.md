@@ -30,13 +30,19 @@ profile's folders, then to everything your login sees. Hidden repositories apply
 
 ## The list
 
-| Filter | Shows |
+The top of the list has two modes: **Open**, with how many open pull requests there are, and
+**Merged**, what was merged in a period with a summary (see [Merged](#merged)). The arrow keys move
+between them. In **Open**, the select beside the search picks which ones the list shows, each with
+its count:
+
+| Select | Shows |
 |---|---|
 | **To review** | Pull requests that ask for your review. |
 | **Mine** | Your open pull requests. |
 | **Stale** | Yours that have been idle for 30 days. |
 | **All** | Mine and the ones waiting for you. |
-| **Merged** | What was merged in a period, with a summary; see [Merged](#merged). |
+
+In **Merged** the select goes away and the search takes the whole row.
 
 Search by title, author, branch or ticket. The **Filters** button under it opens a panel that
 filters by **Status**, **Into** (base branch), **Repo**, **Author** and **Ticket** (**With ticket** /
@@ -103,6 +109,11 @@ Select a pull request to read it in the screen, or open it in its own window (**
 window**, or **Open in new window** from the row menu). **Open in the browser** uses the browser
 chosen for the profile; see [Profiles](profiles.md#opening-links).
 
+The window's title bar shows the pull request (`repo#number` and its title) and **More** (**⋯**):
+**Copy link**, **Open in the browser**, **Show in Workhub** and **Refresh**; a spinner beside it
+says a read is running. Escape closes the window, unless a menu or a dialog is open or you are
+typing in a field: then Escape closes that first.
+
 | Tab | Contents |
 |---|---|
 | **Conversation** | Description, reviewers and their state, comments, labels, linked tickets. |
@@ -118,7 +129,7 @@ the code host again. Workhub checks who you are signed in as once and again ever
 before every read; before approving, sending back or closing it asks again, so switching accounts
 in `gh` counts at once.
 
-Actions on the toolbar:
+Actions on the toolbar. Only **Merge…** is filled: it is the step that finishes a pull request.
 
 - **Approve**, **Request changes** and **Comment** submit a review. A comment is required for
   **Request changes**.
@@ -148,7 +159,7 @@ Actions on the toolbar:
   permission), the dialog says which. After a merge, sessions working in a worktree on the
   pull request's branch are offered to close with their worktree removed; nothing happens until
   you click, and a worktree with uncommitted or unpushed work is kept.
-- **Copy link**.
+- **Copy link** (in the window, under **More**).
 
 When the code host confirms an action, the dialog closes at once and the screen shows the result
 before the next read: an approved, sent-back or reviewed pull request leaves **To review**, a merged

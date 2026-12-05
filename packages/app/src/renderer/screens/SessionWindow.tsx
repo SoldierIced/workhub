@@ -1,8 +1,8 @@
-import { AppWindowMac, Bot } from 'lucide-react'
+import { AppWindowMac } from 'lucide-react'
 import { Dialog as RDialog } from 'radix-ui'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, TooltipProvider } from '../components/atoms'
-import { ToastProvider, useToast } from '../components/molecules'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Button, Tooltip, TooltipProvider } from '../components/atoms'
+import { ToastProvider, useCloseOnEscape, useToast, WindowHeader } from '../components/molecules'
 import { CloseSessionDialog } from '../components/organisms/CloseSessionDialog'
 import { isWorking } from '../components/organisms/SessionList'
 import { currentConfig, refreshConfig } from '../configStore'
@@ -11,12 +11,13 @@ import { requestAnswerFocus } from '../lib/pendingFocus'
 import { requestFind } from '../lib/chatReveal'
 import { I18nProvider, useI18n } from '../i18n/I18nProvider'
 import { useAppearance } from '../lib/appearance'
-import { cn } from '../lib/cn'
 import { errorText } from '../lib/errorText'
 import { folderName } from '../lib/home'
-import { usePlatform } from '../lib/platform'
+import { isEditable } from '../lib/composer-focus'
+import { abbreviateFolder } from '../lib/sessionHeader'
 import { closeSubagent } from '../lib/subagentView'
 import { sessionTitle } from '../lib/windows'
+import { sessionName } from '../lib/sessionGroups'
 import { hydrateFromMain, pushTurnEnd, pushUser, seedTerminals, setViewing, startStore, useSession } from '../store'
 import { startPromptQueue } from '../promptQueue'
 import { SessionPane } from './SessionsScreen'
@@ -46,11 +47,17 @@ export function SessionWindowRoot({ sessionId }: { sessionId: string }) {
   )
 }
 
-/** Title bar room: the macOS traffic lights on the left, the Windows/Linux controls on the right. */
-function TitleBar({ children }: { children: ReactNode }) {
-  const platform = usePlatform()
-  return <header className={cn('drag-region flex h-12 shrink-0 items-center gap-3 border-b border-border px-4', platform === 'mac' ? 'pl-20' : 'pr-36')}>{children}</header>
+/**
+ * Whether Esc may close a session window (the session goes back to the main window): only once the
+ * session shows, and never while the agent works, where Esc is the composer's "interrupt" and a
+ * press that misses the composer must not close the window.
+ */
+export function sessionEscapeCloses({ shown, working }: { shown: boolean; working: boolean }): boolean {
+  return shown && !working
 }
+
+/** A part of the bar that is not a drag handle: it takes the hover (its tooltip). */
+const NO_DRAG = { WebkitAppRegion: 'no-drag' } as CSSProperties
 
 /** The window's title before a session names it: what the page was opened with (the app's name). */
 const initialTitle = typeof document === 'undefined' ? '' : document.title
@@ -106,6 +113,8 @@ function SessionWindow({ sessionId }: { sessionId: string }) {
     }
   }, [sessionId])
 
+  useCloseOnEscape(() => window.close(), { enabled: sessionEscapeCloses({ shown: Boolean(data), working: Boolean(data && isWorking(data)) }) })
+
   if (data) seen.current = true
   // Closed here or anywhere else: the window has nothing left to show (main closes it as well).
   useEffect(() => {
@@ -123,7 +132,7 @@ function SessionWindow({ sessionId }: { sessionId: string }) {
   if (!data) {
     return (
       <div className="flex h-full flex-col bg-bg">
-        <TitleBar>{null}</TitleBar>
+        <WindowHeader title={initialTitle} />
         <p className="m-auto text-sm text-muted">{loaded ? t('window.sessionGone') : null}</p>
       </div>
     )
@@ -131,22 +140,40 @@ function SessionWindow({ sessionId }: { sessionId: string }) {
   const v = data.view
   return (
     <div className="flex h-full flex-col bg-bg" data-testid="session-window">
-      <TitleBar>
-        {/* The session's title, state and rename live in the header below; the title bar keeps the folder. */}
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <span className="truncate font-mono text-xs text-subtle" title={v.cwd}>
-            {folderName(v.cwd)}
-          </span>
-        </div>
-        <Button size="sm" variant="ghost" icon={<AppWindowMac className="size-3.5" aria-hidden />} title={t('window.moveToMainHint')} data-testid="move-to-main" onClick={() => window.hub.windows.dock(v.id)}>
-          {t('window.moveToMain')}
-        </Button>
-      </TitleBar>
+      <SessionWindowBar title={sessionName(data)} folder={v.cwd} onDock={() => window.hub.windows.dock(v.id)} />
       <div className="flex min-h-0 flex-1 flex-col">
-        <SessionPane data={data} visible theme={theme} />
+        <SessionPane data={data} visible theme={theme} inWindow />
       </div>
       {closing && <CloseSessionDialog session={data} working={isWorking(data)} onDone={() => setClosing(false)} onError={(message) => toast(message, 'danger')} />}
     </div>
+  )
+}
+
+/**
+ * The session window's bar: the session's name as the title (the one its sidebar row and its own bar show), the folder it works in after it
+ * (shortened, the whole path in a tooltip), and one labelled action, "Move to main window".
+ */
+export function SessionWindowBar({ title, folder, onDock }: { title: string; folder: string; onDock: () => void }) {
+  const { t } = useI18n()
+  return (
+    <WindowHeader
+      title={title}
+      testId="session-window-header"
+      actions={
+        <Tooltip content={t('window.moveToMainHint')}>
+          <Button size="sm" variant="ghost" icon={<AppWindowMac className="size-3.5" aria-hidden />} data-testid="move-to-main" onClick={onDock}>
+            {t('window.moveToMain')}
+          </Button>
+        </Tooltip>
+      }
+    >
+      <Tooltip content={folder}>
+        {/* Not a drag handle, or the bar would swallow the hover that shows the whole path. */}
+        <span className="min-w-0 truncate font-mono text-xs text-subtle" style={NO_DRAG} data-testid="session-window-folder">
+          {abbreviateFolder(folder)}
+        </span>
+      </Tooltip>
+    </WindowHeader>
   )
 }
 
@@ -160,20 +187,23 @@ export function SubagentWindowRoot({ sessionId, subagentId }: { sessionId: strin
 }
 
 function SubagentWindow({ sessionId, subagentId }: { sessionId: string; subagentId: string }) {
+  const { t } = useI18n()
   useAppearance()
   const [stack, setStack] = useState([subagentId])
   const current = stack[stack.length - 1]!
   useEffect(() => closeSubagent, [])
   return (
     <div className="flex h-full flex-col bg-bg">
-      <TitleBar>
-        <Bot className="size-4 text-accent" aria-hidden />
-      </TitleBar>
+      <WindowHeader title={t('subagent.label')} />
       {/* The conversation view is built for a dialog; here it is one that never closes but with the window. */}
       <RDialog.Root open modal={false} onOpenChange={(o) => !o && window.close()}>
         <RDialog.Content
           className="flex min-h-0 flex-1 flex-col focus-visible:outline-none"
-          onEscapeKeyDown={(e) => e.preventDefault()}
+          onEscapeKeyDown={(e) => {
+            // The window is the dialog: Esc closes it, unless a field has it.
+            e.preventDefault()
+            if (!isEditable(document.activeElement)) window.close()
+          }}
           onInteractOutside={(e) => e.preventDefault()}
           onOpenAutoFocus={(e) => e.preventDefault()}
         >

@@ -92,6 +92,27 @@ export function focusFilter(lists: Pick<CodeHostLists, 'mine' | 'toReview'>, url
   return lists.toReview.some((i) => i.pr.url === url) ? 'toReview' : item.stale ? 'stale' : 'mine'
 }
 
+/**
+ * The PR the list keeps open: the selected one while it is listed, else the first listed. A PR just
+ * asked for (`wanted`, with the filter that holds it) is never replaced while the list still shows
+ * the filter it was asked from: its own filter shows on the next render. Undefined: nothing to change.
+ */
+export function keptSelection(
+  visible: readonly { pr: { url: string } }[],
+  selectedUrl: string | null,
+  filter: string,
+  wanted: { url: string; filter: string } | null
+): string | undefined {
+  if (wanted) {
+    if (filter !== wanted.filter) return undefined
+    // Its filter shows it: it is the one open (its state may not have landed yet in this render).
+    if (visible.some((i) => i.pr.url === wanted.url)) return wanted.url === selectedUrl ? undefined : wanted.url
+  }
+  if (visible.length === 0) return undefined
+  if (selectedUrl && visible.some((i) => i.pr.url === selectedUrl)) return undefined
+  return visible[0]!.pr.url
+}
+
 /** The hash a pull request window is opened with: `#pr?profile=<id>&url=<pull request url>`. */
 export function prWindowHash(profileId: string | null, url: string, tab?: PullRequestWindowTab): string {
   return `#pr?profile=${encodeURIComponent(profileId ?? '')}&url=${encodeURIComponent(url)}${tab ? `&tab=${tab}` : ''}`

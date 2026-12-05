@@ -14,9 +14,11 @@ import { errorText } from '../../lib/errorText'
  * milestone or take it out. Only milestones made of pieces take items; the others are listed
  * disabled, with the reason. `hide` leaves out the chip of the milestone the item is shown under.
  * As a `field` (the Inbox's detail pane) an item in no milestone offers "Pick a milestone" instead
- * of the "No milestone" warning tag of a list row.
+ * of the "No milestone" warning tag of a list row. `quiet` (a row under the Tasks tab's own "In no
+ * milestone" heading, which already says it, a closed item, the Plan sheet's field) offers the same
+ * "Pick a milestone" without the warning colour.
  */
-export function ItemMilestones({ item, milestones, profileId, hide, onOpen, field }: { item: Pick<InboxItem, 'id' | 'ticket' | 'title'>; milestones: readonly MilestoneView[]; profileId: string; hide?: string; onOpen: (id: string) => void; field?: boolean }) {
+export function ItemMilestones({ item, milestones, profileId, hide, onOpen, field, quiet }: { item: Pick<InboxItem, 'id' | 'ticket' | 'title'>; milestones: readonly MilestoneView[]; profileId: string; hide?: string; onOpen: (id: string) => void; field?: boolean; quiet?: boolean }) {
   const { t } = useI18n()
   const toast = useToast()
   const [saving, setSaving] = useState<string | null>(null)
@@ -60,11 +62,11 @@ export function ItemMilestones({ item, milestones, profileId, hide, onOpen, fiel
           aria-label={t('planner.assign.menu', { title: item.title })}
           className={cn(
             'inline-flex items-center gap-1 rounded-full border border-dashed px-2 py-px text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40',
-            member.length === 0 ? 'border-warning/50 text-warning hover:bg-warning-soft' : 'border-border text-subtle hover:bg-surface-hover'
+            member.length === 0 && !quiet ? 'border-warning/50 text-warning hover:bg-warning-soft' : 'border-border text-subtle hover:bg-surface-hover'
           )}
         >
           {saving ? <Spinner /> : <Flag className="size-3" aria-hidden />}
-          {member.length === 0 ? t(field ? 'planner.assign.pick' : 'planner.assign.none') : t('planner.assign.change')}
+          {member.length === 0 ? t(field || quiet ? 'planner.assign.pick' : 'planner.assign.none') : t('planner.assign.change')}
           {field && member.length === 0 && <ChevronDown className="size-3" aria-hidden />}
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>

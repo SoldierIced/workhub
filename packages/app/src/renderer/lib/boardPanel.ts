@@ -37,3 +37,13 @@ export function panelFit(saved: number, room: number | null, min: number, max: n
   const limit = room === null ? max : Math.max(1, Math.min(max, Math.round(room)))
   return { width: Math.min(saved, limit), max: limit }
 }
+
+/**
+ * How far above the bottom of the chat column the board stops: where the conversation (`area`)
+ * ends, so the prompt box and the questions above it stay in reach. 0 when the chat is not shown
+ * (the terminal or the shell is), or not found.
+ */
+export function boardBottomInset(column: { bottom: number }, area: { bottom: number; width: number; height: number } | null): number {
+  if (!area || (area.width === 0 && area.height === 0)) return 0
+  return Math.max(0, Math.round(column.bottom - area.bottom))
+}

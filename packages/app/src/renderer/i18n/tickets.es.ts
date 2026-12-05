@@ -26,6 +26,9 @@ export const ticketsEs: Record<keyof typeof ticketsEn, string> = {
   'tickets.sessions.other': '{count} sesiones',
   'tickets.openTicket': 'Abrir {key}',
   'tickets.openInBrowser': 'Abrir en el navegador',
+  'tickets.menu.newSession': 'Nueva sesión sobre {key}',
+  'tickets.moreFor': 'Más acciones de {key}',
+  'tickets.copyFailed': 'No se pudo copiar el enlace',
   'tickets.scope': 'Qué tickets',
   'tickets.scope.mine': 'Asignados a mí',
   'tickets.scope.backlog': 'Backlog del equipo',
@@ -81,9 +84,6 @@ export const ticketsEs: Record<keyof typeof ticketsEn, string> = {
   'ticket.openSession': 'Mostrar sesión',
 
   'home.ticketsEmpty': 'No tienes tickets asignados',
-  'home.ticketsAssigned.one': '{count} asignado a ti',
-  'home.ticketsAssigned.other': '{count} asignados a ti',
-  'home.ticketsViewAll': 'Ver todos los tickets',
   'home.ticketsError': 'No se pudieron cargar los tickets',
 
   'trackers.tab': 'Trackers',

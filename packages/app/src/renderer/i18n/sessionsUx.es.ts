@@ -43,5 +43,8 @@ export const sessionsUxEs: Record<keyof typeof sessionsUxEn, string> = {
   'backgroundTasks.kind.task': 'Tarea',
   'backgroundTasks.untitled': 'Sin descripción',
   'backgroundTasks.more.one': 'y {count} más',
-  'backgroundTasks.more.other': 'y {count} más'
+  'backgroundTasks.more.other': 'y {count} más',
+  'sessions.pickHint': 'Elige una para seguir donde la dejaste.',
+  'sessions.pickList': 'Sesiones abiertas',
+  'sessions.emptyStart': 'Inicia una sesión con cualquier agente.'
 }

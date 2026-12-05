@@ -1,15 +1,15 @@
 import { AppWindow, ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Copy, ListOrdered, Maximize2, MoreHorizontal, Pause, Play, RotateCcw, Sparkles, Star, Waypoints, X, ZoomIn, ZoomOut } from 'lucide-react'
-import { DropdownMenu, Popover } from 'radix-ui'
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Popover } from 'radix-ui'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { breaches, flowAlertsOf, flowCoverage, flowMeasures, flowPartLabel, flowParts, flowThresholds, formatMs, hasFlowAlerts, layoutFlowMap, rankFlowParts, slowShareOf, type FlowBaseline, type FlowLimits, type FlowCoverage, type FlowMap, type FlowMapReading, type FlowNodeKind, type FlowPartDeviation, type FlowPartRef, type FlowTiming, type FlowTrace, type FlowTraceSort } from '@workhub/core'
 import type { FlowMapResult, FlowTraceLogsResult, FlowTraceResult, HealthEnvironmentView } from '@shared/health-api'
-import { Badge, Button, IconButton, Spinner } from '../../components/atoms'
-import { Tabs, useToast } from '../../components/molecules'
+import { Badge, Button, IconButton, Spinner, Tooltip } from '../../components/atoms'
+import { Menu, MenuItem, SegmentedControl, Tabs, useToast } from '../../components/molecules'
 import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../lib/errorText'
-import { flowEntryTiming, flowMapStanding, flowPartTones, notableDeviations, type FlowTone } from '../../lib/flowMapCards'
+import { flowEntryTiming, flowMapStanding, flowPartKey, flowPartTones, notableDeviations, openRowAfterPick, type FlowTone } from '../../lib/flowMapCards'
 import { readPrefs, setPrefs } from '../../lib/prefs'
 import { useRowAnchor } from '../../lib/rowAnchor'
 import { pressable } from '../../lib/pressable'
@@ -20,9 +20,8 @@ import { HBar, inkOn, seriesColor } from '../../components/molecules/charts'
 import { MetricPartDetail, MetricPartsTable } from './FlowMetricParts'
 import { FlowSequenceSvg, sequenceFitWidth, sequenceLayout } from './FlowSequenceSvg'
 import { flowMapPrompt } from './flowMapPrompt'
-import { FlowSummaryTiles, PartDetail, StandingBadge, StandingLegend } from './FlowSplitParts'
+import { FlowBand, PartDetail, StandingBadge, StandingLegend } from './FlowSplitParts'
 import { HourlyChart } from './HourlyChart'
-import { Segmented } from './Segmented'
 import { TracesPanel } from './TracesPanel'
 
 const WINDOWS = [6, 24, 72, 168]
@@ -34,6 +33,11 @@ const DIAGRAM_MIN_HEIGHT = 420
 /** Split: the diagram is wider than tall there, so its box asks for less. */
 const SPLIT_DIAGRAM_MIN_HEIGHT = 300
 const DIAGRAM_MAX_VH = 0.75
+/**
+ * Split: the window's height the diagram leaves to the rest (the top bar, the page header, the map's row, the band
+ * under it and the start of the Parts tabs), so the diagram and the band fit together in a 900 px window.
+ */
+const SPLIT_DIAGRAM_ROOM = 360
 type Tab = 'parts' | 'executions' | 'coverage' | 'alerts' | 'legend'
 type Ranks = ReturnType<typeof rankFlowParts>
 
@@ -59,6 +63,12 @@ export interface FlowMapViewProps {
   layout?: 'classic' | 'split'
   /** Split: where the window, refresh and menu go (the screen's header row); inline without it. */
   toolbar?: HTMLElement | null
+  /**
+   * Split with a `toolbar` (the map's own window, whose bar already names the map): the whole row
+   * goes into the toolbar (description, standing, Map/Sequence, then the controls) and the body
+   * starts with the diagram.
+   */
+  headerInToolbar?: boolean
   /** Split: more entries for the menu (the screen's Reload and Settings). */
   menuExtra?: FlowMenuItem[]
   /** Split: whether the map is starred, and the star's action; no star without it. */
@@ -79,8 +89,10 @@ export interface FlowMenuItem {
  * part's detail in a drawer beside it, and the tabs under them: the parts, the real executions,
  * the coverage, the alerts and the legend.
  */
-export function FlowMapView({ env, profileId, mapId, file, onAsk, onOpenSettings, canOpenWindow = true, layout: arrangement = 'classic', toolbar, menuExtra = [], favorite = false, onFavorite }: FlowMapViewProps) {
+export function FlowMapView({ env, profileId, mapId, file, onAsk, onOpenSettings, canOpenWindow = true, layout: arrangement = 'classic', toolbar, headerInToolbar = false, menuExtra = [], favorite = false, onFavorite }: FlowMapViewProps) {
   const split = arrangement === 'split'
+  // The map's window: its bar names the map and carries the map's row.
+  const inBar = split && headerInToolbar && toolbar ? toolbar : null
   const { t, locale } = useI18n()
   const toast = useToast()
   const [hours, setHours] = useState(24)
@@ -88,6 +100,9 @@ export function FlowMapView({ env, profileId, mapId, file, onAsk, onOpenSettings
   const [loading, setLoading] = useState(false)
   const [flow, setFlow] = useState(true)
   const [picked, setPicked] = useState<FlowPartRef | null>(null)
+  // Split: the Parts row opened under itself (`nodes:orders`). Only a press on the row opens it; a part picked in the
+  // diagram, the band or an execution is only highlighted in the table, so picking never moves the page.
+  const [openRow, setOpenRow] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('parts')
   const [view, setView] = useState<'map' | 'sequence'>('map')
   const [zoom, setZoom] = useState<number | 'fit'>('fit')
@@ -103,6 +118,11 @@ export function FlowMapView({ env, profileId, mapId, file, onAsk, onOpenSettings
   const svgRef = useRef<SVGSVGElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const envId = env?.id ?? ''
+  /** Picks a part from anywhere but the Parts table: an opened row of another part closes. */
+  const pick = (p: FlowPartRef | null) => {
+    setPicked(p)
+    setOpenRow((open) => openRowAfterPick(open, p))
+  }
 
   // A narrow view starts with the drawer folded; the remembered choice applies when there is room.
   useLayoutEffect(() => {
@@ -199,7 +219,7 @@ export function FlowMapView({ env, profileId, mapId, file, onAsk, onOpenSettings
     if (!el || !layout) return
     const measure = () => {
       const width = el.clientWidth - 2
-      const height = Math.max(DIAGRAM_MIN_HEIGHT, window.innerHeight * DIAGRAM_MAX_VH) - 2
+      const height = (split ? Math.max(SPLIT_DIAGRAM_MIN_HEIGHT, window.innerHeight - SPLIT_DIAGRAM_ROOM) : Math.max(DIAGRAM_MIN_HEIGHT, window.innerHeight * DIAGRAM_MAX_VH)) - 2
       const next = Math.min(1.5, Math.max(0.3, Math.min(width / fitWidth, height / fitHeight)))
       setFitScale((prev) => (Math.abs(prev - next) < 0.01 ? prev : next))
     }
@@ -211,7 +231,7 @@ export function FlowMapView({ env, profileId, mapId, file, onAsk, onOpenSettings
       ro.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [layout, fitWidth, fitHeight])
+  }, [layout, fitWidth, fitHeight, split])
   const scale = zoom === 'fit' ? fitScale : zoom
   const step = (dir: 1 | -1) => {
     const current = scale
@@ -265,8 +285,29 @@ export function FlowMapView({ env, profileId, mapId, file, onAsk, onOpenSettings
       ...menu,
       ...menuExtra
     ]
+    // One "⋯" menu: the screen's (split) carries every action but the window and refresh; the window's only the rest.
+    const moreMenu = (items: FlowMenuItem[]) => (
+      <Menu trigger={<IconButton size="sm" label={t('flowMaps.more')} icon={<MoreHorizontal className="size-3.5" aria-hidden />} data-testid="flow-map-more" />}>
+        {items.map((m) => (
+          <MenuItem key={m.key} icon={m.icon} onSelect={m.onSelect}>
+            {m.label}
+          </MenuItem>
+        ))}
+      </Menu>
+    )
+    // The map's description: only where it has room (a sliver of it says nothing), the whole text on hover.
+    const description = (hideNarrow: boolean) =>
+      map.description ? (
+        <Tooltip content={map.description} className="max-w-md">
+          {/* In a window's bar the hover must reach it: a drag region gets none. */}
+          <span className={cn('min-w-0 flex-1 basis-0 truncate text-muted', hideNarrow && 'invisible @lg:visible')} style={inBar ? { WebkitAppRegion: 'no-drag' } as CSSProperties : undefined} data-testid="flow-map-description">{map.description}</span>
+        </Tooltip>
+      ) : (
+        <span className="flex-1" />
+      )
     const viewSwitch = (
-      <Segmented
+      <SegmentedControl<'map' | 'sequence'>
+        size="sm"
         label={t('flowMaps.view')}
         value={view}
         onChange={(v) => {
@@ -279,46 +320,41 @@ export function FlowMapView({ env, profileId, mapId, file, onAsk, onOpenSettings
         ]}
       />
     )
+    const windowSwitch = env && <SegmentedControl<number> size="sm" label={t('flowMaps.window')} value={hours} onChange={setHours} options={WINDOWS.map((h) => ({ value: h, label: h < 24 ? `${h} h` : `${h / 24} d` }))} />
     // Split: the window, the refresh and one menu with every other action, in the screen's header row.
     const controls = (
       <>
-        {env && <Segmented label={t('flowMaps.window')} value={hours} onChange={setHours} options={WINDOWS.map((h) => ({ value: h, label: h < 24 ? `${h} h` : `${h / 24} d` }))} />}
+        {windowSwitch}
         {env && <IconButton size="sm" label={t('flowMaps.refresh')} icon={loading ? <Spinner /> : <RotateCcw className="size-3.5" aria-hidden />} disabled={loading} onClick={() => load(true)} />}
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger asChild>
-            <IconButton size="sm" label={t('flowMaps.more')} icon={<MoreHorizontal className="size-3.5" aria-hidden />} data-testid="flow-map-more" />
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content align="end" sideOffset={6} className="z-50 min-w-52 animate-fade-in rounded-md border border-border bg-surface-raised p-1 shadow-lg">
-              {splitMenu.map((m) => (
-                <DropdownMenu.Item key={m.key} onSelect={m.onSelect} className="flex h-8 cursor-default select-none items-center gap-2 rounded-sm px-2 text-base outline-none data-[highlighted]:bg-accent-soft">
-                  {m.icon}
-                  {m.label}
-                </DropdownMenu.Item>
-              ))}
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
+        {moreMenu(splitMenu)}
       </>
     )
     body = (
       <>
-        {split ? (
-          <div className="flex items-center gap-2 text-sm" data-testid="flow-map-header">
+        {inBar ? (
+          createPortal(
+            <>
+              {description(false)}
+              {standing && <StandingBadge standing={standing} />}
+              {viewSwitch}
+              {controls}
+            </>,
+            inBar
+          )
+        ) : split ? (
+          <div className="@container flex items-center gap-2 text-sm" data-testid="flow-map-header">
             {onFavorite && (
-              <button
-                type="button"
+              <IconButton
+                size="sm"
                 aria-pressed={favorite}
-                aria-label={t(favorite ? 'flowMaps.card.unstar' : 'flowMaps.card.star', { name: map.name })}
-                title={t(favorite ? 'flowMaps.card.unstar' : 'flowMaps.card.star', { name: map.name })}
+                label={t(favorite ? 'flowMaps.card.unstar' : 'flowMaps.card.star', { name: map.name })}
                 onClick={onFavorite}
-                className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-sm hover:bg-surface-hover', favorite ? 'text-warning' : 'text-subtle')}
-              >
-                <Star className={cn('size-4', favorite && 'fill-current')} aria-hidden />
-              </button>
+                className={cn('size-6', favorite ? 'text-warning hover:text-warning' : 'text-subtle')}
+                icon={<Star className={cn('size-4', favorite && 'fill-current')} aria-hidden />}
+              />
             )}
             <span className="shrink-0 text-base font-semibold">{map.name}</span>
-            <span className="min-w-0 flex-1 basis-0 truncate text-muted" title={map.description}>{map.description}</span>
+            {description(true)}
             {standing && <StandingBadge standing={standing} />}
             {viewSwitch}
             {toolbar ? createPortal(controls, toolbar) : controls}
@@ -326,38 +362,13 @@ export function FlowMapView({ env, profileId, mapId, file, onAsk, onOpenSettings
         ) : (
           <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="flow-map-header">
             <span className="shrink-0 font-semibold">{map.name}</span>
-            <span className="min-w-0 flex-1 basis-0 truncate text-muted" title={map.description}>{map.description}</span>
-            {env && <Segmented label={t('flowMaps.window')} value={hours} onChange={setHours} options={WINDOWS.map((h) => ({ value: h, label: h < 24 ? `${h} h` : `${h / 24} d` }))} />}
-            <Segmented
-              label={t('flowMaps.view')}
-              value={view}
-              onChange={(v) => {
-                setView(v)
-                setZoom('fit')
-              }}
-              options={[
-                { value: 'map', label: t('flowMaps.view.map'), icon: <Waypoints className="size-3.5" aria-hidden /> },
-                { value: 'sequence', label: t('flowMaps.view.sequence'), icon: <ListOrdered className="size-3.5" aria-hidden /> }
-              ]}
-            />
+            {description(false)}
+            {windowSwitch}
+            {viewSwitch}
             <div className="flex shrink-0 items-center">
               <IconButton size="sm" label={flow ? t('flowMaps.animate.pause') : t('flowMaps.animate.play')} aria-pressed={flow} icon={flow ? <Pause className="size-3.5" aria-hidden /> : <Play className="size-3.5" aria-hidden />} onClick={() => setFlow(!flow)} />
               <IconButton size="sm" label={t('flowMaps.zoomFit')} aria-pressed={zoom === 'fit'} icon={<Maximize2 className="size-3.5" aria-hidden />} onClick={() => setZoom('fit')} />
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger asChild>
-                  <IconButton size="sm" label={t('flowMaps.more')} icon={<MoreHorizontal className="size-3.5" aria-hidden />} data-testid="flow-map-more" />
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Portal>
-                  <DropdownMenu.Content align="end" sideOffset={6} className="z-50 min-w-48 animate-fade-in rounded-md border border-border bg-surface-raised p-1 shadow-lg">
-                    {menu.map((m) => (
-                      <DropdownMenu.Item key={m.key} onSelect={m.onSelect} className="flex h-8 cursor-default select-none items-center gap-2 rounded-sm px-2 text-base outline-none data-[highlighted]:bg-accent-soft">
-                        {m.icon}
-                        {m.label}
-                      </DropdownMenu.Item>
-                    ))}
-                  </DropdownMenu.Content>
-                </DropdownMenu.Portal>
-              </DropdownMenu.Root>
+              {moreMenu(menu)}
             </div>
             <Button size="sm" variant="ghost" icon={<Sparkles className="size-3.5" aria-hidden />} title={t('flowMaps.askHint')} onClick={() => ask()}>
               {t('flowMaps.ask')}
@@ -367,11 +378,8 @@ export function FlowMapView({ env, profileId, mapId, file, onAsk, onOpenSettings
 
         )}
 
-        {split && reading ? (
-          <FlowSummaryTiles map={map} reading={reading} ranks={ranks} standing={standing} onPick={setPicked} />
-        ) : (
-          <VerdictStrip map={map} reading={reading} coverage={coverage} ranks={ranks} breached={breached} onTab={setTab} onPick={setPicked} onTurnOnHealth={turnOnHealth} healthOff={!env} />
-        )}
+        {/* Split: the flow's numbers are in the band under the diagram, so the diagram starts right under the map's row. */}
+        {!split && <VerdictStrip map={map} reading={reading} coverage={coverage} ranks={ranks} breached={breached} onTab={setTab} onPick={pick} onTurnOnHealth={turnOnHealth} healthOff={!env} />}
 
         <div className={cn('flex gap-3', split ? 'flex-col' : 'items-start')}>
           {/* Over the diagram, not above it: choosing an execution must not push the page down. */}
@@ -397,16 +405,17 @@ export function FlowMapView({ env, profileId, mapId, file, onAsk, onOpenSettings
               <IconButton size="sm" label={t('flowMaps.traces.clear')} icon={<X className="size-3.5" aria-hidden />} onClick={() => setTraceId(null)} />
             </div>
           )}
-          <div ref={scroller} className="flex min-w-0 overflow-auto rounded-md border border-border bg-bg" style={{ minHeight: split ? SPLIT_DIAGRAM_MIN_HEIGHT : DIAGRAM_MIN_HEIGHT, maxHeight: `${DIAGRAM_MAX_VH * 100}vh`, scrollbarGutter: 'stable' }} data-testid="flow-map-diagram">
+          <div ref={scroller} className="flex min-w-0 overflow-auto rounded-md border border-border bg-bg" style={{ minHeight: split ? SPLIT_DIAGRAM_MIN_HEIGHT : DIAGRAM_MIN_HEIGHT, maxHeight: split ? `max(${SPLIT_DIAGRAM_MIN_HEIGHT}px, calc(100vh - ${SPLIT_DIAGRAM_ROOM}px))` : `${DIAGRAM_MAX_VH * 100}vh`, scrollbarGutter: 'stable' }} data-testid="flow-map-diagram">
             <div className="m-auto w-max">
               {view === 'map' ? (
-                <FlowMapSvg svgRef={svgRef} map={map} reading={reading} trace={selectedTrace} flow={flow} picked={picked} onPick={setPicked} ranks={ranks} coverage={coverage} scale={scale} stagesRow={split} tones={split && reading ? tones : undefined} />
+                <FlowMapSvg svgRef={svgRef} map={map} reading={reading} trace={selectedTrace} flow={flow} picked={picked} onPick={pick} ranks={ranks} coverage={coverage} scale={scale} stagesRow={split} tones={split && reading ? tones : undefined} />
               ) : (
-                <FlowSequenceSvg svgRef={svgRef} map={map} reading={reading} trace={selectedTrace} flow={flow} picked={picked} onPick={setPicked} ranks={ranks} coverage={coverage} scale={scale} />
+                <FlowSequenceSvg svgRef={svgRef} map={map} reading={reading} trace={selectedTrace} flow={flow} picked={picked} onPick={pick} ranks={ranks} coverage={coverage} scale={scale} />
               )}
             </div>
           </div>
           </div>
+          {split && <FlowBand map={map} reading={reading} ranks={ranks} standing={standing} tones={tones} picked={picked} onPick={pick} healthOff={!env} onTurnOnHealth={turnOnHealth} />}
           {!split && (
             <PartDrawer
               map={map}
@@ -438,6 +447,8 @@ export function FlowMapView({ env, profileId, mapId, file, onAsk, onOpenSettings
                   coverage={coverage}
                   picked={picked}
                   onPick={setPicked}
+                  opened={split ? openRow : undefined}
+                  onOpen={setOpenRow}
                   tones={tones}
                   onAdjust={onOpenSettings ? () => onOpenSettings('flowMaps') : undefined}
                   detail={
@@ -476,7 +487,7 @@ export function FlowMapView({ env, profileId, mapId, file, onAsk, onOpenSettings
                         loadingLogs={loadingLogs}
                         onSelect={setTraceId}
                         picked={picked}
-                        onPick={setPicked}
+                        onPick={pick}
                         usualMs={flowEntryTiming(map, reading)?.p95Ms}
                         onAsk={() => ask()}
                         onShowOnMap={() => scroller.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}
@@ -489,8 +500,8 @@ export function FlowMapView({ env, profileId, mapId, file, onAsk, onOpenSettings
             ...(split
               ? []
               : [
-                  { value: 'coverage', label: gaps > 0 ? t('flowMaps.tab.coverageCount', { count: gaps }) : t('flowMaps.tab.coverage'), content: <CoverageTab map={map} coverage={coverage} onPick={setPicked} /> },
-                  { value: 'alerts', label: breached > 0 ? t('flowMaps.tab.alertsCount', { count: breached }) : t('flowMaps.tab.alerts'), content: <AlertsTab map={map} reading={reading} onPick={setPicked} onAdjust={onOpenSettings ? () => onOpenSettings('flowMaps') : undefined} /> },
+                  { value: 'coverage', label: gaps > 0 ? t('flowMaps.tab.coverageCount', { count: gaps }) : t('flowMaps.tab.coverage'), content: <CoverageTab map={map} coverage={coverage} onPick={pick} /> },
+                  { value: 'alerts', label: breached > 0 ? t('flowMaps.tab.alertsCount', { count: breached }) : t('flowMaps.tab.alerts'), content: <AlertsTab map={map} reading={reading} onPick={pick} onAdjust={onOpenSettings ? () => onOpenSettings('flowMaps') : undefined} /> },
                   { value: 'legend', label: t('flowMaps.tab.legend'), content: <Legend metrics={coverage.metrics > 0} /> }
                 ])
           ]}
@@ -808,17 +819,38 @@ function limitsText(t: ReturnType<typeof useI18n>['t'], limits: FlowLimits): str
 type PartSort = 'rank' | 'calls' | 'p50' | 'p95' | 'p99' | 'perMinute' | 'errors' | 'prev' | 'week'
 const PART_TONE_DOT: Record<FlowTone, string> = { ok: 'bg-success', warn: 'bg-warning', bad: 'bg-danger' }
 
+export interface PartsTabProps {
+  map: FlowMap
+  reading?: FlowMapReading
+  ranks: Ranks
+  coverage: FlowCoverage
+  picked: FlowPartRef | null
+  onPick: (p: FlowPartRef | null) => void
+  tones?: ReadonlyMap<string, FlowTone>
+  /** What an opened row shows under itself; without it rows do not open. With it the table also carries the filters and the limits. */
+  detail?: (part: FlowPartRef) => ReactNode
+  /**
+   * The row opened under itself (`nodes:orders`), with `onOpen`: only a press on the row opens it, so a part picked
+   * elsewhere (the diagram, the band) is only highlighted here. Left out, the picked row is the open one.
+   */
+  opened?: string | null
+  onOpen?: (key: string | null) => void
+  /** Opens Settings → Flow maps, where the map's limits are looked after. */
+  onAdjust?: () => void
+}
+
 /**
  * Every part with numbers, slowest first (or by the column picked), with its rank, its share of the
- * flow's time as a bar and its numbers; the parts without a measure fold into one row. Picking a
- * row picks the part in the diagram; with `detail`, the picked row also opens and shows it under
- * itself, so the table is the one place a part is read.
+ * flow's time as a bar and its numbers; the parts without a measure fold into one row. Pressing a
+ * row picks the part in the diagram; with `detail`, it also opens the row and shows the part under
+ * it. A part picked elsewhere only highlights its row: nothing scrolls to it.
  */
-export function PartsTab({ map, reading, ranks, coverage, picked, onPick, tones, detail, onAdjust }: { map: FlowMap; reading?: FlowMapReading; ranks: Ranks; coverage: FlowCoverage; picked: FlowPartRef | null; onPick: (p: FlowPartRef | null) => void; tones?: ReadonlyMap<string, FlowTone>; /** What the picked row opens under itself; without it rows do not open. With it the table also carries the filters and the limits. */ detail?: (part: FlowPartRef) => ReactNode; /** Opens Settings → Flow maps, where the map's limits are looked after. */ onAdjust?: () => void }) {
+export function PartsTab({ map, reading, ranks, coverage, picked, onPick, tones, detail, opened, onOpen, onAdjust }: PartsTabProps) {
   const { t, tn, formatNumber } = useI18n()
-  const openRef = useRef<HTMLTableRowElement>(null)
-  // The row pressed stays where it was on screen; a part picked elsewhere (the diagram, a tile) brings what its row opened into view.
-  const anchor = useRowAnchor(picked ? `${picked.of}:${picked.key}` : '', { enabled: Boolean(detail), reveal: openRef })
+  const pickedKey = picked ? flowPartKey(picked) : ''
+  const openKey = !detail ? '' : opened === undefined ? pickedKey : opened === pickedKey ? pickedKey : ''
+  // The row pressed stays where it was on screen when another one closes above it; nothing else scrolls.
+  const anchor = useRowAnchor(openKey, { enabled: Boolean(detail) })
   const [sort, setSort] = useState<{ by: PartSort; desc: boolean }>({ by: 'rank', desc: false })
   const [showUnmeasured, setShowUnmeasured] = useState(false)
   // With rows that open, coverage and limits are read here too: as filters over the rows and a column of limits.
@@ -851,7 +883,7 @@ export function PartsTab({ map, reading, ranks, coverage, picked, onPick, tones,
   ]
   const rows = !detail || filter === 'all' ? [...measuredRows, ...loud, ...(quietOpen ? quiet : [])] : filter === 'problems' ? troubled : filter === 'over' ? over : filter === 'unmeasured' ? quiet : empty
   if (measuredRows.length + others.length === 0) {
-    return hasMetricParts ? <MetricPartsTable map={map} reading={reading} picked={picked} onPick={onPick} detail={detail} /> : <p className="text-sm text-muted">{t('flowMaps.noMeasures')}</p>
+    return hasMetricParts ? <MetricPartsTable map={map} reading={reading} picked={picked} onPick={onPick} detail={detail} opened={opened} onOpen={onOpen} /> : <p className="text-sm text-muted">{t('flowMaps.noMeasures')}</p>
   }
   // With rows that open, the table keeps the columns to compare by; p99, calls per minute and the previous window are in the opened row.
   const compact = Boolean(detail)
@@ -932,16 +964,21 @@ export function PartsTab({ map, reading, ranks, coverage, picked, onPick, tones,
             const overSlow = broken.some((b) => b.kind !== 'flowErrors')
             const overAny = broken.length > 0
             const moreErrors = r.timing?.errorRate !== undefined && r.timing.weekly?.errorRate !== undefined && r.timing.errorRate - r.timing.weekly.errorRate > 0.02
+            const isOpen = openKey === key
+            // A press on the open row (or, without rows that open, on the picked one) lets go; on a row only highlighted it opens.
             const press = () => {
               anchor.mark(key)
-              onPick(active ? null : { of: r.of, key: r.key })
+              const release = active && (!detail || isOpen)
+              onPick(release ? null : { of: r.of, key: r.key })
+              onOpen?.(release ? null : key)
             }
             return (
               <Fragment key={key}>
               <tr
                 ref={anchor.ref(key)}
                 className={cn('cursor-pointer border-t border-border hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none', active && 'bg-accent-soft')}
-                aria-expanded={detail ? active : undefined}
+                aria-expanded={detail ? isOpen : undefined}
+                data-picked={active ? '' : undefined}
                 {...pressable(press, { pressed: active })}
               >
                 <td className="py-1.5 pr-2 tabular-nums text-muted">{rk ? (rk.rank <= 3 ? <span className="inline-flex size-4 items-center justify-center rounded-full text-[10px] font-bold" style={{ background: seriesColor(HEAT_SLOT), color: inkOn(HEAT_SLOT) }}>{rk.rank}</span> : rk.rank) : ''}</td>
@@ -982,10 +1019,10 @@ export function PartsTab({ map, reading, ranks, coverage, picked, onPick, tones,
                     </td>
                   </>
                 )}
-                {detail && <td className="py-1.5 pl-1 text-subtle">{active ? <ChevronDown className="size-3.5" aria-hidden /> : <ChevronRight className="size-3.5" aria-hidden />}</td>}
+                {detail && <td className="py-1.5 pl-1 text-subtle">{isOpen ? <ChevronDown className="size-3.5" aria-hidden /> : <ChevronRight className="size-3.5" aria-hidden />}</td>}
               </tr>
-              {detail && active && (
-                <tr ref={openRef} data-testid="flow-part-open">
+              {detail && isOpen && (
+                <tr data-testid="flow-part-open">
                   <td colSpan={12} className="border-b border-border-strong p-0">
                     <div className="bg-surface-raised py-3 pl-10 pr-4" style={{ boxShadow: `inset 2px 0 0 ${tone ? OPEN_TONE[tone] : 'var(--color-border-strong)'}` }}>
                       {detail({ of: r.of, key: r.key })}
@@ -1015,7 +1052,7 @@ export function PartsTab({ map, reading, ranks, coverage, picked, onPick, tones,
         </tbody>
       </table>
     </div>
-    {hasMetricParts && <MetricPartsTable map={map} reading={reading} picked={picked} onPick={onPick} detail={detail} />}
+    {hasMetricParts && <MetricPartsTable map={map} reading={reading} picked={picked} onPick={onPick} detail={detail} opened={opened} onOpen={onOpen} />}
     </div>
   )
 }

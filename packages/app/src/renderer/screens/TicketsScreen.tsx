@@ -2,7 +2,7 @@ import { Search, Ticket as TicketIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { filterTickets, groupBySprint, sessionsForTicket, ticketFacets, type Profile, type TicketFilter } from '@workhub/core'
 import { Badge, Button, Spinner } from '../components/atoms'
-import { Card, CardHeader, EmptyState, RefreshButton } from '../components/molecules'
+import { Card, CardHeader, EmptyState, PageFrame, PageHeader, RefreshButton, useToast } from '../components/molecules'
 import { TicketRow } from '../components/molecules/TicketRow'
 import { useI18n } from '../i18n/I18nProvider'
 import { keyColumnChars, keyProviders, sessionRefs } from '../lib/tickets'
@@ -24,6 +24,7 @@ export interface TicketsScreenProps {
  */
 export function TicketsScreen({ profile, sessions, onOpenSettings }: TicketsScreenProps) {
   const { t, tn, formatDate } = useI18n()
+  const toast = useToast()
   const profileId = profile?.id
   const mine = useTickets(profileId)
   const { status } = mine
@@ -50,6 +51,11 @@ export function TicketsScreen({ profile, sessions, onOpenSettings }: TicketsScre
   const refs = useMemo(() => sessionRefs(sessions), [sessions])
 
   const open = (key: string) => profileId && void window.hub.tickets.openWindow(profileId, key)
+  const copyLink = (url: string) =>
+    void navigator.clipboard.writeText(url).then(
+      () => toast(t('ticket.linkCopied')),
+      () => toast(t('tickets.copyFailed'), 'danger')
+    )
 
   let body
   if (!profileId || !status) {
@@ -125,6 +131,7 @@ export function TicketsScreen({ profile, sessions, onOpenSettings }: TicketsScre
                     onOpen={() => open(ticket.key)}
                     onStartSession={() => window.hub.links.request({ kind: 'ticketSession', profileId, ticket: { key: ticket.key, title: ticket.title, url: ticket.url } })}
                     onOpenExternal={ticket.url ? () => void window.hub.tickets.openExternal(ticket.url!) : undefined}
+                    onCopyLink={ticket.url ? () => copyLink(ticket.url!) : undefined}
                   />
                 </li>
               ))}
@@ -136,18 +143,20 @@ export function TicketsScreen({ profile, sessions, onOpenSettings }: TicketsScre
   }
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-5 px-8 py-7">
-      <header className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{t('nav.tickets')}</h1>
-          <p className="mt-0.5 text-base text-muted">{t(inBacklog ? 'tickets.subtitleBacklog' : 'tickets.subtitle')}</p>
-        </div>
-        {status?.state === 'demo' && <Badge tone="warning">{t('tickets.demo')}</Badge>}
-        {fetchedAt && <span className="pt-1.5 text-sm text-muted">{t('tickets.updated', { time: formatDate(fetchedAt, { hour: '2-digit', minute: '2-digit' }) })}</span>}
-        {ready && (
-          <RefreshButton variant="button" label={t('tickets.refresh')} loading={loading} onRefresh={refresh} />
-        )}
-      </header>
+    <PageFrame testId="tickets-screen">
+      <PageHeader
+        title={t('nav.tickets')}
+        subtitle={t(inBacklog ? 'tickets.subtitleBacklog' : 'tickets.subtitle')}
+        status={
+          status?.state === 'demo' || fetchedAt ? (
+            <>
+              {status?.state === 'demo' && <Badge tone="warning">{t('tickets.demo')}</Badge>}
+              {fetchedAt && <span>{t('tickets.updated', { time: formatDate(fetchedAt, { hour: '2-digit', minute: '2-digit' }) })}</span>}
+            </>
+          ) : undefined
+        }
+        refresh={ready ? <RefreshButton variant="button" label={t('tickets.refresh')} loading={loading} onRefresh={refresh} /> : undefined}
+      />
       {ready && (status.backlog || all.length > 0) && (
         <TicketFilterBar
           scope={status.backlog ? { value: scope, onChange: (s) => update({ ...view, scope: s }), counts: { mine: mine.fetchedAt ? mine.tickets.length : undefined, backlog: team.fetchedAt ? team.tickets.length : undefined } } : undefined}
@@ -160,7 +169,7 @@ export function TicketsScreen({ profile, sessions, onOpenSettings }: TicketsScre
         />
       )}
       {body}
-    </div>
+    </PageFrame>
   )
 }
 

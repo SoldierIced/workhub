@@ -5,6 +5,9 @@ It reads the agents' own session files, so it also shows sessions that were not 
 Sessions in temporary folders are not listed, unless the search is a session's exact id (as when
 you open one from Usage and reports).
 
+The page header shows when the list was last read (**Updated 14:07**) and **Refresh**, which reads
+the sessions again. The search box sits under it.
+
 ## Find and filter
 
 - **Search sessions** finds every word you type in the title, first prompt, folder, branch and
@@ -15,11 +18,10 @@ you open one from Usage and reports).
   `canción`), and any part of a title, prompt, folder or branch matches too (`gateway` finds
   `PaymentGateway`).
 - With words in the box the results are one list, best match first, each with the text around the
-  match highlighted and its folder; **Show more** loads the next 50. The filters below still apply.
+  match highlighted and its folder (hover it for the full path); **Show more** loads the next 50. The filters below still apply.
 - Filter by **Agent**, **Profile** and **Account**; each filter shows only when there is a choice
   to make (two or more of them), and **Hide automations** when there are automation runs. With any
   filter showing, the search box keeps a line of its own and the filters sit under it.
-- **Reload** reads the sessions again.
 
 ### Older sessions
 
@@ -47,12 +49,17 @@ profile's folders (see [Remote access](remote-access.md)).
 
 ## Resume
 
-- Double-click a session, or use **Resume** / **Resume in the App**, to continue it in the app.
-- **Resume in Console** continues it in the agent's terminal UI (Claude Code only: the other
-  agents have no terminal view in Workhub).
-- The row menu also has **Reveal Folder**, **Copy Session ID**, **Tags…** (labels for
-  [Usage and reports](usage.md#usage-and-reports)) and **Open** (shows the session if it is already
-  open).
+At rest a row shows only the session: its title, date, branch and agent. A click selects it; the
+arrow keys (and Home, End) move the selection along the list.
+
+- **Enter** or a double click on a session continues it in the app. **Resume** does the same; it
+  shows on the selected row and on the row under the pointer or holding the focus. A session that
+  is already open shows **Open**, and resuming it shows it instead of starting it again.
+- The **⋯** of the row (shown with the pointer or the focus on it, and on the selected row) and a
+  right click open the same menu: **Resume in the App**, **Resume in Console** (the agent's
+  terminal UI; Claude Code only, the other agents have no terminal view in Workhub), **Reveal
+  Folder**, **Copy Session ID** and **Tags…** (labels for
+  [Usage and reports](usage.md#usage-and-reports)).
 
 Claude Code, Kiro, OpenCode and Codex sessions can be resumed. A resumed conversation replays its
 earlier messages and marks where it resumed. ACP agents first try `session/load`; when the agent

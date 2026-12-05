@@ -1,4 +1,5 @@
 import type { MenuItemConstructorOptions } from 'electron'
+import { TOP_BAR_SLOT_PREFIX } from '../shared/api'
 import type { MenuCommand } from '../shared/windows-api'
 import type { SetupPage } from '../shared/setup-api'
 
@@ -30,18 +31,39 @@ export interface AppMenuInput {
   developer: boolean
 }
 
-/** The main navigation in Workhub 1's order and keys (⌘1-⌘8; ⌘7, once Flows, is Flow maps), then Plan (⌘9); routes match the renderer's `NAV_ITEMS`. */
-export const MENU_ROUTES: readonly { route: string; key: string; label: string }[] = [
+/**
+ * Every screen, as the View menu lists it: Home (⌘1), Sessions (⌘0), then the others in the top
+ * bar's default order, without a key: each profile orders its own bar, and ⌘2-⌘9 follow that order
+ * (see `barSlots`). Routes match the renderer's `NAV_ITEMS`; the renderer skips a screen whose module is off.
+ */
+export const MENU_ROUTES: readonly { route: string; key?: string; label: string }[] = [
   { route: 'home', key: '1', label: 'nav.home' },
-  { route: 'pullRequests', key: '2', label: 'nav.pullRequests' },
-  { route: 'tickets', key: '3', label: 'nav.tickets' },
-  { route: 'slack', key: '4', label: 'nav.slack' },
-  { route: 'automations', key: '5', label: 'nav.automations' },
-  { route: 'history', key: '6', label: 'nav.history' },
-  { route: 'flowMaps', key: '7', label: 'nav.flowMaps' },
-  { route: 'health', key: '8', label: 'nav.health' },
-  { route: 'plan', key: '9', label: 'nav.plan' }
+  { route: 'sessions', key: '0', label: 'nav.sessions' },
+  { route: 'pullRequests', label: 'nav.pullRequests' },
+  { route: 'tickets', label: 'nav.tickets' },
+  { route: 'slack', label: 'nav.slack' },
+  { route: 'automations', label: 'nav.automations' },
+  { route: 'history', label: 'nav.history' },
+  { route: 'flowMaps', label: 'nav.flowMaps' },
+  { route: 'health', label: 'nav.health' },
+  { route: 'plan', label: 'nav.plan' },
+  { route: 'usage', label: 'nav.usage' }
 ]
+
+/**
+ * ⌘2-⌘9: hidden items that open the screen in that place of the window's top bar. Hidden, so the
+ * menu never shows a key next to the wrong screen; their keys still work (also from a session
+ * window, which brings the main window forward), and the main window's renderer handles the same keys itself.
+ */
+function barSlots(run: AppMenuInput['run']): MenuItemConstructorOptions[] {
+  return ['2', '3', '4', '5', '6', '7', '8', '9'].map((key) => ({
+    label: key,
+    accelerator: `CmdOrCtrl+${key}`,
+    visible: false,
+    acceleratorWorksWhenHidden: true,
+    click: () => run({ kind: 'navigate', route: `${TOP_BAR_SLOT_PREFIX}${key}` })
+  }))
+}
 
 /** Commands that act on a session: the focused session window runs them, else the main window's selection. */
 export function isSessionCommand(command: MenuCommand): boolean {
@@ -75,7 +97,7 @@ export function newSessionKeys(agents: readonly MenuAgent[]): Map<string, string
 /**
  * The native application menu (macOS menu bar; the window menu on Windows and Linux), mirroring
  * Workhub 1's commands. Every Workhub command goes through `run`; the renderer of the target window
- * acts on it, so the keys it already handles (⌘1-⌘8, ⌘T) keep working with or without the menu.
+ * acts on it, so the keys it already handles (⌘0-⌘9, ⌘T) keep working with or without the menu.
  */
 export function buildAppMenuTemplate(input: AppMenuInput): MenuItemConstructorOptions[] {
   const { t, run } = input
@@ -106,10 +128,8 @@ export function buildAppMenuTemplate(input: AppMenuInput): MenuItemConstructorOp
   const view: MenuItemConstructorOptions = {
     label: t('menu.view'),
     submenu: [
-      ...MENU_ROUTES.map((r): MenuItemConstructorOptions => ({ label: t(r.label), accelerator: `CmdOrCtrl+${r.key}`, click: () => run({ kind: 'navigate', route: r.route }) })),
-      { label: t('nav.sessions'), accelerator: 'CmdOrCtrl+0', click: () => run({ kind: 'navigate', route: 'sessions' }) },
-      // Usage and reports has no key: ⌘1-⌘9 are taken.
-      { label: t('nav.usage'), click: () => run({ kind: 'navigate', route: 'usage' }) },
+      ...MENU_ROUTES.map((r): MenuItemConstructorOptions => ({ label: t(r.label), ...(r.key ? { accelerator: `CmdOrCtrl+${r.key}` } : {}), click: () => run({ kind: 'navigate', route: r.route }) })),
+      ...barSlots(run),
       { type: 'separator' },
       // Supervising many sessions from the keyboard. Not ⌥⌘1-3 (show as) nor ⌥↑/⌥↓ without ⌘ (move a sidebar row).
       { label: t('menu.nextSession'), accelerator: 'CmdOrCtrl+Alt+Down', click: () => run({ kind: 'stepSession', step: 1 }) },

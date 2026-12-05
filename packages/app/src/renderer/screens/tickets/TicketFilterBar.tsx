@@ -3,6 +3,7 @@ import { DropdownMenu } from 'radix-ui'
 import { UNASSIGNED, type FacetValue, type TicketFacets, type TicketFilter } from '@workhub/core'
 import { Input } from '../../components/atoms'
 import { FILTER_ITEM, FILTER_MENU, FilterChip } from '../../components/molecules/FilterChip'
+import { SegmentedControl } from '../../components/molecules/SegmentedControl'
 import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
 import { TICKET_SCOPES, chipLabel, isFiltered, toggleValue, type TicketScope } from '../../lib/ticketsView'
@@ -42,21 +43,14 @@ export function TicketFilterBar({ scope, filter, onChange, facets, showAssignee,
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-3">
         {scope && (
-          <div role="radiogroup" aria-label={t('tickets.scope')} className="flex gap-1 rounded-md bg-surface-hover p-0.5">
-            {TICKET_SCOPES.map((s) => (
-              <button
-                key={s}
-                type="button"
-                role="radio"
-                aria-checked={scope.value === s}
-                onClick={() => scope.onChange(s)}
-                className={cn('h-7 whitespace-nowrap rounded-sm px-3 text-sm transition-colors duration-150', scope.value === s ? 'bg-surface-raised font-semibold text-text shadow-sm' : 'text-muted hover:text-text')}
-              >
-                {t(s === 'mine' ? 'tickets.scope.mine' : 'tickets.scope.backlog')}
-                {scope.counts[s] !== undefined && <span className="ml-1.5 text-xs font-normal tabular-nums text-subtle">{scope.counts[s]}</span>}
-              </button>
-            ))}
-          </div>
+          // Slots as wide as the widest label and a reserved count: switching never moves the search box.
+          <SegmentedControl<TicketScope>
+            label={t('tickets.scope')}
+            value={scope.value}
+            onChange={scope.onChange}
+            options={TICKET_SCOPES.map((s) => ({ value: s, label: t(s === 'mine' ? 'tickets.scope.mine' : 'tickets.scope.backlog'), count: scope.counts[s] ?? null, testId: `ticket-scope-${s}` }))}
+            testId="ticket-scope"
+          />
         )}
         <div className="relative min-w-56 flex-1">
           <Search className="pointer-events-none absolute top-2 left-2.5 size-4 text-subtle" aria-hidden />

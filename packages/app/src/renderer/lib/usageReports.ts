@@ -100,6 +100,20 @@ export function startOfWeek(ms: number): number {
   return d.getTime()
 }
 
+/** The seven local days of the week that starts on `weekStart` (a Monday): its start and the next Monday, exclusive. */
+export function weekBounds(weekStart: number): { since: number; until: number } {
+  return { since: weekStart, until: addDays(weekStart, 7) }
+}
+
+/**
+ * The week `delta` weeks away from `weekStart`, never past `thisWeek`; 0 goes back to `thisWeek`.
+ * The hour added before snapping keeps a daylight-saving change from landing on the Sunday before.
+ */
+export function stepWeek(weekStart: number, delta: number, thisWeek: number): number {
+  if (delta === 0) return thisWeek
+  return Math.min(thisWeek, startOfWeek(addDays(weekStart, 7 * delta) + 3_600_000))
+}
+
 /** `yyyy-mm-dd` of a local day. */
 export function dateInput(ms: number): string {
   const d = new Date(ms)
@@ -225,6 +239,28 @@ export function chartSeries(totals: readonly SpendTotals[], metric: Metric): Ser
   const out: Series[] = shown.map((r, i) => ({ key: r.key, slot: i + 1, total: r.total }))
   if (!fits) out.push({ key: OTHER_KEY, slot: 0, total: ranked.slice(SERIES_SLOTS).reduce((a, r) => a + r.total, 0) })
   return out
+}
+
+/**
+ * The color slot of each of the week's projects, given in the week's order. A project the report
+ * colors (grouped by project) keeps that slot, so it has one color on both tabs; the others take
+ * the slots the report leaves unused, then the report's other slots, and past them slot 0, the
+ * "Other" color.
+ */
+export function weekProjectSlots(refs: readonly string[], reportSeries: readonly Series[] | null): Map<string, number> {
+  const fromReport = new Map((reportSeries ?? []).filter((s) => s.slot > 0 && s.key !== OTHER_KEY).map((s) => [s.key, s.slot]))
+  const taken = new Set<number>()
+  for (const ref of refs) {
+    const slot = fromReport.get(ref)
+    if (slot !== undefined) taken.add(slot)
+  }
+  // Slots the report gives no project come first, so a week project does not borrow the color of
+  // another project of the report; the report's other slots only when those run out.
+  const inReport = new Set(fromReport.values())
+  const free = Array.from({ length: SERIES_SLOTS }, (_, i) => i + 1)
+    .filter((slot) => !taken.has(slot))
+    .sort((a, b) => Number(inReport.has(a)) - Number(inReport.has(b)) || a - b)
+  return new Map(refs.map((ref) => [ref, fromReport.get(ref) ?? free.shift() ?? 0]))
 }
 
 /** The group with the most of the measure shown ("Other" aside), for the chart's summary: `chartSeries` ranks by tokens. */

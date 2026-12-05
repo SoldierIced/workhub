@@ -6,10 +6,10 @@ import type { MetricRow, MetricsView, MetricViewInfo } from '../src/shared/metri
 import { TooltipProvider } from '../src/renderer/components/atoms'
 import type { MetricCause } from '../src/renderer/lib/metricCauses'
 import { askDraft, askDraftFor } from '../src/renderer/lib/metricAsk'
-import { barHeights, cellDays, cellKeyAction, changeTone, chartToRemember, droppedOrder, dropSide, linePoints, lineRuns, movedOneStep, sameOrder, shownChart, toggledOpen, windowStats } from '../src/renderer/lib/metricCards'
+import { barHeights, cellDays, cellKeyAction, changeTone, chartToRemember, droppedOrder, dropSide, linePoints, lineRuns, movedOneStep, sameOrder, sheetShown, shownChart, toggledOpen, windowStats } from '../src/renderer/lib/metricCards'
 import { defaultCardChart, metricChartKey, metricsViewKey } from '../src/renderer/lib/metricsPrefs'
 import { metricDayStats, whatElseMoved } from '../src/renderer/lib/metricsInsight'
-import { readPrefs, rememberCardChart, rememberCardOrder, rememberOpenMetric } from '../src/renderer/lib/prefs'
+import { parsePrefs, readPrefs, rememberCardChart, rememberCardOrder } from '../src/renderer/lib/prefs'
 import { MetricCellDetail } from '../src/renderer/screens/health/MetricCellDetail'
 import { MetricGrid } from '../src/renderer/screens/health/MetricGrid'
 import { MetricsTable } from '../src/renderer/screens/health/MetricsPanel'
@@ -123,10 +123,17 @@ describe('moving cells', () => {
     expect(cellKeyAction('Escape', false, state)).toBeNull()
     expect(cellKeyAction('Escape', false, { ...state, open: true })).toBe('collapse')
   })
-  it('keeps one cell open at a time', () => {
+  it('keeps one metric open in the sheet at a time: another card swaps it, the same card closes it', () => {
     expect(toggledOpen(null, 'a')).toBe('a')
     expect(toggledOpen('a', 'b')).toBe('b')
     expect(toggledOpen('b', 'b')).toBeNull()
+  })
+  it('shows the open metric in the sheet while it is among the cells, and none while a picture is taken', () => {
+    const has = (id: string) => ['a', 'b'].includes(id)
+    expect(sheetShown('a', has, false)).toBe('a')
+    expect(sheetShown('gone', has, false)).toBeNull()
+    expect(sheetShown(null, has, false)).toBeNull()
+    expect(sheetShown('a', has, true)).toBeNull()
   })
 })
 
@@ -138,7 +145,6 @@ describe('the grid of cells', () => {
   afterEach(() => {
     rememberCardOrder(metricsViewKey('acme', undefined), null)
     rememberCardOrder(metricsViewKey('acme', 'shop'), null)
-    rememberOpenMetric(metricsViewKey('acme', undefined), null)
     for (const r of ROWS) rememberCardChart(metricChartKey('acme', r.id), null)
     store.clear()
     delete (globalThis as { localStorage?: unknown }).localStorage
@@ -156,22 +162,13 @@ describe('the grid of cells', () => {
     expect(order(grid({ view: { id: 'shop', label: 'Shop', metrics: ['a', 'b', 'c', 'd'], logs: [] } }))).toEqual(['a', 'b', 'c', 'd'])
   })
 
-  it('opens the metric that was left open in the view, and none in another view or when it is forgotten', () => {
-    expect(grid()).not.toContain('data-testid="metric-cell-panel"')
-    rememberOpenMetric(key, 'b')
+  it('opens no metric on its own: a metric left open before (an older version kept one per view) brings no sheet back', () => {
+    // What an older version stored is not read any more.
+    expect(parsePrefs(JSON.stringify({ metricsOpen: { [key]: 'b' } }))).not.toHaveProperty('metricsOpen')
     const html = grid()
-    expect(html.match(/data-testid="metric-cell-panel"/g)).toHaveLength(1)
-    expect(readPrefs().metricsOpen[key]).toBe('b')
-    // The picture of the view shows every cell closed; what was open is still remembered after it.
-    expect(grid({ capturing: true })).not.toContain('data-testid="metric-cell-panel"')
-    expect(readPrefs().metricsOpen[key]).toBe('b')
-    expect(grid()).toContain('data-testid="metric-cell-panel"')
-    // Another view has its own; a metric that left the file opens nothing.
-    expect(grid({ view: { id: 'shop', label: 'Shop', metrics: ['a', 'b', 'c', 'd'], logs: [] } })).not.toContain('data-testid="metric-cell-panel"')
-    rememberOpenMetric(key, 'gone')
-    expect(grid()).not.toContain('data-testid="metric-cell-panel"')
-    rememberOpenMetric(key, null)
-    expect(readPrefs().metricsOpen[key]).toBeUndefined()
+    expect(html).not.toContain('data-testid="metric-sheet"')
+    expect(html).not.toContain('data-testid="metric-cell-detail"')
+    expect(html).not.toContain('aria-expanded="true"')
   })
 
   it('stores what a drop or a keyboard move gives, and the file order comes back when it is forgotten', () => {
@@ -216,7 +213,7 @@ describe('the grid of cells', () => {
     expect(order(html)).toHaveLength(100)
     expect(html).not.toContain('metric-cell-detail')
     expect(html).toContain('aria-live="polite"')
-    expect(html).toContain('[grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]')
+    expect(html).toContain('[grid-template-columns:repeat(auto-fill,minmax(200px,1fr))]')
   })
 
   it('offers Ask Claude on a cell only when a chat can be opened', () => {
@@ -227,7 +224,7 @@ describe('the grid of cells', () => {
 
 describe('the open cell', () => {
   const detail = (r: MetricRow, rows: readonly MetricRow[], props: Partial<Parameters<typeof MetricCellDetail>[0]> = {}) =>
-    renderToStaticMarkup(createElement(TooltipProvider, null, createElement(MetricCellDetail, { row: r, profileId: 'acme', today: TODAY, rows, onCollapse: () => {}, menu: null, ...props })))
+    renderToStaticMarkup(createElement(TooltipProvider, null, createElement(MetricCellDetail, { row: r, profileId: 'acme', today: TODAY, rows, ...props })))
 
   it('lists the first five of what else moved, and offers to read the logs of the day', () => {
     const many = Array.from({ length: 9 }, (_, i) => row(`m${i}`))
@@ -341,6 +338,17 @@ describe('the metrics inside a view', () => {
     expect(list.match(/data-testid="metrics-ask"/g)).toHaveLength(2)
     expect(at(list, 'metrics-table')).toBeGreaterThan(at(list, 'dashboard-summary'))
     expect(list.indexOf('Written from the numbers')).toBeGreaterThan(list.indexOf('</table>'))
+  })
+
+  it('puts the numbers first: the cells (or the table) right under the header, then the day in words under a rule', () => {
+    const cards = dash()
+    expect(at(cards, 'metrics-cards')).toBeGreaterThan(at(cards, 'dashboard-summary-when'))
+    expect(at(cards, 'dashboard-summary-words')).toBeGreaterThan(cards.lastIndexOf('data-testid="metric-card"'))
+    expect(cards).toMatch(/class="[^"]*border-t border-border pt-4[^"]*" data-testid="dashboard-summary-words"/)
+    const list = dash({ layout: 'list' })
+    expect(at(list, 'dashboard-summary-words')).toBeGreaterThan(at(list, 'metrics-table'))
+    // The period is the app's segmented control.
+    expect(cards).toContain('role="radiogroup" aria-label="Range" data-testid="dashboard-range"')
   })
 
   it('leaves out the standalone trend and the KPI tiles, and keeps the funnel and the campaigns row where they are', () => {

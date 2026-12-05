@@ -7,9 +7,9 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
-import type { ValidationIssue } from "@workhub/core";
+import { automaticProfileColor, type ValidationIssue } from "@workhub/core";
 import type { ConfigSnapshot, Platform } from "@shared/api";
-import { Button } from "../components/atoms";
+import { Badge, Button } from "../components/atoms";
 import { useToast } from "../components/molecules";
 import {
   SaveBar,
@@ -30,7 +30,11 @@ import { matchesShortcut } from "../lib/shortcuts";
 import type { UnsavedChanges } from "../lib/unsavedChanges";
 import { AccountsSection } from "./settings/AccountsSection";
 import { ConnectionsSection } from "./settings/ConnectionsSection";
-import { focusSettingGroup, focusSettingRow } from "./settings/focusRow";
+import {
+  focusSettingGroup,
+  focusSettingRow,
+  scrollToSettingGroup,
+} from "./settings/focusRow";
 import { NotificationsAlertsSection } from "./settings/NotificationsAlertsSection";
 import { ProfilesSection, type OpenProfile } from "./settings/ProfilesSection";
 import { PromptsSection } from "./settings/PromptsSection";
@@ -42,6 +46,7 @@ import {
   isProfileScreen,
   issueSection,
   issueTarget,
+  PROFILE_TABS,
   sectionMeta,
   type HealthPage,
   type ProfileScreen,
@@ -51,6 +56,7 @@ import {
   type SettingsTarget,
 } from "./settings/sections";
 import {
+  findSettingRow,
   hitKey,
   profileEntries,
   SETTINGS_INDEX,
@@ -79,16 +85,23 @@ const GROUP_LABEL: Record<SettingsNavGroup, MessageKey> = {
   advanced: "settings.navGroup.advanced",
 };
 
-/** A row (by its label) or a group (by its anchor) to bring into view once its section is on screen. */
+/** A row (by its label) or a group (by its anchor) to bring into view once its section is on screen; `quiet` only scrolls to it. */
 interface PendingFocus {
   label?: string;
   group?: string;
+  quiet?: boolean;
   nonce: number;
 }
 
 /** A Settings group to point at: its `anchor` and when it was asked for (a new `at` points again). */
 export interface SettingsSpotlight {
   group: string;
+  at: number;
+}
+
+/** A row of the search index to open from outside (the command palette): its `settingRowId`; a new `at` asks again. */
+export interface SettingsRowRequest {
+  row: string;
   at: number;
 }
 
@@ -113,6 +126,8 @@ export interface SettingsScreenProps {
   spotlight?: SettingsSpotlight | null;
   /** Open this profile (on this tab) in Profiles (`profiles/acme/screens`, `openSettings('health')`). */
   profileRequest?: SettingsProfileRequest | null;
+  /** Open this row (its section, page and the row itself, scrolled to and marked), as a pick in the search does. */
+  rowRequest?: SettingsRowRequest | null;
 }
 
 /** Settings as a screen: a header (with a close button only when embedded), the grouped navigation with search on the left, the section on the right. */
@@ -133,6 +148,7 @@ function SettingsBody({
   windowChrome,
   spotlight,
   profileRequest,
+  rowRequest,
 }: SettingsScreenProps) {
   const { t } = useI18n();
   const notify = useToast();
@@ -143,6 +159,8 @@ function SettingsBody({
   const [rowId, setRowId] = useState<string | undefined>(undefined);
   const [pendingFocus, setPendingFocus] = useState<PendingFocus | null>(null);
   const [query, setQuery] = useState("");
+  // The colour a new profile's form holds (undefined: the automatic one), for its entry in the navigation.
+  const [draftColor, setDraftColor] = useState<string | undefined>();
   const [activeHit, setActiveHit] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -160,7 +178,8 @@ function SettingsBody({
     const id = resolveProfile(profileRequest.id, null);
     return id ? { id, tab: profileRequest.tab } : null;
   });
-  // A screen of the Screens tab to open (`#health`, a search hit inside it).
+  // A screen of the Screens page to open (`#health`, a search hit inside it, a click in the
+  // navigation); while set, the navigation marks it as the current page.
   const [openScreen, setOpenScreen] = useState<{
     key: ProfileScreen;
     at: number;
@@ -252,7 +271,9 @@ function SettingsBody({
     let timer = 0;
     const attempt = () => {
       const found = pendingFocus.group
-        ? focusSettingGroup(content.current, pendingFocus.group)
+        ? pendingFocus.quiet
+          ? scrollToSettingGroup(content.current, pendingFocus.group)
+          : focusSettingGroup(content.current, pendingFocus.group)
         : focusSettingRow(content.current, pendingFocus.label ?? "");
       if (found || ++tries > 10) return setPendingFocus(null);
       timer = window.setTimeout(attempt, 100);
@@ -283,6 +304,8 @@ function SettingsBody({
       screen?: ProfileScreen;
       healthPage?: HealthPage;
       rowId?: string;
+      /** Only scroll to the group, without moving the focus there (a click in the navigation). */
+      quiet?: boolean;
     } = {},
   ) =>
     unsaved.requestLeave(() => {
@@ -304,17 +327,21 @@ function SettingsBody({
           : page
             ? "health"
             : undefined);
-      if (screen) setOpenScreen({ key: screen, at: now });
+      setOpenScreen(screen ? { key: screen, at: now } : null);
       // Health open keeps (or starts on) a page; anywhere else it is closed.
       setHealthPage(page ?? (screen === "health" ? (healthPage ?? "general") : null));
       if (opts.label) setPendingFocus({ label: opts.label, nonce: now });
       else if (target.group)
-        setPendingFocus({ group: page ? HEALTH_PAGE_GROUP.general : target.group, nonce: now });
+        setPendingFocus({
+          group: page ? HEALTH_PAGE_GROUP.general : target.group,
+          nonce: now,
+          ...(opts.quiet ? { quiet: true } : {}),
+        });
       content.current?.scrollTo({ top: 0 });
     });
   const fix = (target: IssueTarget) =>
     navigate(issueTarget(target), { focus: target });
-  const openHit = (hit: SettingsHit) => {
+  const openHit = (hit: Pick<SettingsHit, "entry" | "label">) => {
     const { entry } = hit;
     const label = entry.focus ? t(entry.focus) : hit.label;
     // These sections highlight their own rows by id.
@@ -343,10 +370,25 @@ function SettingsBody({
       ...(entry.healthPage ? { healthPage: entry.healthPage } : {}),
     });
   };
+  // A row asked for from outside (the command palette): opened once the config is here, as a pick in the search.
+  const lastRow = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!snap || !rowRequest || rowRequest.at === lastRow.current) return;
+    lastRow.current = rowRequest.at;
+    const entry = findSettingRow(rowRequest.row, [
+      ...SETTINGS_INDEX,
+      ...profileEntries(profiles),
+    ]);
+    if (entry) openHit({ entry, label: entry.text ?? t(entry.label) });
+  }, [rowRequest, snap]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /** Shows a page of Health's settings (the navigation's entries and the page tabs): no drafts are asked about, the pages keep theirs. */
   const showHealthPage = (page: HealthPage | null, scroll = false) => {
     setHealthPage(page);
-    if (!page) return;
+    if (!page) {
+      setOpenScreen((o) => (o?.key === "health" ? null : o));
+      return;
+    }
     setOpenProfile((o) => (o && o.id ? { ...o, tab: "screens" } : o));
     setOpenScreen({ key: "health", at: Date.now() });
     // From the navigation the page may be far below: bring its tabs to the top once it shows.
@@ -356,6 +398,24 @@ function SettingsBody({
         80,
       );
   };
+  /** Another page of the open profile (its children in the navigation): the pages keep their drafts, so nothing is asked. */
+  const showProfilePage = (tab: ProfileTab) => {
+    setOpenProfile((o) => (o ? { ...o, tab } : o));
+    setOpenScreen(null);
+    content.current?.scrollTo({ top: 0 });
+  };
+  /** One screen's row on the open profile's Screens page, opened and brought to the top. */
+  const showScreen = (key: ProfileScreen) => {
+    const now = Date.now();
+    setOpenProfile((o) => (o && o.id ? { ...o, tab: "screens" } : o));
+    setOpenScreen({ key, at: now });
+    setPendingFocus({ group: key, quiet: true, nonce: now });
+  };
+  /** A row opened or closed on the Screens page itself: the navigation follows it. */
+  const onScreenOpen = (key: ProfileScreen, open: boolean) =>
+    setOpenScreen((o) =>
+      open ? { key, at: Date.now() } : o?.key === key ? null : o,
+    );
   const openProfileAt = (next: OpenProfile | null, direct = false) => {
     const apply = () => {
       setIssues([]);
@@ -477,8 +537,10 @@ function SettingsBody({
             run={run}
             open={shownProfile}
             onOpen={openProfileAt}
-            onTab={(tab) => setOpenProfile((o) => (o ? { ...o, tab } : o))}
+            onPage={showProfilePage}
+            onDraftColor={setDraftColor}
             openScreen={openScreen}
+            onScreenOpen={onScreenOpen}
             focusHealthSecret={focus?.tab === "health"}
             healthPage={healthPage}
             onHealthPage={(page) => showHealthPage(page)}
@@ -493,9 +555,20 @@ function SettingsBody({
     }
   };
 
+  // A profile's page is titled by the profile and the page (its own page by the profile alone).
+  const profileName = editedProfile
+    ? editedProfile.name || editedProfile.id
+    : t("settings.newProfile");
+  const pageLabel = PROFILE_TABS.find((x) => x.id === shownProfile?.tab)?.label;
   const title = shownProfile
-    ? `${t(meta.label)} › ${editedProfile ? editedProfile.name || editedProfile.id : t("settings.newProfile")}`
+    ? shownProfile.tab === "identity" || !pageLabel
+      ? profileName
+      : `${profileName} › ${t(pageLabel)}`
     : t(meta.label);
+  const activeBadge =
+    shownProfile?.tab === "identity" &&
+    editedProfile &&
+    editedProfile.id === activeProfileId;
 
   return (
     <div
@@ -536,13 +609,27 @@ function SettingsBody({
           profiles={profiles}
           activeProfileId={activeProfileId}
           openProfileId={shownProfile ? shownProfile.id : undefined}
-          onProfile={(id) =>
-            navigate({
-              section: "profiles",
-              profile: { id, tab: shownProfile?.tab ?? "folders" },
-            })
-          }
+          onProfile={(id, place = {}) => {
+            if (shownProfile?.id === id) return showProfilePage(place.page ?? "identity");
+            // Another profile (its entry, or a page or screen listed under it): drafts are asked about first.
+            navigate(
+              {
+                section: "profiles",
+                profile: { id, tab: place.page ?? "identity" },
+                ...(place.screen ? { group: place.screen } : {}),
+              },
+              {
+                quiet: true,
+                ...(place.screen ? { screen: place.screen } : {}),
+                ...(place.healthPage ? { healthPage: place.healthPage } : {}),
+              },
+            );
+          }}
+          newProfileColor={draftColor ?? automaticProfileColor(profiles.length)}
           openProfileTab={shownProfile?.tab}
+          onProfilePage={showProfilePage}
+          currentScreen={shownProfile?.tab === "screens" ? (openScreen?.key ?? null) : null}
+          onScreen={showScreen}
           healthPage={healthPage}
           onHealthPage={(page) => showHealthPage(page, true)}
           query={query}
@@ -577,12 +664,17 @@ function SettingsBody({
               aria-labelledby="settings-section-title"
             >
               <div className="flex flex-col gap-1">
-                <h2
-                  id="settings-section-title"
-                  className="text-xl font-semibold tracking-tight"
-                >
-                  {title}
-                </h2>
+                <div className="flex min-w-0 items-center gap-2">
+                  <h2
+                    id="settings-section-title"
+                    className="min-w-0 truncate text-xl font-semibold tracking-tight"
+                  >
+                    {title}
+                  </h2>
+                  {activeBadge && (
+                    <Badge tone="accent">{t("settings.active")}</Badge>
+                  )}
+                </div>
                 {!shownProfile && (
                   <p className="max-w-3xl text-base text-muted">
                     {t(INTRO[section])}

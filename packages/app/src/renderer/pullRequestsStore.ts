@@ -189,3 +189,8 @@ function usePatched(lists: CodeHostLists | null): CodeHostLists | null {
   const version = useSyncExternalStore(subscribePatches, patchesVersion)
   return useMemo(() => (lists ? patchLists(lists, (url) => patchFor(url)) : null), [lists, version])
 }
+
+/** A profile's lists as last read, or null; never reads (the command palette lists what the screens already loaded). */
+export function cachedPullRequestLists(profileId: string | null): CodeHostLists | null {
+  return entries.get(keyOf(profileId))?.lists ?? null
+}

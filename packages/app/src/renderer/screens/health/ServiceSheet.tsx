@@ -12,7 +12,7 @@ import { formatMs, formatRate, groupTitle, leadGroup, splitType, TREND_LABEL, TR
 import { primaryRow, SERVICE_TONE, serviceLabel, type BoardService } from '../../lib/healthBoard'
 import { DEFAULT_PREFS, setPrefs, SIZE_RANGES, usePrefs } from '../../lib/prefs'
 import { relativeTime } from '../../lib/pullRequests'
-import { scrollParentOf } from '../../lib/rowAnchor'
+import { scrollAreaOf } from '../../lib/rowAnchor'
 import { ErrorBars } from './ErrorBars'
 import { PodRow, SilentRow } from './HealthCards'
 import { FlowDetailsView } from './FlowDetailsView'
@@ -188,8 +188,8 @@ export function ServiceSheet(props: ServiceSheetProps) {
   const [top, setTop] = useState(0)
   useLayoutEffect(() => {
     const measure = () => {
-      const scroller = anchor.current ? scrollParentOf(anchor.current) : null
-      setTop(scroller && scroller !== document.scrollingElement ? Math.max(0, scroller.getBoundingClientRect().top) : 0)
+      const area = anchor.current ? scrollAreaOf(anchor.current, (el) => getComputedStyle(el).overflowY) : null
+      setTop(area ? Math.max(0, area.getBoundingClientRect().top) : 0)
     }
     measure()
     window.addEventListener('resize', measure)

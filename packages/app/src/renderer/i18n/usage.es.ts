@@ -2,19 +2,12 @@ import type { usageEn } from './usage.en'
 
 /** Spanish copy of usage per agent account (neutral). Same keys as `usageEn`. */
 export const usageEs: Record<keyof typeof usageEn, string> = {
-  'agentUsage.title': 'Uso por agente',
   'agentUsage.agent.claude': 'Claude',
   'agentUsage.agent.codex': 'Codex',
   'agentUsage.agent.kiro': 'Kiro',
   'agentUsage.defaultAccount': 'Cuenta por defecto',
-  'agentUsage.empty': 'Todavía no hay uso. Activa la lectura por agente en Ajustes → Agentes, o inicia una sesión que lo informe.',
-  'agentUsage.openSettings': 'Ajustes de uso',
   'agentUsage.asOf': 'de un archivo de sesión, {when}',
-  'agentUsage.readFailed': 'No se pudo leer el uso',
   'agentUsage.ceiling': 'techo {ceiling}%',
-  'agentUsage.state.warn': 'Cerca del techo',
-  'agentUsage.state.block': 'Sobre el techo',
-  'agentUsage.kiroCredits': 'Las sesiones de esta ejecución usaron {credits} créditos.',
 
   'agentUsage.gate.block': '{account} está en {percent}% de su ventana {window}, por encima de tu techo de {ceiling}%.',
   'agentUsage.gate.resets': 'Se restablece en {time}.',

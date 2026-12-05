@@ -2,8 +2,8 @@ import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { IconButton } from '../../components/atoms'
 import { useI18n } from '../../i18n/I18nProvider'
-import { findMatches, stepMatch } from '../../lib/chatFind'
-import { onFindRequest, revealItem } from '../../lib/chatReveal'
+import { findMatches, stepMatch, targetMatch } from '../../lib/chatFind'
+import { onFindRequest, revealItem, takeFindRequest, type FindSearch } from '../../lib/chatReveal'
 import type { ChatItem } from '../../store'
 
 /** The text ranges of `needle` (case-insensitive) in an element's text nodes, in document order. */
@@ -35,35 +35,76 @@ function clearHighlights(): void {
  * The chat's find bar (⌘F): next, previous, a count, Esc closes. It searches the items in the
  * store, so a match in a part of the list that is not rendered still counts; `revealItem` brings
  * that part into view, then the matches in the DOM are highlighted (CSS Custom Highlight API).
+ * A request can carry the text to search and the match to show (a message picked in the command
+ * palette); a request made while the session was still opening is taken once its chat shows.
  */
-export function ChatFind({ sessionId, items, active, log }: { sessionId: string; items: readonly ChatItem[]; active: boolean; log: RefObject<HTMLElement | null> }) {
+export function ChatFind({
+  sessionId,
+  identity,
+  items,
+  active,
+  log,
+  onOpenChange
+}: {
+  sessionId: string
+  identity?: string
+  items: readonly ChatItem[]
+  active: boolean
+  log: RefObject<HTMLElement | null>
+  /** The bar opened or closed (the chat leaves room for it above its first message). */
+  onOpenChange?: (open: boolean) => void
+}) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
   // Bumped by Enter on a single match, so it scrolls back to it.
   const [tick, setTick] = useState(0)
+  // The match a request asked for, current until the user steps to another one or types.
+  const [target, setTarget] = useState<FindSearch | null>(null)
   const input = useRef<HTMLInputElement>(null)
 
+  const show = (search?: FindSearch) => {
+    setOpen(true)
+    if (search) {
+      setQuery(search.query)
+      setIndex(0)
+      setTarget(search)
+      setTick((n) => n + 1)
+    }
+    // The bar may be mounting now: focus after it renders.
+    requestAnimationFrame(() => {
+      input.current?.focus()
+      input.current?.select()
+    })
+  }
+  const showRef = useRef(show)
+  showRef.current = show
   useEffect(
     () =>
-      onFindRequest((id) => {
-        if (id !== sessionId || !active) return
-        setOpen(true)
-        // The bar may be mounting now: focus after it renders.
-        requestAnimationFrame(() => {
-          input.current?.focus()
-          input.current?.select()
-        })
+      onFindRequest((id, search) => {
+        if (id !== sessionId || !active) return false
+        showRef.current(search)
+        return true
       }),
     [sessionId, active]
   )
+  // A request made while this session was opening (or reopening under a new id): taken once its chat is on screen.
+  useEffect(() => {
+    if (!active) return
+    const waiting = takeFindRequest(sessionId, identity)
+    if (waiting) showRef.current(waiting.search)
+  }, [active, sessionId, identity])
+
+  useEffect(() => onOpenChange?.(open), [open, onOpenChange])
 
   const matches = useMemo(() => (open ? findMatches(items, query) : []), [open, items, query])
-  const current = matches.length === 0 ? -1 : Math.min(index, matches.length - 1)
+  const targeted = target ? targetMatch(items, matches, target) : -1
+  const current = matches.length === 0 ? -1 : targeted >= 0 ? targeted : Math.min(index, matches.length - 1)
 
   const close = () => {
     setOpen(false)
+    setTarget(null)
     clearHighlights()
   }
   useEffect(() => clearHighlights, [])
@@ -108,6 +149,7 @@ export function ChatFind({ sessionId, items, active, log }: { sessionId: string;
   if (!open) return null
   const go = (step: 1 | -1) => {
     setIndex(stepMatch(current, matches.length, step))
+    setTarget(null)
     setTick((n) => n + 1)
   }
   const onKey = (e: KeyboardEvent) => {
@@ -135,6 +177,7 @@ export function ChatFind({ sessionId, items, active, log }: { sessionId: string;
         onChange={(e) => {
           setQuery(e.target.value)
           setIndex(0)
+          setTarget(null)
         }}
         onKeyDown={onKey}
         className="h-6 w-44 bg-transparent px-1 text-sm text-text outline-none placeholder:text-subtle"

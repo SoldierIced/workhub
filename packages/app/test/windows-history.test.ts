@@ -98,14 +98,30 @@ describe('application menu', () => {
     expect(file.find((i) => i.label === 'menu.openInNewWindow')?.accelerator).toBe('CmdOrCtrl+Shift+N')
   })
 
-  it('View: ⌘1-⌘9 screens (⌘7 is Flow maps, ⌘9 Plan), ⌘0 Sessions, ⌥⌘1-3 show as App, Console, Shell', () => {
+  it('View: every screen, Home ⌘1 and Sessions ⌘0 with their keys, the others without (each profile orders its bar); ⌥⌘1-3 show as App, Console, Shell', () => {
     const { template, ran } = menu()
     const view = items(byLabel(template, 'menu.view'))
-    const keyed = view.filter((i) => i.accelerator).map((i) => i.accelerator)
-    expect(keyed.slice(0, 10)).toEqual(['CmdOrCtrl+1', 'CmdOrCtrl+2', 'CmdOrCtrl+3', 'CmdOrCtrl+4', 'CmdOrCtrl+5', 'CmdOrCtrl+6', 'CmdOrCtrl+7', 'CmdOrCtrl+8', 'CmdOrCtrl+9', 'CmdOrCtrl+0'])
-    click(view.find((i) => i.accelerator === 'CmdOrCtrl+6'))
+    const shown = view.filter((i) => i.visible !== false && String(i.label).startsWith('nav.'))
+    expect(shown.map((i) => [i.label, i.accelerator])).toEqual([
+      ['nav.home', 'CmdOrCtrl+1'],
+      ['nav.sessions', 'CmdOrCtrl+0'],
+      ['nav.pullRequests', undefined],
+      ['nav.tickets', undefined],
+      ['nav.slack', undefined],
+      ['nav.automations', undefined],
+      ['nav.history', undefined],
+      ['nav.flowMaps', undefined],
+      ['nav.health', undefined],
+      ['nav.plan', undefined],
+      ['nav.usage', undefined]
+    ])
+    // ⌘2-⌘9 are hidden items: they open the screen in that place of the window's bar, and never show beside a wrong screen.
+    const slots = view.filter((i) => i.visible === false)
+    expect(slots.map((i) => [i.accelerator, i.acceleratorWorksWhenHidden])).toEqual(['2', '3', '4', '5', '6', '7', '8', '9'].map((k) => [`CmdOrCtrl+${k}`, true]))
+    click(view.find((i) => i.label === 'nav.history'))
+    click(slots[0])
     click(view.find((i) => i.accelerator === 'CmdOrCtrl+Alt+2'))
-    expect(ran).toEqual([{ kind: 'navigate', route: 'history' }, { kind: 'showMode', mode: 'console' }])
+    expect(ran).toEqual([{ kind: 'navigate', route: 'history' }, { kind: 'navigate', route: 'bar:2' }, { kind: 'showMode', mode: 'console' }])
     // Live boards has no screen, so no menu item: boards show in their chat.
     expect(view.some((i) => i.label === 'nav.boards')).toBe(false)
     expect(view.some((i) => i.role === 'toggleDevTools')).toBe(false)

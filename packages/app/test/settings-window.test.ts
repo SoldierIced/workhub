@@ -4,7 +4,9 @@ import type { BrowserWindow } from 'electron'
 import type { ConfigStore, WorkhubConfig } from '@workhub/core'
 import { broadcastingConfigStore } from '../src/main/config-broadcast'
 import type { WindowBounds } from '../src/main/session-windows'
-import { SETTINGS_WINDOW_SIZE, SettingsWindow, settingsSectionArg, settingsWindowHash, type SavedSettingsWindow } from '../src/main/settings-window'
+import { SETTINGS_WINDOW_SIZE, SettingsWindow, settingsRowArg, settingsSectionArg, settingsWindowHash, type SavedSettingsWindow } from '../src/main/settings-window'
+import { findSettingRow, profileEntries, SETTINGS_INDEX, settingRowId } from '../src/renderer/screens/settings/settings-index'
+import { buildHub, type HubTransport } from '../src/shared/hub-client'
 import { parseSettingsHash, reportDirty } from '../src/renderer/screens/SettingsWindow'
 import { createUnsavedChanges } from '../src/renderer/lib/unsavedChanges'
 
@@ -236,5 +238,68 @@ describe('broadcastingConfigStore', () => {
     await expect(store.save({} as WorkhubConfig)).rejects.toThrow('disk full')
     await vi.runAllTimersAsync()
     expect(changed).not.toHaveBeenCalled()
+  })
+})
+
+describe('a Settings row as a target (the command palette)', () => {
+  const index = [...SETTINGS_INDEX, ...profileEntries([{ id: 'acme-web', name: 'Acme Web' }, { id: 'acme.ops_2', name: 'Ops' }])]
+
+  it('names every row of the search index in a form main accepts, and finds the same row again', () => {
+    for (const entry of index) {
+      const row = settingRowId(entry)
+      expect(settingsRowArg(row), row).toBe(row)
+      expect(findSettingRow(row, index)).toBe(entry)
+    }
+  })
+
+  it('refuses anything else as a row', () => {
+    for (const bad of ['', 'general', '../x~~~~~a', 'general~~~~~a b', 'general~~~~~', 'a'.repeat(400), 42, undefined, null]) expect(settingsRowArg(bad)).toBeUndefined()
+  })
+
+  it('carries the row in a new window\'s hash, read back by the window', () => {
+    const row = 'general~~~~~settings.language'
+    expect(settingsWindowHash('general', row)).toBe('#settings?section=general&row=general~~~~~settings.language')
+    expect(parseSettingsHash(settingsWindowHash('general', row))).toEqual({ section: 'general', row })
+    expect(parseSettingsHash(settingsWindowHash('profiles/acme-web', 'profiles~identity~~~acme-web~settingsV2.nav.profiles'))).toEqual({
+      section: 'profiles',
+      profile: { id: 'acme-web', tab: 'identity' },
+      row: 'profiles~identity~~~acme-web~settingsV2.nav.profiles'
+    })
+  })
+
+  it('opens a new window on the row, and moves an open one there', () => {
+    const { settings, created } = harness()
+    settings.open('general', 'general~~~~~settings.language')
+    expect(created.map((c) => c.hash)).toEqual(['#settings?section=general&row=general~~~~~settings.language'])
+    settings.open('advanced', 'advanced~~~~~storage.backupNow')
+    settings.open('notifications')
+    expect(created[0]!.win.sent).toEqual([
+      ['settings:navigate', 'advanced', 'advanced~~~~~storage.backupNow'],
+      ['settings:navigate', 'notifications']
+    ])
+  })
+
+  it('goes from the main window to main and back to the Settings window through the hub', () => {
+    const sent: [string, unknown[]][] = []
+    const subscribed = new Map<string, (...args: unknown[]) => void>()
+    const transport: HubTransport = {
+      invoke: async () => undefined,
+      send: (channel, ...args) => void sent.push([channel, args]),
+      subscribe: (channel, cb) => {
+        subscribed.set(channel, cb as (...args: unknown[]) => void)
+        return () => undefined
+      }
+    }
+    const hub = buildHub(transport, 'mac')
+    hub.settings.open('general', 'general~~~~~settings.language')
+    hub.settings.open('general')
+    expect(sent).toEqual([
+      ['settings:open', ['general', 'general~~~~~settings.language']],
+      ['settings:open', ['general']]
+    ])
+    const heard: unknown[][] = []
+    hub.settings.onNavigate((...args) => void heard.push(args))
+    subscribed.get('settings:navigate')!('general', 'general~~~~~settings.language')
+    expect(heard).toEqual([['general', 'general~~~~~settings.language']])
   })
 })

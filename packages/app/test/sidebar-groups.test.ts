@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { automaticProfileColor, PROFILE_COLORS, profileColor, sidebarRows, type SessionGroups } from '@workhub/core'
-import { deletePlan, groupSummary, historyLookupKeys, listSessions, memberOf, pastTitles, rowName, runDeletePlan } from '../src/renderer/lib/sessionGroups'
+import { automaticProfileColor, EMPTY_SESSION_GROUPS, PROFILE_COLORS, profileColor, sessionIdentity, sidebarRows, type SessionGroups } from '@workhub/core'
+import { deletePlan, groupSummary, historyLookupKeys, listSessions, memberOf, pastTitles, rowName, runDeletePlan, stoppedMember } from '../src/renderer/lib/sessionGroups'
 import type { SessionData } from '../src/renderer/store'
 
 function session(id: string, fields: Partial<SessionData['view']> = {}, extra: Partial<SessionData> = {}): SessionData {
@@ -163,5 +163,24 @@ describe('the name and account of a sidebar row', () => {
       { agentId: 'claude', accountId: null, agentSessionId: 'b', title: ' ', lastModified: 2 }
     ])
     expect([...titles]).toEqual([['a', 'New']])
+  })
+})
+
+describe('opening a session the user picked (⌘K, Home, Plan, a notification)', () => {
+  it('reopens a stopped one with its sidebar member, so it is ready for a prompt', () => {
+    const stopped = session('a', { state: 'stopped' })
+    const key = sessionIdentity(stopped.view)
+    const groups: SessionGroups = { ...EMPTY_SESSION_GROUPS, groups: [{ id: 'g', name: 'Blocked', collapsed: false, members: [{ key, title: 'Rotate the key', titled: true, agentKey: 'claude', cwd: '/work/api' }] }] as SessionGroups['groups'] }
+    expect(stoppedMember(stopped, groups)).toMatchObject({ key, title: 'Rotate the key' })
+  })
+
+  it('makes the member from the session when no group holds it', () => {
+    const stopped = session('b', { state: 'stopped' })
+    expect(stoppedMember(stopped, EMPTY_SESSION_GROUPS)).toMatchObject({ key: sessionIdentity(stopped.view), agentId: 'claude' })
+  })
+
+  it('only shows a session that runs, or one it does not know', () => {
+    expect(stoppedMember(session('c', { state: 'ready' }), EMPTY_SESSION_GROUPS)).toBeNull()
+    expect(stoppedMember(undefined, EMPTY_SESSION_GROUPS)).toBeNull()
   })
 })

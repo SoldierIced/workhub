@@ -173,7 +173,7 @@ describe('the funnel card', () => {
   const labels = (html: string, id = 'view-funnel-tabs') => {
     const at = html.indexOf(`data-testid="${id}"`)
     const end = html.indexOf('</div>', at)
-    return at < 0 ? [] : [...html.slice(at, end).matchAll(/role="radio"[^>]*>([^<]*)</g)].map((m) => m[1])
+    return at < 0 ? [] : [...html.slice(at, end).matchAll(/role="radio"[^>]*>(?:<[^>]*>)*([^<]+)</g)].map((m) => m[1])
   }
 
   it('without a people funnel is today\'s card, same markup, and nothing without totals', () => {
@@ -235,7 +235,7 @@ describe('the funnel card', () => {
     expect(html).toContain('The same people, in order, within 7 days')
     expect(html).toMatch(/Sunday, March 1 to Saturday, March 7/)
     expect(html).toContain('data-testid="people-funnel-range"')
-    expect(html).toMatch(/aria-checked="true"[^>]*>7 days</)
+    expect(html).toMatch(/aria-checked="true"[^>]*>(?:<[^>]*>)*7 days</)
     expect(labels(html, 'people-funnel-range')).toEqual(['Yesterday', '7 days', '30 days'])
     expect(html.match(/data-testid="funnel-step"/g)).toHaveLength(3)
     expect(html).toContain('data-testid="funnel-columns"')

@@ -1,7 +1,7 @@
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, GripVertical, Sparkles } from 'lucide-react'
-import { useEffect, useRef, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, type DragEvent, type KeyboardEvent } from 'react'
 import type { MetricAlert } from '@workhub/core'
-import type { MetricRow, MetricViewInfo } from '@shared/metrics-api'
+import type { MetricRow } from '@shared/metrics-api'
 import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
 import { cellDays, cellKeyAction, changeTone, chartToRemember, type ChangeTone, type DropSide } from '../../lib/metricCards'
@@ -12,10 +12,8 @@ import { metricChartKey, type MetricCardChart } from '../../lib/metricsPrefs'
 import { rememberCardChart } from '../../lib/prefs'
 import { MarkerPill, StatusPill } from './chartKit'
 import { SourceBadge } from './DashboardParts'
-import { MetricCellDetail } from './MetricCellDetail'
 import { CELL_BUTTON, MetricCellMenu } from './MetricCellMenu'
 import { MetricMiniChart } from './MetricChart'
-import type { TrendSplit } from './TrendCard'
 
 const CHANGE_CLASS: Record<ChangeTone, string> = { good: 'text-success', bad: 'text-danger', none: 'text-muted' }
 
@@ -48,9 +46,11 @@ export interface MetricCellProps {
   range: DashboardRange
   /** The chart drawn now (the remembered choice or the default of the metric's kind). */
   chart: MetricCardChart
+  /** The metric is the one open in the side sheet: the card is marked and its button says so. */
   open: boolean
-  onToggle: () => void
-  /** Collapse with Escape or the button, and put the focus back on the toggle. */
+  /** Opens the metric in the sheet, or closes the sheet when it is the open one; `keyboard` when Enter or Space did it. */
+  onToggle: (keyboard?: boolean) => void
+  /** The sheet was closed: put the focus back on the card's button. */
   restoreFocus?: boolean
   onFocusRestored?: () => void
   alerts?: readonly MetricAlert[]
@@ -62,21 +62,16 @@ export interface MetricCellProps {
   isMarker?: boolean
   drag?: CellDrag
   order?: CellOrder
-  /** For the expanded cell. */
-  rows: readonly MetricRow[]
-  view?: Pick<MetricViewInfo, 'metrics' | 'funnel' | 'markers'>
-  markers?: ReadonlyMap<string, readonly string[]>
-  split?: TrendSplit
-  now?: number
 }
 
 /**
  * One metric as a compact cell: its name and source, the last complete day (or the last 7 days) with
  * how it moves against what is usual, its small chart, its status and three quiet actions. A click
- * on the cell opens it in place. It has no border: the section around it is the card.
+ * on the cell opens the metric in the side sheet (`MetricSheet`); the cell stays where it is and is
+ * marked. It has no border: the section around it is the card.
  */
 export function MetricCell(props: MetricCellProps) {
-  const { row, profileId, today, range, chart, open, onToggle, restoreFocus, onFocusRestored, alerts = [], onOpenAlerts, onLook, onAsk, isMarker = false, drag, order, rows, view, markers, split, now } = props
+  const { row, profileId, today, range, chart, open, onToggle, restoreFocus, onFocusRestored, alerts = [], onOpenAlerts, onLook, onAsk, isMarker = false, drag, order } = props
   const { t, tn, locale, formatDate } = useI18n()
   const toggle = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -114,7 +109,7 @@ export function MetricCell(props: MetricCellProps) {
       : read.warning
         ? { kind: 'warning' as const, text: t(read.warning) }
         : undefined
-  const panelId = `metric-panel-${row.id}`
+  const panelId = metricPanelId(row.id)
   const ask = onAsk ? () => onAsk(row) : undefined
 
   const menu = (
@@ -139,12 +134,10 @@ export function MetricCell(props: MetricCellProps) {
     else order?.onMove(action === 'earlier' ? -1 : 1, true)
   }
 
-  // The cell stays in its row; its detail is the next item of the grid, across the whole row
-  // (the grid packs densely, so the cells after it keep filling the row above).
+  // The open metric's card keeps its place, marked with the accent edge (both themes); its detail is in the sheet.
   return (
-    <>
     <article
-      className={cn('group/cell relative flex min-w-0 flex-col gap-2 rounded-[10px] p-3 transition-colors duration-150', open ? 'bg-surface-raised' : 'hover:bg-surface-hover', drag?.dragging && 'opacity-50')}
+      className={cn('group/cell relative flex min-w-0 flex-col gap-2 rounded-md p-3 transition-colors duration-150', open ? 'bg-surface-raised ring-1 ring-accent ring-inset' : 'hover:bg-surface-hover', drag?.dragging && 'opacity-50')}
       onKeyDown={onKeyDown}
       {...(drag ? { onDragOver: drag.onOver, onDrop: drag.onDrop } : {})}
       data-testid="metric-card"
@@ -171,26 +164,27 @@ export function MetricCell(props: MetricCellProps) {
             aria-expanded={open}
             aria-controls={open ? panelId : undefined}
             title={t('metrics.cell.expandHint', { name: row.label })}
-            onClick={onToggle}
+            // A click from Enter or Space has no pointer press (`detail` 0): the sheet then takes the focus.
+            onClick={(e) => onToggle(e.detail === 0)}
             className="flex min-w-0 flex-col gap-1.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             data-testid="metric-cell-toggle"
           >
             <span className="flex min-w-0 items-center gap-2">
-              <span className="min-w-0 flex-1 truncate text-[12.5px] text-muted" title={title} data-testid="metric-label">
+              <span className="min-w-0 flex-1 truncate text-sm text-muted" title={title} data-testid="metric-label">
                 {row.label}
               </span>
               <SourceBadge kind={sourceKindOfType(row.type)} small />
             </span>
             <span className="flex min-w-0 items-baseline gap-2">
-              <span className="text-[26px] font-semibold leading-none tabular-nums text-text" data-testid="metric-card-yesterday">
+              <span className="text-2xl font-semibold leading-none tabular-nums text-text" data-testid="metric-card-yesterday">
                 {formatMetricValue(v.value, row.kind, locale)}
               </span>
-              <span className={cn('inline-flex items-center gap-0.5 whitespace-nowrap text-[12.5px] font-medium tabular-nums', CHANGE_CLASS[tone])} data-testid="metric-card-change" data-tone={tone}>
+              <span className={cn('inline-flex items-center gap-0.5 whitespace-nowrap text-sm font-medium tabular-nums', CHANGE_CLASS[tone])} data-testid="metric-card-change" data-tone={tone}>
                 {v.change && v.change.value !== 0 && (v.change.value > 0 ? <ArrowUpRight className="size-3.5" aria-hidden /> : <ArrowDownRight className="size-3.5" aria-hidden />)}
                 {v.change ? formatMetricChange(v.change, locale) : v.value !== undefined && '–'}
               </span>
             </span>
-            <span className="block truncate text-[12px] text-subtle" title={contextTitle} data-testid="metric-cell-context">
+            <span className="block truncate text-sm text-subtle" title={contextTitle} data-testid="metric-cell-context">
               {context}
             </span>
             <MetricMiniChart days={cellDays(row, endDay)} kind={row.kind} chart={chart} name={row.label} />
@@ -208,7 +202,7 @@ export function MetricCell(props: MetricCellProps) {
                   type="button"
                   onClick={onOpenAlerts}
                   className={cn(
-                    'mr-1 inline-flex h-5 items-center gap-1 rounded-full px-1.5 text-[11.5px] font-medium tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40',
+                    'mr-1 inline-flex h-5 items-center gap-1 rounded-full px-1.5 text-xs font-medium tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40',
                     high ? 'bg-danger-soft text-danger' : 'bg-warning-soft text-warning',
                     onOpenAlerts ? 'hover:underline' : 'cursor-default'
                   )}
@@ -225,30 +219,14 @@ export function MetricCell(props: MetricCellProps) {
                   <Sparkles className="size-3.5" aria-hidden />
                 </button>
               )}
-              {menu as ReactNode}
+              {menu}
             </span>
           </div>
     </article>
-      {open && (
-        <div id={panelId} className="col-span-full min-w-0 rounded-[12px] bg-surface-raised p-4" onKeyDown={onKeyDown} data-testid="metric-cell-panel" data-metric={row.id}>
-          <MetricCellDetail
-            row={row}
-            profileId={profileId}
-            today={today}
-            rows={rows}
-            {...(view ? { view } : {})}
-            alerts={alerts}
-            {...(markers ? { markers } : {})}
-            isMarker={isMarker}
-            {...(split ? { split } : {})}
-            {...(onLook ? { onLook: (d: string) => onLook(row, d) } : {})}
-            {...(ask ? { onAsk: ask } : {})}
-            onCollapse={onToggle}
-            menu={menu}
-            {...(now !== undefined ? { now } : {})}
-          />
-        </div>
-      )}
-    </>
   )
+}
+
+/** The id of a metric's detail in the sheet, which its card's button controls. */
+export function metricPanelId(metricId: string): string {
+  return `metric-panel-${metricId}`
 }

@@ -60,6 +60,10 @@ import { profileAgentsEn } from './profileAgents.en'
 import { profileHostEn } from './profileHost.en'
 import { settingsAgentsEn } from './settingsAgents.en'
 import { settingsConnectionsEn } from './settingsConnections.en'
+import { uiEn } from './ui.en'
+import { shellEn } from './shell.en'
+import { homeEn } from './home.en'
+import { historyEn } from './history.en'
 /**
  * English UI copy: the source of truth for message keys. Strings shared with Workhub 1 keep its
  * wording. Keys are grouped by screen; plural messages use `.one` / `.other`.
@@ -159,8 +163,6 @@ export const en = {
 
   'topNav.label': 'Screens',
   'topNav.history': 'History',
-  'topNav.pullRequests': 'PRs',
-  'topNav.flowMaps': 'Maps',
   'topNav.slackUnread.one': '{count} Slack thread with new replies',
   'topNav.slackUnread.other': '{count} Slack threads with new replies',
   'topNav.prsToReview.one': '{count} pull request waiting for your review',
@@ -200,22 +202,13 @@ export const en = {
   'home.needsYou': 'Needs you',
   'home.sessionsWaiting.one': '{count} session waiting',
   'home.sessionsWaiting.other': '{count} sessions waiting',
-  'home.needsReply': 'Needs an answer',
   'home.needsReplyEmpty': 'Nothing is waiting for you',
   'home.ready': 'Ready for review',
-  'home.readyEmpty': 'Nothing to review',
-  'home.working': 'Working',
   'home.workingEmpty': 'No session is working',
   'home.error': 'With errors',
   'home.errorEmpty': 'No session has an error',
   'home.more.one': '{count} more',
   'home.more.other': '{count} more',
-  'home.myOpenPrs': 'My open pull requests',
-  'home.waitingReview': 'Waiting for my review',
-  'home.ticketsInProgress': 'Tickets in progress',
-  'home.planUsage': 'Plan usage',
-  'home.planUsageWindow': 'Highest window: {window}',
-  'home.planUsageEmpty': 'No agent has reported plan usage yet',
   'home.myPrs': 'My pull requests',
   'home.tickets': 'Tickets',
   'home.tokensByFolder': 'Token spend by folder',
@@ -465,13 +458,11 @@ export const en = {
   'mcp.unknown': 'unknown',
   'usage.defaultAccount': 'Default account',
   'usage.readFailed': 'Could not read the plan usage',
-  'usage.help': 'Each bar is how much of a plan window is used up; it empties again at the reset time shown.',
   'history.search': 'Search sessions',
   'history.account': 'Account',
   'history.agent': 'Agent',
   'history.allAgents': 'All agents',
   'history.allAccounts': 'All accounts',
-  'history.refresh': 'Reload',
   'history.loading': 'Reading the sessions…',
   'history.empty': 'No sessions yet',
   'history.noMatch': 'No session matches the search or the filters',
@@ -479,7 +470,6 @@ export const en = {
   'history.noFolder': 'No folder',
   'history.untitled': 'Untitled session',
   'history.resume': 'Resume',
-  'history.resumeConsole': 'Resume in the terminal',
   'history.accountFailed': '{account}: the sessions could not be listed ({message})',
   'history.showMore.one': 'Show more ({count} more session)',
   'history.showMore.other': 'Show more ({count} more sessions)',
@@ -555,5 +545,9 @@ export const en = {
   ...chatToolsEn,
   ...sessionRequestsEn,
   ...webChangesEn,
-  ...agentChangesEn
+  ...agentChangesEn,
+  ...uiEn,
+  ...shellEn,
+  ...homeEn,
+  ...historyEn
 } as const

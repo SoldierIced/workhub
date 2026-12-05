@@ -129,8 +129,6 @@ export type HealthTab = 'environments' | 'alerts' | 'metrics' | 'people'
 export const HEALTH_TABS: readonly HealthTab[] = ['environments', 'alerts', 'metrics', 'people']
 /** Profiles that keep a Health tab. */
 export const HEALTH_TAB_KEYS_MAX = 50
-/** Views that keep an open metric. */
-export const OPEN_METRIC_KEYS_MAX = 200
 
 /** The remembered Health tabs with this profile's set: Environments (the default) is not stored. */
 export function healthTabPref(all: Readonly<Record<string, HealthTab>>, profileId: string, tab: HealthTab): Record<string, HealthTab> {
@@ -151,16 +149,3 @@ export function parseHealthTabPrefs(raw: unknown): Record<string, HealthTab> {
   return out
 }
 
-/** The remembered open metrics with this view's set (`metricsViewKey`); `null` forgets it: every cell closed. */
-export function openMetricPref(all: Readonly<Record<string, string>>, key: string, metricId: string | null): Record<string, string> {
-  const { [key]: _old, ...rest } = all
-  return metricId === null || metricId === '' || metricId.length > ID_MAX ? rest : capped({ ...rest, [key]: metricId }, OPEN_METRIC_KEYS_MAX)
-}
-
-/** The remembered open metrics read back: one short id per view, within the limit. */
-export function parseOpenMetricPrefs(raw: unknown): Record<string, string> {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
-  const out: Record<string, string> = {}
-  for (const [k, v] of Object.entries(raw).slice(-OPEN_METRIC_KEYS_MAX)) if (k.length <= KEY_MAX && typeof v === 'string' && v !== '' && v.length <= ID_MAX) out[k] = v
-  return out
-}

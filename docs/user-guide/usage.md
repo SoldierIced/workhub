@@ -9,7 +9,7 @@ agent time per project, ticket, pull request, agent, model, account or tag
 
 Usage cards show, per account, the windows of the plan: Claude's **5h** and weekly windows, Kiro's
 credits (used, left and the reset day, plus credits spent per day) and Codex's rate limits. They
-appear on Home, in the session monitor and in the menu bar panel. Agents billed by API key (OpenCode,
+appear in the sidebar, in the session monitor and in the menu bar panel. Agents billed by API key (OpenCode,
 Codex or Claude on an API key, ACP agents that report a cost) show **API spend**, from what their
 sessions report, priced at list prices where only tokens are known.
 
@@ -67,7 +67,8 @@ limits** removes it. Usage reading must be on for the agent to set one.
 
 ## Token spend
 
-Home's **Token spend by folder** counts fresh tokens (input, cache writes and output) of Claude,
+**Token spend by folder**, at the end of the **Report** tab of
+[Usage and reports](#usage-and-reports), counts fresh tokens (input, cache writes and output) of Claude,
 Codex and Kiro in the profile's folders over the last 7 days: the bar and main number are what
 weighs on your plan. Cache reads, which are re-reads of context and would dwarf everything else but
 cost much less, appear apart on each row as "+ cache". The session monitor splits the same way:
@@ -82,15 +83,19 @@ Some model runs are started by Workhub itself, outside any session: each read of
 They leave no transcript, so Workhub records each one as it ends: one row with its tokens, model and
 cost (as Claude reported it). In **Usage and reports** they are the agent **Workhub background**,
 one session per kind (Slack watcher reads, Listen summaries) and Claude account, with no folder or
-profile; a profile filter leaves them out. On Home they are a line of their own under **Token
+profile; a profile filter leaves them out. They are also a line of their own under **Token
 spend by folder**.
 
 ## Usage and reports
 
-**Usage and reports** (the **Usage** tab in the top bar, **View → Usage and reports**, or **See
-reports** on Home's **Usage by agent** card; it has no keyboard shortcut) answers "how many tokens
+**Usage and reports** (**Usage and reports** in the top bar, or in **More**, or with ⌘/Ctrl+K;
+also **View → Usage and reports**) answers "how many tokens
 and how much time went into each project or idea". It reads what Workhub records (see
 [What Workhub records](#what-workhub-records)).
+
+It has two tabs under its title: **Report** (one period, with the filters, charts, table and
+sessions below) and **Week** (one week, see [Week](#week)). The screen opens on the tab you
+looked at last. **Refresh**, at the top right, reads new transcripts and then both tabs again.
 
 **Filters.** **Period**: **Today**, **Last 7 days**, **Last 30 days**, **This week** (from Monday),
 **This month** or **Custom** (a **From** and a **To** day, both included, up to 540 days; when a
@@ -104,8 +109,8 @@ it. The button says how many filters are in use (**Filters · 2**) and each one 
 the row: its **×** removes it. The report opens on the active profile, as Session history does; pick **All profiles** to see
 every one. **Group by** picks what the charts
 and the table split by (project, agent, model, account, ticket, pull request or tag), and
-**Measure** what they show: **Tokens** (fresh tokens: input, cache writes and output, as on Home),
-**USD** (cost at list prices) or **Agent time**. **Clear**, beside the chips or in the panel,
+**Measure** what they show: **Tokens** (fresh tokens: input, cache writes and output, as in [Token spend](#token-spend)),
+**USD** (cost at list prices) or **Time** (agent time). **Clear**, beside the chips or in the panel,
 removes every filter and puts a **Custom** period back to **Last 30 days** (a custom period that
 ended days ago hides everything since; the presets always reach today and stay). The choices are
 remembered on this computer.
@@ -153,16 +158,6 @@ Saving a tag reads the report again. Add them in the sessions list here, with **
 or in the **Tags** section of the session monitor. Return or a comma adds one; × removes it. Then
 filter or group by tag.
 
-**Weekly summary.** A card for one week (this week by default, Monday to Sunday; the arrows move
-between weeks): agent time, cost and sessions, time and cost per project (projects under one
-dollar fold into one **Other** row when there are two or more of them and something above the
-line), and the pull requests and tickets the week's sessions were linked to. It follows only the profile filter, and says whose
-week it is (a profile's name, or **All profiles**) next to **Copy summary**. **Copy
-summary** copies it as Markdown in the app's language, ready to paste to someone who has never
-seen Workhub: projects by folder name (with the parent folder when two share a name; never a full
-path), pull request links, ticket keys, and a
-line on what agent time and list prices mean.
-
 **Monthly project budgets.** A card under the filters sets an optional budget per project for
 the calendar month, in dollars, in tokens or both. While there is none it is a single line; **Set
 one** opens its form (type tokens as `20000000`, `20M` or `800k`). Pick
@@ -187,6 +182,32 @@ is the agent working, not your own time at the keyboard; only Claude, Codex and 
 on this computer are read (plus Workhub's own background runs), so other agents and other computers do not appear. Links to tickets
 and pull requests exist only for sessions Workhub ran (it records what their monitor found).
 Usage and reports is not offered to a paired phone.
+
+### Week
+
+The **Week** tab shows one week, Monday to Sunday (this week by default). Where the report has its
+filters, it has a **Week** picker: the arrows move to the week before or after (never past this
+week), and **This week** comes back. Next to it, whose week it is (a profile's name, or **All
+profiles**: the week follows only the report's profile filter) and **Copy summary**. Below:
+
+- four tiles: agent time (and how many projects), cost at list prices, sessions (and the days they
+  cover: to today for this week) and pull requests (and how many tickets);
+- **Sessions of the week**: the sessions with agent work in that week, as in the report's list
+  (ten per page, tags, a title opens it in **Session history**);
+- **Time per project**: agent time and cost per project, each bar in the project's color in the
+  report when the report is grouped by project, so a project looks the same on both tabs; the other
+  projects take colors the report is not using when there are any left (projects
+  under one dollar fold into one **Other** row when there are two or more of them and something
+  above the line);
+- **Pull requests and tickets** the week's sessions were linked to; hover one for its agent time and
+  cost (a screen reader reads them with the badge).
+
+A week with no agent work says so; the arrows lead to another week.
+
+**Copy summary** copies the week as Markdown in the app's language, ready to paste to someone who
+has never seen Workhub: totals, projects by folder name (with the parent folder when two share a
+name; never a full path), pull request links, ticket keys, and a line on what agent time and list
+prices mean. It is offered only for a week with agent work.
 
 ## What Workhub records
 
@@ -240,7 +261,7 @@ uses three tools of Workhub's MCP (or the `workhub-analytics` skill, which calls
 
 | Tool | What it gives |
 |---|---|
-| `usage_report` | From the usage database: dollars, tokens (input, output and cache writes, as on Home), agent time and sessions per project, ticket, tag or agent over a span, per day or week (filters: folder, pull request, ticket, model, agent, tag), or a weekly summary (time and dollars per project, pull requests and tickets worked on, PRs opened, merged and reviewed, ticket moves). It reads the session's profile unless asked for another one or all. |
+| `usage_report` | From the usage database: dollars, tokens (input, output and cache writes, without cache reads), agent time and sessions per project, ticket, tag or agent over a span, per day or week (filters: folder, pull request, ticket, model, agent, tag), or a weekly summary (time and dollars per project, pull requests and tickets worked on, PRs opened, merged and reviewed, ticket moves). It reads the session's profile unless asked for another one or all. |
 | `analytics_schema` | The tables and columns the agent may read (sessions, turns, their links and tags, automation runs, pull request and ticket events, flow maps and flow history), how to query them and example queries. |
 | `analytics_query` | One SQL query (`SELECT` or `WITH`) over those tables: at most 2000 rows, stopped after 5 seconds. |
 

@@ -1,18 +1,11 @@
 /** English copy of usage per agent account: the Home card, the composer gate, Settings → Agents and the alerts. */
 export const usageEn = {
-  'agentUsage.title': 'Usage by agent',
   'agentUsage.agent.claude': 'Claude',
   'agentUsage.agent.codex': 'Codex',
   'agentUsage.agent.kiro': 'Kiro',
   'agentUsage.defaultAccount': 'Default account',
-  'agentUsage.empty': 'No usage yet. Turn on reading per agent in Settings → Agents, or start a session that reports it.',
-  'agentUsage.openSettings': 'Usage settings',
   'agentUsage.asOf': 'from a session file, {when}',
-  'agentUsage.readFailed': 'Could not read the usage',
   'agentUsage.ceiling': 'ceiling {ceiling}%',
-  'agentUsage.state.warn': 'Near ceiling',
-  'agentUsage.state.block': 'Over ceiling',
-  'agentUsage.kiroCredits': 'Sessions in this run used {credits} credits.',
 
   'agentUsage.gate.block': '{account} is at {percent}% of its {window} window, past your {ceiling}% ceiling.',
   'agentUsage.gate.resets': 'It resets in {time}.',

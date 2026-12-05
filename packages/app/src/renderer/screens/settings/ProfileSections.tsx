@@ -1,8 +1,8 @@
 import { FolderPlus, X } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { automaticProfileColor, NO_MODULES, slugId, type Profile, type ProfileHost } from '@workhub/core'
-import { Badge, Button, IconButton, Input } from '../../components/atoms'
-import { Card, CardBody, CardHeader, Field, HelpTip, useToast } from '../../components/molecules'
+import { Button, IconButton, Input } from '../../components/atoms'
+import { Card, Field, HelpTip, useToast } from '../../components/molecules'
 import { DeleteButton, useUnsavedForm } from '../../components/organisms/UnsavedChanges'
 import { useI18n } from '../../i18n/I18nProvider'
 import { profileFieldErrors } from '../../lib/configIssues'
@@ -19,8 +19,8 @@ import { saveProfilePatch, type SectionProps } from './shared'
 const emptyProfile = (): Profile => ({ id: '', name: '', connections: {}, accountIds: [], modules: { ...NO_MODULES } })
 
 /**
- * The profile fields this form edits (header, Folders, Sessions and links); the Screens and Agents
- * tabs own the rest of the profile and save it on their own.
+ * The profile fields this form edits (its own page, Folders, Sessions and links); the Screens and
+ * Agents pages own the rest of the profile and save it on their own.
  */
 const OWN_FIELDS = [
   'name',
@@ -62,22 +62,25 @@ export interface ProfileEditorProps extends SectionProps {
   profileId: string | null
   /** A new profile starts as a copy of this one. */
   copyOf?: string | null
+  /** The page of the profile on screen. */
   tab: ProfileTab
-  /** The tab bar, shown between the header and the tab's content. */
-  tabBar: ReactNode
-  /** The content of the tabs this form does not hold (Screens, Agents). */
+  /** The content of the pages this form does not hold (Screens, Agents). */
   children?: ReactNode
   onCreated: (id: string) => void
   onDeleted: () => void
+  /** A save stopped on the id or the name: show the profile's own page, where they are. */
+  onInvalid?: () => void
+  /** A new profile's colour as its form holds it (undefined: the automatic one), for the navigation. */
+  onDraftColor?: (color: string | undefined) => void
 }
 
 /**
- * Settings → Profiles › a profile: its header (name, colour, symbol, delete) and, on the Folders
- * and Sessions and links tabs, its folders, folder options, worktrees, links, environment and
- * "use this profile for folders without one". One form with one save bar entry, kept while the
- * tabs change.
+ * Settings → Profiles › a profile: its own page (id, name, colour, symbol, and deleting it at the
+ * end) and the Folders and Sessions and links pages (folders, folder options, worktrees, links,
+ * environment and "use this profile for folders without one"). One form with one save bar entry,
+ * kept while the pages change.
  */
-export function ProfileEditor({ snap, run, profileId, copyOf, tab, tabBar, children, onCreated, onDeleted }: ProfileEditorProps) {
+export function ProfileEditor({ snap, run, profileId, copyOf, tab, children, onCreated, onDeleted, onInvalid, onDraftColor }: ProfileEditorProps) {
   const { t } = useI18n()
   const toast = useToast()
   const saved = profileId ? snap.config.profiles.find((x) => x.id === profileId) : undefined
@@ -91,13 +94,20 @@ export function ProfileEditor({ snap, run, profileId, copyOf, tab, tabBar, child
   // What the form held when it was loaded or last saved: the save bar shows while it differs (a copy is unsaved from the start).
   const [baseline, setBaseline] = useState<Profile>(() => (source && !saved ? emptyProfile() : form))
   const isNew = saved === undefined
+  // The navigation's entry for a new profile wears the colour it will be saved with.
+  useEffect(() => {
+    if (isNew) onDraftColor?.(form.color)
+  }, [isNew, form.color]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async (): Promise<SaveOutcome> => {
     // Nothing is sent until the profile is valid: the id and name are the only required fields.
     const found = profileFieldErrors(form, isNew ? snap.config.profiles.map((p) => p.id) : [])
     setErrors(found)
     const problem = found.id ?? found.name
-    if (problem) return { ok: false, problem: t(problem) }
+    if (problem) {
+      onInvalid?.()
+      return { ok: false, problem: t(problem) }
+    }
     const folders = form.folders?.map((f) => f.trim()).filter(Boolean)
     const profile: Profile = { ...form, folders: folders?.length ? folders : undefined }
     if (!profile.folders) delete profile.folders
@@ -143,61 +153,61 @@ export function ProfileEditor({ snap, run, profileId, copyOf, tab, tabBar, child
     }
   })
   const name = form.name || form.id
-  const active = !isNew && snap.config.activeProfileId === saved.id
 
   return (
     <div className="flex flex-col gap-4" data-testid="profile-editor">
-      <Card>
-        <CardHeader
-          title={isNew ? t('settings.newProfile') : name}
-          as="h2"
-          actions={
-            !isNew && (
-              <>
-                {active && <Badge tone="accent">{t('settings.active')}</Badge>}
-                <DeleteButton name={name} onDelete={() => void run(() => window.hub.config.deleteProfile(saved.id)).then((ok) => ok && onDeleted())} />
-              </>
-            )
-          }
-        />
-        <CardBody className="flex flex-col gap-4">
-          <p className="text-sm text-subtle" data-testid="profile-editing-note">
-            {t('settingsV2.profiles.editingNote')}
-          </p>
-          <div className="grid grid-cols-2 gap-4">
-            <Field label={t('settings.id')} help={t('help.id')} error={errors?.id && t(errors.id)}>
-              <Input
-                value={form.id}
-                disabled={!isNew}
-                onChange={(e) => {
-                  setIdEdited(true)
-                  setForm({ ...form, id: e.target.value })
-                  setErrors(null)
-                }}
-                placeholder="acme"
+      {tab === 'identity' && (
+        <>
+          <Card className="px-4 py-3" data-testid="profile-tab-identity">
+            <div className="flex flex-col gap-4">
+              <p className="text-sm text-subtle" data-testid="profile-editing-note">
+                {t('settingsV2.profiles.editingNote')}
+              </p>
+              <div className="grid grid-cols-2 gap-4">
+                <Field label={t('settings.id')} help={t('help.id')} error={errors?.id && t(errors.id)}>
+                  <Input
+                    value={form.id}
+                    disabled={!isNew}
+                    onChange={(e) => {
+                      setIdEdited(true)
+                      setForm({ ...form, id: e.target.value })
+                      setErrors(null)
+                    }}
+                    placeholder="acme"
+                  />
+                </Field>
+                <Field label={t('settings.name')} error={errors?.name && t(errors.name)}>
+                  <Input
+                    value={form.name}
+                    onChange={(e) => {
+                      const value = e.target.value
+                      setForm({ ...form, name: value, ...(isNew && !idEdited ? { id: value.trim() ? slugId(value, '') : '' } : {}) })
+                      setErrors(null)
+                    }}
+                    placeholder="Acme"
+                  />
+                </Field>
+              </div>
+              <ProfileColorField
+                value={form.color}
+                automatic={automaticProfileColor(isNew ? snap.config.profiles.length : snap.config.profiles.findIndex((p) => p.id === saved.id))}
+                onChange={(color) => setForm(({ color: _old, ...rest }) => (color ? { ...rest, color } : rest))}
               />
-            </Field>
-            <Field label={t('settings.name')} error={errors?.name && t(errors.name)}>
-              <Input
-                value={form.name}
-                onChange={(e) => {
-                  const value = e.target.value
-                  setForm({ ...form, name: value, ...(isNew && !idEdited ? { id: value.trim() ? slugId(value, '') : '' } : {}) })
-                  setErrors(null)
-                }}
-                placeholder="Acme"
-              />
-            </Field>
-          </div>
-          <ProfileColorField
-            value={form.color}
-            automatic={automaticProfileColor(isNew ? snap.config.profiles.length : snap.config.profiles.findIndex((p) => p.id === saved.id))}
-            onChange={(color) => setForm(({ color: _old, ...rest }) => (color ? { ...rest, color } : rest))}
-          />
-          <ProfileExtraFields form={form} onChange={setForm} env={env} parts={['symbol']} />
-        </CardBody>
-      </Card>
-      {tabBar}
+              <ProfileExtraFields form={form} onChange={setForm} env={env} parts={['symbol']} />
+            </div>
+          </Card>
+          {/* Deleting sits apart, at the end of the profile's own page, never above its settings. */}
+          {!isNew && (
+            <Card className="flex items-center gap-4 px-4 py-3" data-settings-row data-testid="profile-delete">
+              <div className="min-w-0 flex-1">
+                <span className="block text-base text-text">{t('settingsV2.profiles.deleteTitle')}</span>
+                <p className="text-xs text-subtle">{t('settingsV2.profiles.deleteHint')}</p>
+              </div>
+              <DeleteButton name={name} onDelete={() => void run(() => window.hub.config.deleteProfile(saved.id)).then((ok) => ok && onDeleted())} />
+            </Card>
+          )}
+        </>
+      )}
       {tab === 'folders' && (
         <Card className="px-4 py-3" data-testid="profile-tab-folders">
           <div className="flex flex-col gap-4">

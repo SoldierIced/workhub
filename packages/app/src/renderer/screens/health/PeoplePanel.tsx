@@ -6,7 +6,7 @@ import { Button, Input, Spinner } from '../../components/atoms'
 import { seriesColor } from '../../components/molecules/charts'
 import { cn } from '../../lib/cn'
 import { SOURCE_SLOT, sourceKindOfProvider } from '../../lib/metricsDashboard'
-import { EmptyState } from '../../components/molecules'
+import { EmptyState, SegmentedControl } from '../../components/molecules'
 import { useI18n } from '../../i18n/I18nProvider'
 import type { MessageKey } from '../../i18n/translate'
 import { errorText } from '../../lib/errorText'
@@ -14,7 +14,6 @@ import { dayLabel, personDraft, sourceSummary, timelineGroups } from '../../lib/
 import { idNotesLine, labelledFields, personIdNote, sourceNote } from '../../lib/metricsViews'
 import { relativeTime } from '../../lib/pullRequests'
 import { useMetrics } from '../../metricsStore'
-import { Switch } from './MetricsPanel'
 
 /** A request from elsewhere (a person chip of a day) to look this id up; `nonce` makes asking twice for the same id run twice. */
 export interface PersonRequest {
@@ -149,10 +148,10 @@ export function PeopleScreen({ profileId, view, loadError, request, onConsumed, 
                 }}
               />
             </div>
-            <Switch
+            <SegmentedControl
               label={t('metrics.people.range')}
               value={days}
-              options={USER_LOOKUP_DAYS.map((d) => ({ value: d as UserLookupDays, text: tn('metrics.people.rangeDays', d) }))}
+              options={USER_LOOKUP_DAYS.map((d) => ({ value: d as UserLookupDays, label: tn('metrics.people.rangeDays', d) }))}
               onChange={setDays}
               testId="people-range"
             />

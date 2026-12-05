@@ -370,6 +370,12 @@ export interface UsageAlert {
 /** Marks the error of a prompt dropped before it was sent because its session was interrupted. */
 export const PROMPT_WITHDRAWN = 'workhub:prompt-withdrawn'
 
+/**
+ * The View menu's ⌘2-⌘9 send `navigate` to `bar:<digit>`: the screen in that place of the top bar,
+ * which each profile arranges in the renderer (the menu does not know the order).
+ */
+export const TOP_BAR_SLOT_PREFIX = 'bar:'
+
 /** The chat as Markdown plus the session's name (for the file name); the path is chosen in main's save dialog. */
 export interface ConversationExport {
   name: string

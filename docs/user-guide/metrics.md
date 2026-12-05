@@ -452,14 +452,15 @@ host, account, project or workspace, or its key).
 | The chart | The last 14 days, as bars, a line or an area (**⋯ → Chart**). |
 | The traffic light | The last complete day against its goal and its typical day; and the open alerts (a click opens **Alerts**). |
 
-A click on a cell opens its detail under its row: the chart over **7**, **30** or **90 days** (all
+A click on a cell opens its metric in a sheet at the right, over the page (the cell stays in place,
+marked; another cell swaps the sheet, Escape closes it): the chart over **7**, **30** or **90 days** (all
 that is kept), the typical day, **Today so far** (still counting, so partial), the lowest, highest
 and average of the days shown, the possible causes of the day's move, what else moved, and when it
 was read and why it could not be. Cells can be reordered by dragging, and **Ask Claude** leaves a
 draft about the metric in a new chat. [Health → Metrics](health.md#metrics-as-cells) describes all
 of it.
 
-The pencil next to a metric's name (in its detail, and in the table) renames it: Enter saves it,
+The pencil next to a metric's name (in its sheet, and in the table) renames it: Enter saves it,
 Escape leaves it as it was. The new name is written to the profile's metrics file (**Export** gives
 it back with the name changed); the id stays, so alert rules, alerts and flow maps that name the
 metric keep working. The table shows the source, **Today (so far)**, **Yesterday**, the last 14
@@ -467,8 +468,8 @@ days, when it was read and its status.
 
 ### Look into a day
 
-Open a metric's cell and click a day of its chart (or reach it with the arrow keys and press Enter),
-use **⋯ → Look into** on a cell or **Read the logs of that day** in its detail (both open the last
+Open a metric's cell and click a day of its chart in the sheet (or reach it with the arrow keys and press Enter),
+use **⋯ → Look into** on a cell or **Read the logs of that day** in its sheet (both open the last
 complete day), or the calendar button of a row in **List** (it opens yesterday) to open that day of
 the metric. Its value is compared with its
 typical day (the mean of up to 7 earlier days with a value) and the panel shows:
@@ -519,7 +520,7 @@ profile or leave the tab. A Mixpanel lookup takes 2 queries of the hourly budget
 With [`idFrom`](#log-sources-and-people) a source waits for the Mixpanel profile and is asked by the
 id found there.
 
-**Refresh** reads now
+**Refresh** (at the right of Health's tabs, with Metrics open) reads now
 (at most once every 5 minutes; the hourly limits below still apply). A metric that could not be
 read keeps its stored values and says why: the connection does not exist or is of another kind, a
 setting or the secret is missing, the source refused the credentials, asked to slow down, could not

@@ -1,12 +1,12 @@
-import { AppWindow, ExternalLink, GitPullRequest, GitPullRequestClosed, Link, Search } from 'lucide-react'
+import { AppWindow, ExternalLink, GitPullRequest, GitPullRequestClosed, Link } from 'lucide-react'
 import { ContextMenu } from 'radix-ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { itemsForFilter, PULL_REQUEST_FILTERS, prName, searchPullRequests, STALE_DAYS, type PullRequest, type PullRequestFilter, type PullRequestItem, type Profile } from '@workhub/core'
-import { Badge, Button, Input, Spinner } from '../components/atoms'
+import { Badge, Button, Spinner } from '../components/atoms'
 import { EmptyState, SlackBadge, useToast, RefreshButton } from '../components/molecules'
 import { useI18n } from '../i18n/I18nProvider'
 import { cn } from '../lib/cn'
-import { defaultFilter, findItem, focusFilter, initials, relativeTime } from '../lib/pullRequests'
+import { defaultFilter, findItem, focusFilter, initials, keptSelection, relativeTime } from '../lib/pullRequests'
 import { mergedSeed } from '../lib/mergedStats'
 import { applyNarrowing, NO_NARROWING, type PrNarrowing } from '../lib/prNarrowing'
 import { usePullRequestSlack } from '../lib/slackLinks'
@@ -14,6 +14,7 @@ import { keepDetailsOf } from '../lib/prDetailCache'
 import { afterPullRequestWrite } from '../lib/prWrites'
 import { usePullRequestLists } from '../pullRequestsStore'
 import { ClosePullRequestDialog } from './pullRequests/ClosePullRequestDialog'
+import { ModeSwitch, SearchRow, type PrListMode } from './pullRequests/ListHeader'
 import { MergedNarrowingBar } from './pullRequests/MergedFilters'
 import { MergedRows } from './pullRequests/MergedRows'
 import { MergedSummary } from './pullRequests/MergedSummary'
@@ -132,10 +133,6 @@ function Row({ item, profileId, selected, showAuthor, mine, onSelect, onOpenWind
   )
 }
 
-/** The screen's choices: core's four lists and, here only, the merged statistics. */
-type Choice = PullRequestFilter | 'merged'
-const CHOICES: readonly Choice[] = [...PULL_REQUEST_FILTERS, 'merged']
-
 /** Pull requests (⌘2): mine and waiting for my review, with a detail view beside the list; Merged: what was merged and into which branch. */
 export function PullRequestsScreen({ profile, focus, onOpenSettings, visible: shown = true }: PullRequestsScreenProps) {
   const { t, tn, locale } = useI18n()
@@ -163,11 +160,14 @@ export function PullRequestsScreen({ profile, focus, onOpenSettings, visible: sh
   // A PR asked for from Home: show it under the filter that holds it, once per request; later
   // refreshes of the lists leave the user's filter, search and selection alone.
   const appliedFocus = useRef<{ url: string } | null>(null)
+  // The PR just asked for and the filter that holds it, until that filter shows (see `keptSelection`).
+  const wanted = useRef<{ url: string; filter: string } | null>(null)
   useEffect(() => {
     if (!lists || !focus || appliedFocus.current === focus) return
     const target = focusFilter(lists, focus.url)
     if (!target) return
     appliedFocus.current = focus
+    wanted.current = { url: focus.url, filter: target }
     setFilter(target)
     setChosenFilter(true)
     setShowMerged(false)
@@ -181,10 +181,13 @@ export function PullRequestsScreen({ profile, focus, onOpenSettings, visible: sh
   const selected = findItem(lists ?? undefined, selectedUrl ?? '') ?? null
 
   // Keep a PR open: the first of the list when nothing (or something filtered out) is selected. Merged opens on its summary instead.
+  // A PR asked for on the first visit is not replaced by the first row of the filter it was asked from.
   useEffect(() => {
-    if (showMerged || visible.length === 0) return
-    if (!selectedUrl || !visible.some((i) => i.pr.url === selectedUrl)) setSelectedUrl(visible[0]!.pr.url)
-  }, [visible, selectedUrl, showMerged])
+    if (showMerged) return
+    const next = keptSelection(visible, selectedUrl, filter, wanted.current)
+    if (wanted.current && filter === wanted.current.filter) wanted.current = null
+    if (next) setSelectedUrl(next)
+  }, [visible, selectedUrl, showMerged, filter])
 
   // Escape takes a merged PR back to the summary (unless something on top of the screen wants the key).
   const openMerged = showMerged && shown && merged.selected !== null
@@ -202,47 +205,23 @@ export function PullRequestsScreen({ profile, focus, onOpenSettings, visible: sh
     return () => window.removeEventListener('keydown', onKey)
   }, [openMerged, selectMerged])
 
-  const countOf = (f: PullRequestFilter) => (lists ? itemsForFilter(lists, f).length : 0)
-  const choose = (c: Choice) => {
-    if (c === 'merged') {
-      setShowMerged(true)
-      setMergedRequested(true)
-      return
-    }
-    setShowMerged(false)
-    setFilter(c)
+  const counts = useMemo(() => (lists ? Object.fromEntries(PULL_REQUEST_FILTERS.map((f) => [f, itemsForFilter(lists, f).length])) : undefined), [lists])
+  const chooseMode = (mode: PrListMode) => {
+    setShowMerged(mode === 'merged')
+    if (mode === 'merged') setMergedRequested(true)
+  }
+  const chooseScope = (f: PullRequestFilter) => {
+    setFilter(f)
     setChosenFilter(true)
   }
 
-  const radios = (
-    <div role="radiogroup" aria-label={t('pr.filterLabel')} className="flex min-w-0 gap-1 rounded-md bg-surface-hover p-0.5">
-      {CHOICES.map((c) => {
-        const on = c === 'merged' ? showMerged : !showMerged && filter === c
-        const count = c === 'merged' ? (merged.hasData ? merged.visible.length : null) : countOf(c)
-        const label = t(`pr.filter.${c}`)
-        return (
-          <button
-            key={c}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            onClick={() => choose(c)}
-            // A long word (a language's "merged") is cut with an ellipsis, never the count: the full name is in the tooltip.
-            title={label}
-            className={cn('flex h-7 min-w-0 flex-auto items-center justify-center whitespace-nowrap rounded-sm px-1 text-sm transition-colors duration-150', on ? 'bg-surface-raised font-semibold text-text shadow-sm' : 'text-muted hover:text-text')}
-          >
-            <span className="min-w-0 truncate">{label}</span>
-            {count !== null && <span className="ml-1 shrink-0 text-xs tabular-nums text-subtle">{count}</span>}
-          </button>
-        )
-      })}
-    </div>
-  )
+  // Open | Merged; the open ones' four scopes are in the select beside the search.
+  const modes = <ModeSwitch mode={showMerged ? 'merged' : 'open'} onChange={chooseMode} openCount={counts?.all ?? null} mergedCount={merged.hasData ? merged.visible.length : null} />
 
   if (!showMerged && !lists) {
     return (
       <div className="flex h-full flex-col">
-        <div className="border-b border-border p-3">{radios}</div>
+        <div className="border-b border-border p-3">{modes}</div>
         <div className="flex flex-1 items-center justify-center gap-2 text-muted">
           <Spinner /> {t('pr.loading')}
         </div>
@@ -252,7 +231,7 @@ export function PullRequestsScreen({ profile, focus, onOpenSettings, visible: sh
   if (!showMerged && !ready && lists) {
     return (
       <div className="flex h-full flex-col">
-        <div className="border-b border-border p-3">{radios}</div>
+        <div className="border-b border-border p-3">{modes}</div>
         <div className="min-h-0 flex-1 overflow-y-auto"><Unavailable state={lists.state} message={lists.message} provider={lists.provider} cli={lists.cli} onOpenSettings={onOpenSettings} onRetry={refresh} /></div>
       </div>
     )
@@ -262,11 +241,8 @@ export function PullRequestsScreen({ profile, focus, onOpenSettings, visible: sh
     <div className="grid h-full grid-cols-[clamp(20rem,40%,26rem)_minmax(0,1fr)]">
       <section aria-label={t('nav.pullRequests')} className="flex min-h-0 flex-col border-r border-border">
         <div className="flex flex-col gap-2.5 border-b border-border p-3">
-          {radios}
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-2 left-2.5 size-4 text-subtle" aria-hidden />
-            <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={showMerged ? t('pr.merged.search') : t('pr.search')} aria-label={showMerged ? t('pr.merged.search') : t('pr.search')} className="pl-8" />
-          </div>
+          {modes}
+          <SearchRow mode={showMerged ? 'merged' : 'open'} value={filter} onChange={chooseScope} counts={counts} query={query} onQuery={setQuery} />
           {showMerged ? (
             <>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-subtle">

@@ -13,7 +13,7 @@ const MAX_NAME = 120
  * saves, Escape cancels, an empty name goes back to the automatic title. Long titles truncate; the
  * tooltip has the whole title and the folder.
  */
-export function SessionTitle({ id, title, name, tooltip }: { id: string; title: string; name: string | undefined; tooltip: string }) {
+export function SessionTitle({ id, title, name, tooltip, heading = true }: { id: string; title: string; name: string | undefined; tooltip: string; heading?: boolean }) {
   const { t } = useI18n()
   const toast = useToast()
   const [editing, setEditing] = useState(false)
@@ -27,6 +27,7 @@ export function SessionTitle({ id, title, name, tooltip }: { id: string; title: 
     if ((value.trim() || undefined) === name) return
     void window.hub.sessions.rename(id, value.trim() || null).catch((e: unknown) => toast(t('session.renameFailed', { message: errorText(e) }), 'danger'))
   }
+  const Heading = heading ? 'h1' : 'span'
   if (editing) {
     return (
       <Input
@@ -48,9 +49,10 @@ export function SessionTitle({ id, title, name, tooltip }: { id: string; title: 
   }
   return (
     <span className="flex min-w-0 shrink items-center gap-0.5" data-testid="session-title">
-      <h1 className="min-w-16 truncate text-md font-semibold" title={tooltip} onDoubleClick={start}>
+      {/* In a session's own window the bar above is the page's h1 with the same name: here it is plain text. */}
+      <Heading className="min-w-16 truncate text-md font-semibold" title={tooltip} onDoubleClick={start}>
         {title}
-      </h1>
+      </Heading>
       <IconButton size="sm" className="size-6 shrink-0 text-subtle" label={t('session.rename')} icon={<Pencil className="size-3" />} onClick={start} />
     </span>
   )

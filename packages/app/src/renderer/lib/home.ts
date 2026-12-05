@@ -47,6 +47,21 @@ export function groupByAttention<T extends SessionSummary>(sessions: T[]): Recor
   return out
 }
 
+/** The groups Home's "Needs you" lists, most urgent first. A working session needs nothing: it is only counted. */
+export const NEEDS_ORDER: readonly Attention[] = ['needsReply', 'error', 'ready']
+
+/**
+ * Home's "Needs you": the sessions that wait for the user as one list (an answer first, then a
+ * failure, then a turn to read; newest first inside each), and how many sessions are working.
+ */
+export function needsYou<T extends SessionSummary>(sessions: T[]): { rows: Array<{ session: T; attention: Attention }>; working: number } {
+  const groups = groupByAttention(sessions)
+  return {
+    rows: NEEDS_ORDER.flatMap((attention) => groups[attention].map((session) => ({ session, attention }))),
+    working: groups.working.length
+  }
+}
+
 /** Whether the active profile has a connection of a kind; screens for that kind say "connect it" otherwise. */
 export function hasConnection(profile: Profile | undefined, kind: ConnectionKind): boolean {
   return Boolean(profile?.connections[kind])

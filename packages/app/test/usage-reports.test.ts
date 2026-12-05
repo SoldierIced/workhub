@@ -35,14 +35,18 @@ import {
   sortTotals,
   stackBuckets,
   startOfWeek,
+  stepWeek,
+  weekBounds,
   weeklyMarkdown,
+  weekProjectSlots,
   foldSmallProjects,
   type ReportState
 } from '../src/renderer/lib/usageReports'
 import type { ProjectBudgets } from '@workhub/core'
 import { ProjectBudgetsCard } from '../src/renderer/screens/usage/ProjectBudgetsCard'
 import { UsageReportsView, withProfile, type ReportData } from '../src/renderer/screens/UsageReportsScreen'
-import { ReportFilterPanel, ReportSessions, ReportTable, WeeklySummaryView } from '../src/renderer/screens/usage/ReportParts'
+import { ReportFilterPanel, ReportSessions, ReportTable } from '../src/renderer/screens/usage/ReportParts'
+import { WeekView, type WeekViewProps } from '../src/renderer/screens/usage/WeekTab'
 import { Popover } from 'radix-ui'
 import type { ReportSession, ReportSessionPage } from '../src/shared/analytics-api'
 
@@ -411,9 +415,19 @@ describe('Usage and reports screen', () => {
     expect(html.match(/border-accent! bg-accent-soft!/g)).toHaveLength(2)
   })
 
+  it('keeps the token spend by folder on the report, also when the period has nothing, and not on the week', () => {
+    // The card reads the config store; the screen passes it in, so a stand-in shows where it goes.
+    const spend = createElement('section', { 'data-testid': 'token-spend-card' }, 'notes-api')
+    const html = view({ folderSpend: spend })
+    expect(html).toContain('data-testid="token-spend-card"')
+    expect(html).toContain('notes-api')
+    expect(html.indexOf('data-testid="report-tiles"')).toBeLessThan(html.indexOf('data-testid="token-spend-card"'))
+    expect(view({ folderSpend: spend, data: { ...DATA, overall: null } })).toContain('data-testid="token-spend-card"')
+    expect(view({ folderSpend: spend, tab: 'week', week: 'WEEK' })).not.toContain('data-testid="token-spend-card"')
+  })
+
   it('shows the tiles, both charts, the table and the sessions', () => {
     const html = view()
-    expect(html).toContain('aria-pressed="true"')
     expect(html).toContain('data-testid="report-tiles"')
     expect(html).toContain('$3.25')
     expect(html).toContain('1 h 10 min')
@@ -487,6 +501,44 @@ describe('Usage and reports screen', () => {
     expect(html).toContain('value="2026-11-01"')
   })
 
+  it('frames the page with its title, a subtitle and Refresh, and two tabs: Report (the default) and Week', () => {
+    const html = view({ week: createElement('div', { 'data-testid': 'week-node' }) })
+    expect(html).toContain('data-page-frame="page"')
+    expect(html).toMatch(/<h1[^>]*>Usage and reports<\/h1>/)
+    expect(html).toContain('Tokens, cost and agent time, from the transcripts on this computer.')
+    expect(html).toContain('data-testid="report-refresh"')
+    expect(html).toMatch(/role="tablist"[^>]*aria-label="Usage views"/)
+    expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>Report</)
+    expect(html).toMatch(/role="tab"[^>]*aria-selected="false"[^>]*>Week</)
+    // The report keeps one period: no weekly card under it any more.
+    expect(html).toContain('data-testid="report-filters"')
+    expect(html).not.toContain('weekly-summary')
+    expect(html).not.toContain('data-testid="week-node"')
+  })
+
+  it('shows the week instead of the report on the Week tab', () => {
+    const html = view({ tab: 'week', week: createElement('div', { 'data-testid': 'week-node' }) })
+    expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>Week</)
+    expect(html).toContain('data-testid="week-node"')
+    expect(html).not.toContain('data-testid="report-filters"')
+    expect(html).not.toContain('data-testid="report-tiles"')
+    // Refresh spins while the week is read, on the Week tab only.
+    const refresh = (h: string) => h.match(/<button[^>]*data-testid="report-refresh"[^>]*>/)?.[0] ?? ''
+    expect(refresh(view({ tab: 'week', weekLoading: true }))).toContain('aria-busy="true"')
+    expect(refresh(view({ tab: 'report', weekLoading: true }))).toContain('aria-busy="false"')
+  })
+
+  it('picks the measure with a segmented control, the measure shown checked', () => {
+    const html = view({ state: { ...DEFAULT_REPORT_STATE, period: '7d', metric: 'usd' } })
+    expect(html).toMatch(/role="radiogroup"[^>]*aria-label="Measure"/)
+    expect(html).toMatch(/role="radio" aria-checked="true"[^>]*>[\s\S]*?USD/)
+    expect(html.match(/role="radio"/g)).toHaveLength(3)
+    // "Agent time" is "Time" in the control, so its equal slots stay narrow enough for one row at 1024.
+    const group = html.slice(html.indexOf('role="radiogroup"'), html.indexOf('data-testid="report-filters-button"'))
+    expect(group).toContain('>Time<')
+    expect(group).not.toContain('Agent time')
+  })
+
   it('says when nothing was recorded, and when the filters match nothing', () => {
     const empty = { ...DATA, points: [], totals: [], overall: null, sessions: [] }
     expect(view({ data: empty })).toContain('Nothing recorded in this period')
@@ -514,6 +566,24 @@ const WEEK: WeeklyReport = {
   prsReviewed: [],
   ticketMoves: []
 }
+
+const weekView = (over: Partial<WeekViewProps> = {}) =>
+  render(
+    createElement(WeekView, {
+      week: WEEK,
+      loading: false,
+      onRetry: () => undefined,
+      weekStart: WEEK.weekStart,
+      isCurrent: true,
+      onWeek: () => undefined,
+      scope: 'All profiles',
+      sessions: { rows: DATA.sessions, page: 0, nextCursor: null, loading: false },
+      onSessionsPage: () => undefined,
+      onOpenSession: () => undefined,
+      names: {},
+      ...over
+    })
+  )
 
 describe('escapeCell', () => {
   it('escapes backslashes before pipes so a cell never leaks into the next one', () => {
@@ -566,27 +636,105 @@ describe('weekly summary', () => {
     expect(weeklyMarkdown({ ...WEEK, sessions: 0, projects: [], prs: [], tickets: [] }, fmt('en'))).toBe('## Weekly summary: Nov 16, 2026 – Nov 22, 2026\n\nNo agent work recorded this week.')
   })
 
-  it('renders the week with its copy button, and no next week past this one', () => {
-    const html = render(createElement(WeeklySummaryView, { week: WEEK, loading: false, weekStart: WEEK.weekStart, isCurrent: true, onWeek: () => undefined, scope: 'All profiles' }))
-    expect(html).toContain('Weekly summary')
+  it('shows the week on its own tab: picker, scope and Copy summary in place of the filters, then its numbers, sessions, projects, PRs and tickets', () => {
+    const html = weekView()
+    expect(html).toContain('data-testid="week-bar"')
+    expect(html).not.toContain('data-testid="report-filters"')
+    expect(html).toContain('Nov 16 – Nov 22, 2026')
+    // This week: no week after it, no "This week" button, and its days run to today.
+    expect(html).toMatch(/aria-label="Next week"[^>]*disabled=""|disabled=""[^>]*aria-label="Next week"/)
+    expect(html).not.toContain('data-testid="week-this"')
+    expect(html).toContain('Scope: All profiles')
     expect(html).toContain('Copy summary')
     expect(html).toContain('data-testid="copy-button"')
+    // Tiles: agent time over 2 projects, cost, sessions, pull requests over tickets.
+    expect(html).toContain('data-testid="week-tiles"')
+    expect(html).toContain('1 h 10 min')
+    expect(html).toContain('2 projects')
+    expect(html).toContain('$3.25')
+    expect(html).toMatch(/Nov 16 to today/)
+    expect(html).toContain('1 ticket')
+    // The week's sessions, with their own pager count.
+    expect(html).toContain('Sessions of the week')
+    expect(html).toContain('Fix ABC-123 login')
+    // Projects by folder name, in series colors; PRs and tickets as list items.
+    expect(html.match(/data-testid="week-project"/g)).toHaveLength(2)
     expect(html).toContain('notes-api')
+    expect(html).toContain('var(--wh-series-1)')
+    expect(html).toContain('1 PR · 1 ticket')
+    // Each badge's time and cost reach a screen reader, not only the hover.
+    expect(html).toMatch(/acme\/notes-api#7<span class="sr-only"> · 1 h 00 min · \$2\.50<\/span>/)
+    expect(html).toContain('acme/notes-api#7')
     expect(html).toContain('ABC-123')
-    expect(html).toMatch(/aria-label="Next week"[^>]*disabled=""|disabled=""[^>]*aria-label="Next week"/)
-    // Whose week it is, always next to Copy summary; badges are list items.
-    expect(html).toContain('Scope: All profiles')
-    expect(html).toMatch(/<ul[^>]*><li><span[^>]*>/)
+  })
+
+  it('keeps a project on the color the report gives it when the report is grouped by project', () => {
+    const html = weekView({ reportSeries: [{ key: '/w/acme/notes|web', slot: 1, total: 1 }, { key: '/home/someone/code/acme/notes-api', slot: 4, total: 1 }] })
+    const [, api, web] = html.split('data-testid="week-project"')
+    expect(api).toContain('notes-api')
+    expect(api).toContain('var(--wh-series-4)')
+    expect(web).toContain('var(--wh-series-1)')
+  })
+
+  it('offers "This week" and the next week on a past week, whose days run Monday to Sunday', () => {
+    const html = weekView({ isCurrent: false })
+    expect(html).toContain('data-testid="week-this"')
+    expect(html).not.toMatch(/aria-label="Next week"[^>]*disabled=""|disabled=""[^>]*aria-label="Next week"/)
+    expect(html).toMatch(/Mon, Nov 16 to Sun, Nov 22/)
   })
 
   it('says when the week could not be read instead of calling it empty, with Retry', () => {
-    const html = render(createElement(WeeklySummaryView, { week: null, loading: false, error: 'disk full', onRetry: () => undefined, weekStart: WEEK.weekStart, isCurrent: true, onWeek: () => undefined, scope: 'Work' }))
-    expect(html).toContain('data-testid="weekly-error"')
-    expect(html).toContain('The week could not be read: disk full')
+    const html = weekView({ week: null, error: 'disk full', scope: 'Work' })
+    expect(html).toContain('data-testid="week-error"')
+    expect(html).toContain('The week could not be read')
+    expect(html).toContain('disk full')
     expect(html).toContain('Retry')
     expect(html).not.toContain('No agent work recorded')
     expect(html).not.toContain('Copy summary')
     expect(html).toContain('Scope: Work')
+    // A page of sessions that fails keeps the week on screen, with the error above it.
+    const kept = weekView({ error: 'disk full' })
+    expect(kept).toContain('role="alert"')
+    expect(kept).toContain('The week could not be read: disk full')
+    expect(kept).toContain('data-testid="week-tiles"')
+  })
+
+  it('says when the week has no agent work, without Copy summary, and shows the week loading', () => {
+    const empty = weekView({ week: { ...WEEK, sessions: 0, projects: [], prs: [], tickets: [] } })
+    expect(empty).toContain('No agent work recorded this week.')
+    // The Week tab has no period to pick: it points to the arrows.
+    expect(empty).toContain('Use the arrows to see another week, or come back after a few sessions.')
+    expect(empty).not.toContain('longer period')
+    expect(empty).not.toContain('Copy summary')
+    expect(empty).toContain('data-testid="week-bar"')
+    expect(weekView({ week: null, loading: true })).toContain('data-testid="week-loading"')
+  })
+
+  it('steps between weeks, never past this one, and bounds a week by its local Mondays', () => {
+    const thisWeek = startOfWeek(NOW)
+    expect(thisWeek).toBe(day(2026, 11, 16))
+    expect(stepWeek(thisWeek, -1, thisWeek)).toBe(day(2026, 11, 9))
+    expect(stepWeek(day(2026, 11, 9), 1, thisWeek)).toBe(thisWeek)
+    expect(stepWeek(thisWeek, 1, thisWeek)).toBe(thisWeek)
+    expect(stepWeek(day(2026, 10, 5), 0, thisWeek)).toBe(thisWeek)
+    expect(weekBounds(thisWeek)).toEqual({ since: day(2026, 11, 16), until: day(2026, 11, 23) })
+  })
+
+  it('colors the week\'s projects as the report does, then with the free colors, then as Other', () => {
+    const refs = ['/w/a', '/w/b', '/w/c']
+    expect([...weekProjectSlots(refs, null).values()]).toEqual([1, 2, 3])
+    const series = [
+      { key: '/w/c', slot: 1, total: 9 },
+      { key: '/w/z', slot: 2, total: 5 },
+      { key: OTHER_KEY, slot: 0, total: 1 }
+    ]
+    // '/w/z' is not in the week, but its slot 2 stays its own while unused slots remain.
+    expect(Object.fromEntries(weekProjectSlots(refs, series))).toEqual({ '/w/a': 3, '/w/b': 4, '/w/c': 1 })
+    // When the unused slots run out, the report's other slots are lent before falling to "Other".
+    const full = Array.from({ length: 7 }, (_, i) => ({ key: `/w/r${i}`, slot: i + 1, total: 1 }))
+    expect(Object.fromEntries(weekProjectSlots(['/w/r0', '/w/new'], full))).toEqual({ '/w/r0': 1, '/w/new': 2 })
+    const many = Array.from({ length: 9 }, (_, i) => `/w/p${i}`)
+    expect([...weekProjectSlots(many, null).values()]).toEqual([1, 2, 3, 4, 5, 6, 7, 0, 0])
   })
 
   it('folds projects under a dollar into one "Other" row, unless they are alone or all of them', () => {

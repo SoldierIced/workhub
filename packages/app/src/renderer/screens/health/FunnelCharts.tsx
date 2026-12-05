@@ -24,8 +24,8 @@ import { formatMetricValue } from '../../lib/metricsUi'
 import { inkOn } from '../../components/molecules/charts'
 import { GoalPill, LegendTable, rampColor, rampStep, seriesColor, useChartTip, useWidth, type LegendRow } from './chartKit'
 import { SourceBadge } from './DashboardParts'
-import { Switch } from './MetricsPanel'
 import { BreakdownProblem } from './ReasonsPerDay'
+import { SegmentedControl } from '../../components/molecules'
 
 /** What the dashboard knows of one `reasons` entry of the funnel: its read, its shares over the range and its colors. */
 export interface FunnelReasonData {
@@ -93,7 +93,7 @@ export function FunnelCard({ steps, goals, reasons, range, day, chart, charts, o
             {t(range === 'yesterday' ? 'metrics.funnel.noteDay' : 'metrics.funnel.noteWeek')}
           </p>
         </div>
-        {charts.length > 1 && <Switch label={t('metrics.funnel.chart')} value={chart} options={charts.map((c) => ({ value: c, text: t(CHART_KEY[c]) }))} onChange={onChart} testId="funnel-chart-switch" />}
+        {charts.length > 1 && <SegmentedControl label={t('metrics.funnel.chart')} value={chart} options={charts.map((c) => ({ value: c, label: t(CHART_KEY[c]) }))} onChange={onChart} testId="funnel-chart-switch" />}
       </header>
       {chart === 'columns' && <FunnelColumns steps={steps} goals={goals} days={days} reasons={reasons} />}
       {chart === 'rings' && <FunnelRings steps={steps} goals={goals} days={days} range={range} reasons={reasons} />}

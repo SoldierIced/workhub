@@ -1,4 +1,4 @@
-import { AppWindow, ExternalLink, FileText, FolderGit2, GitPullRequest, MessageSquare, Search, Undo2, X } from 'lucide-react'
+import { AppWindow, Check, ExternalLink, FileText, FolderGit2, GitPullRequest, MessageSquare, Search, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   branchLine,
@@ -21,9 +21,9 @@ import {
   type ReviewComment
 } from '@workhub/core'
 import type { LocalReviewElsewhere, LocalReviewLoad, LocalReviewSession } from '@shared/local-review-api'
-import { Badge, Button, Input, Select, Spinner, TooltipProvider } from '../components/atoms'
+import { Badge, Button, Input, Select, Spinner, Tooltip, TooltipProvider } from '../components/atoms'
 import { refreshConfig, useConfig } from '../configStore'
-import { Dialog, EmptyState, RefreshButton } from '../components/molecules'
+import { Dialog, EmptyState, MenuItem, RefreshButton, SegmentedControl, useCloseOnEscape, WindowHeader } from '../components/molecules'
 import { I18nProvider, useI18n } from '../i18n/I18nProvider'
 import { cn } from '../lib/cn'
 import { errorText } from '../lib/errorText'
@@ -31,6 +31,7 @@ import { canRevertFile, canRevertHunks, fileName, newCommentId, sendOutcome } fr
 import { usePlatform } from '../lib/platform'
 import { setPrefs, usePrefs } from '../lib/prefs'
 import { matchesShortcut, shortcutLabel } from '../lib/shortcuts'
+import { reviewEscape, reviewHeaderActions } from './localReview/headerActions'
 import { LocalDiff, type Composer } from './localReview/LocalDiff'
 
 const SEND_SHORTCUT = { key: 'Enter' }
@@ -319,107 +320,102 @@ function Review({ sessionId }: { sessionId: string }) {
     deliver(lookGood)
   }
 
+  const escape = reviewEscape({ composerOpen: Boolean(composer), dialogOpen: confirming || Boolean(revert), comments: comments.length })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (matchesShortcut(e, SEND_SHORTCUT, platform)) {
         e.preventDefault()
         sendAll()
-      } else if (e.key === 'Escape' && !confirming && !revert) {
-        if (composer) closeComposer()
-        else window.close()
+      } else if (e.key === 'Escape' && escape === 'composer') {
+        // An open comment box takes Esc first, wherever the focus is.
+        e.preventDefault()
+        closeComposer()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
+  // Then Esc closes the window, unless a dialog, a list or a field has it, or comments wait to be sent.
+  useCloseOnEscape(() => window.close(), { enabled: escape === 'window' })
 
   const agent = session?.agentName ?? ''
   const files = allFiles.length
   const prs = repos.filter((r) => r.pullRequest).length
 
+  // Nothing to review (no repo, no change, a failed read): no verdict to give, and the empty state has its own refresh.
+  const hasChanges = repos.length > 0
+  const bar = reviewHeaderActions({ comments: comments.length, writing: Boolean(composer && draft.trim()), hasChanges })
+  const sendButton = (
+    <Tooltip content={blocker ? t(`localReview.blocker.${blocker}`) : t('localReview.sendHint', { shortcut: sendShortcut })}>
+      <Button size="sm" variant="primary" disabled={!!blocker || sending} onClick={sendAll} data-testid="review-send">
+        {comments.length ? tn('localReview.send', comments.length, { agent }) : t('localReview.sendEmpty', { agent })}
+      </Button>
+    </Tooltip>
+  )
+  const looksGoodButton = (
+    <Tooltip content={t('localReview.looksGoodHint')}>
+      <Button size="sm" variant="primary" disabled={sending} onClick={() => setConfirming(true)} data-testid="review-looks-good">
+        {t('localReview.looksGood')}
+      </Button>
+    </Tooltip>
+  )
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border px-5 py-3">
-        <div className="min-w-56 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <h1 className="text-lg font-semibold">{t('localReview.title')}</h1>
-            {session && (
-              <>
-                <Badge className="min-w-0" title={t('localReview.sessionHint', { agent: session.label, folder: session.cwd })} data-testid="review-chat-name">
-                  <span className="truncate">{t('localReview.session', { name: session.name })}</span>
-                </Badge>
-                <Button size="sm" variant="secondary" className="shrink-0" onClick={() => void window.hub.localReview.showSession(session.id)} title={t('localReview.goToChatHint')} data-testid="review-go-to-chat">
-                  <MessageSquare className="size-3.5" aria-hidden />
+      {/* One labelled action: send the comments when there are some, else "Looks good"; the other waits in "More". */}
+      <WindowHeader
+        identity={t('localReview.title')}
+        title={session?.name ?? t('localReview.reading')}
+        context={session ? t('localReview.sessionHint', { agent: session.label, folder: session.cwd }) : undefined}
+        testId="review-window-header"
+        actions={
+          bar.primary || bar.refresh ? (
+            <>
+              {bar.refresh && <RefreshButton size="sm" iconClassName="size-4" label={t('localReview.reload')} loading={loading} onRefresh={reload} />}
+              {bar.primary === 'send' ? sendButton : bar.primary === 'looksGood' ? looksGoodButton : null}
+            </>
+          ) : undefined
+        }
+        menu={
+          session || bar.looksGoodInMenu ? (
+            <>
+              {/* Brings the chat this review belongs to up: its own window when it has one, else the main window on it. */}
+              {session && (
+                <MenuItem icon={<MessageSquare />} onSelect={() => void window.hub.localReview.showSession(session.id)} testId="review-go-to-chat">
                   {t('localReview.goToChat')}
-                </Button>
-              </>
-            )}
-          </div>
-          <div className="mt-0.5 text-xs text-muted">
-            {review ? (
-              <>
-                {[tn('localReview.repoCount', repos.length), tn('localReview.prCount', prs), tn('localReview.fileCount', files), ...(hiddenFiles > 0 ? [tn('localReview.hiddenFiles', hiddenFiles)] : [])].join(' · ')} ·{' '}
-                <Counts additions={sum(allFiles.map((x) => x.file), 'additions')} deletions={sum(allFiles.map((x) => x.file), 'deletions')} />
-              </>
-            ) : (
-              t('localReview.reading')
-            )}
-          </div>
+                </MenuItem>
+              )}
+              {bar.looksGoodInMenu && (
+                <MenuItem icon={<Check />} disabled={sending} onSelect={() => setConfirming(true)} testId="review-looks-good-menu">
+                  {t('localReview.looksGoodMenu')}
+                </MenuItem>
+              )}
+            </>
+          ) : undefined
+        }
+      >
+        {/* The counts, once there is something to count; an empty review says why in its body. */}
+        {hasChanges && (
+          <span className="min-w-0 truncate text-sm text-muted" data-testid="review-summary">
+            {[tn('localReview.repoCount', repos.length), tn('localReview.prCount', prs), tn('localReview.fileCount', files), ...(hiddenFiles > 0 ? [tn('localReview.hiddenFiles', hiddenFiles)] : [])].join(' · ')} ·{' '}
+            <Counts additions={sum(allFiles.map((x) => x.file), 'additions')} deletions={sum(allFiles.map((x) => x.file), 'deletions')} />
+          </span>
+        )}
+      </WindowHeader>
+      {(sendError || revertError) && (
+        <div className="flex shrink-0 flex-col gap-0.5 border-b border-border bg-danger-soft px-5 py-1.5 text-sm text-danger">
           {sendError && (
-            <div role="alert" className="mt-0.5 text-xs text-danger" data-testid="review-send-error">
+            <p role="alert" data-testid="review-send-error">
               {sendError}
-            </div>
+            </p>
           )}
           {revertError && (
-            <div role="alert" className="mt-0.5 text-xs text-danger" data-testid="review-revert-error">
+            <p role="alert" data-testid="review-revert-error">
               {revertError}
-            </div>
+            </p>
           )}
         </div>
-        {loading && review && <Spinner className="size-4" />}
-        <div role="radiogroup" aria-label={t('localReview.shown')} title={t('localReview.shownHint')} className="inline-flex h-8 items-center rounded-md border border-border bg-surface p-0.5">
-          {(['session', 'repo'] as const).map((f) => (
-            <button
-              key={f}
-              type="button"
-              role="radio"
-              aria-checked={shown === f}
-              onClick={() => setShown(f)}
-              data-testid={`review-files-${f}`}
-              className={cn('inline-flex h-7 items-center rounded px-2.5 text-sm transition-colors duration-150', shown === f ? 'bg-accent-soft font-medium text-text' : 'text-muted hover:text-text')}
-            >
-              {t(`localReview.shown.${f}`)}
-            </button>
-          ))}
-        </div>
-        <div role="radiogroup" aria-label={t('localReview.scope')} title={t('localReview.scopeHint')} className="inline-flex h-8 items-center rounded-md border border-border bg-surface p-0.5">
-          {(['branch', 'uncommitted'] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              role="radio"
-              aria-checked={scope === s}
-              onClick={() => setScope(s)}
-              className={cn('inline-flex h-7 items-center rounded px-2.5 text-sm transition-colors duration-150', scope === s ? 'bg-accent-soft font-medium text-text' : 'text-muted hover:text-text')}
-            >
-              {t(`localReview.scope.${s}`)}
-            </button>
-          ))}
-        </div>
-        <RefreshButton size="md" iconClassName="size-4" label={t('localReview.reload')} loading={loading} onRefresh={reload} />
-        <Button
-          variant={comments.length ? 'primary' : 'secondary'}
-          disabled={!!blocker || sending || (comments.length === 0 && !(composer && draft.trim()))}
-          title={blocker ? t(`localReview.blocker.${blocker}`) : t('localReview.sendHint', { shortcut: sendShortcut })}
-          onClick={sendAll}
-          data-testid="review-send"
-        >
-          {comments.length ? tn('localReview.send', comments.length, { agent }) : t('localReview.sendEmpty', { agent })}
-        </Button>
-        <Button variant={comments.length ? 'secondary' : 'primary'} disabled={sending} title={t('localReview.looksGoodHint')} onClick={() => setConfirming(true)}>
-          {t('localReview.looksGood')}
-        </Button>
-      </header>
+      )}
       {elsewhere.length > 0 && <ElsewhereBar repos={elsewhere} busy={loading} onInclude={includeElsewhere} />}
       {showUntouchedBar && (
         <UntouchedBar untouched={untouched} wholeFolder={result?.ok === true && result.wholeFolder === true} busy={loading} onShow={() => setWholeFolder(true)} onHide={() => setWholeFolder(false)} />
@@ -470,6 +466,25 @@ function Review({ sessionId }: { sessionId: string }) {
           <div className="flex min-h-0 flex-1">
             <aside className="flex w-72 shrink-0 flex-col border-r border-border">
               <div className="flex flex-col gap-2 border-b border-border p-2">
+                {/* What the list holds: the session's files or the whole repo, and against what. */}
+                <SegmentedControl<LocalReviewFiles>
+                  label={t('localReview.shown')}
+                  size="sm"
+                  fill
+                  value={shown}
+                  onChange={setShown}
+                  testId="review-files"
+                  options={(['session', 'repo'] as const).map((f) => ({ value: f, label: t(`localReview.shown.${f}`), tooltip: t('localReview.shownHint'), testId: `review-files-${f}` }))}
+                />
+                <SegmentedControl<LocalReviewScope>
+                  label={t('localReview.scope')}
+                  size="sm"
+                  fill
+                  value={scope}
+                  onChange={setScope}
+                  testId="review-scope"
+                  options={(['branch', 'uncommitted'] as const).map((sc) => ({ value: sc, label: t(`localReview.scope.${sc}`), tooltip: t('localReview.scopeHint'), testId: `review-scope-${sc}` }))}
+                />
                 {repos.length > 1 && (
                   <Select
                     aria-label={t('localReview.repos')}
@@ -755,16 +770,11 @@ function FilePane({
 
 /** The local review window (`#review?session=…`): a session's local changes and the user's comments on them. */
 export function LocalReviewWindow({ sessionId }: { sessionId: string }) {
-  const platform = usePlatform()
   return (
     <I18nProvider>
       <TooltipProvider>
-        <div className="flex h-full flex-col bg-bg">
-            {/* Room for the macOS traffic lights; Windows and Linux draw their controls over the right end. */}
-            <div className={cn('drag-region h-10 shrink-0', platform === 'mac' ? 'pl-20' : 'pr-36')} />
-            <main className="min-h-0 flex-1">
-              <Review sessionId={sessionId} />
-            </main>
+        <div className="flex h-full min-h-0 flex-col bg-bg">
+          <Review sessionId={sessionId} />
         </div>
       </TooltipProvider>
     </I18nProvider>
