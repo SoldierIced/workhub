@@ -57,6 +57,35 @@ Add or update tests with the behavior you change (Vitest; readers for other tool
 fixtures and must fail soft). User-facing text goes through the i18n tables in English and
 Spanish. Use `path` helpers and `CmdOrCtrl` shortcuts, and guard macOS-only APIs by platform.
 
+## README pictures
+
+The tour and the screenshots in the README live in `docs/images/readme/`. Take them again when a
+screen they show changes (a redesign, a renamed button), all in one go so they match:
+
+- **Data**: only `npm run demo -- --reset`, in English and the dark theme. Never a real profile:
+  check every picture for names, paths, accounts or ticket keys that are not the demo's, and never
+  show a Shell view whose prompt carries your user or host name.
+- **Session**: add `packages/app/scripts/demo-agent.mjs` as a custom ACP agent (it answers
+  `done: <prompt>` with no model) and rename the session. The live board is any board posted to that
+  session (format: `docs/examples/boards/release.json`); the flow map is
+  `docs/examples/flow-maps/checkout.json`, imported in the profile's Flow maps settings. Wait until
+  Health › Metrics shows numbers before taking anything.
+- **Stills** (`sessions`, `pull-requests`, `metrics`, `plan`, `flow-maps`, `usage`): the window's
+  page at 1440x900, captured at 1x, shown at `width="720"`; each PNG under about 400 KB
+  (`pngquant --quality 85-98 --strip`).
+- **Phone** (`phone-home`, `phone-health`, `phone-metric`): Workhub Remote paired with the demo
+  (see [Remote access](docs/user-guide/remote-access.md)), a 390x844 page; under about 400 KB for
+  the three.
+- **Tour** (`tour.gif`, about 15 s): a page at 1280x800, one capture per step (Home, the session
+  answering a typed prompt, its live board, Health › Metrics with a metric open, the command
+  palette finding "health", Pull requests), each held about 2 s. Encode with
+  `gifski --fps 20 --quality 100` (under 4 MB) and the same frames to `tour.mp4` with
+  `ffmpeg -c:v libx264 -pix_fmt yuv420p` (under 3 MB; not linked from the README, kept for an
+  inline video uploaded by hand).
+
+Keep the whole folder under about 8 MB, and update the alt texts in the README when a picture
+shows something different.
+
 ## Commits and pull requests
 
 - Use [Conventional Commits](https://www.conventionalcommits.org/): `feat(scope): ...`,
