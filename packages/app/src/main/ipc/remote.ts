@@ -2,7 +2,8 @@ import type { AgentReviewService } from '../agent-review'
 import type { AiReviewService } from '../ai-review'
 import type { IpcRegistrar } from '../ipc-guard'
 import type { LocalReviewService } from '../local-review'
-import { pageHistory, readActivity, readRemoteFile, registerRemoteIpc, touchedPaths, type RemoteActivityLog, type RemoteService } from '../remote'
+import type { ChatJournals } from '../chat-journal'
+import { journalMessages, pageHistory, readActivity, readRemoteFile, registerRemoteIpc, touchedPaths, type RemoteActivityLog, type RemoteService } from '../remote'
 import { RemoteChanges, registerRemoteChangesIpc } from '../remote/changes'
 import { registerRemoteReviewIpc } from '../remote/review'
 import type { SessionManager } from '../session-manager'
@@ -14,11 +15,13 @@ export interface RemoteIpcDeps {
   localReview: Pick<LocalReviewService, 'load'>
   aiReview: AiReviewService
   agentReview: AgentReviewService
+  /** The desktop's own chat of every session: what `remote:history` falls back to when the agent stores none. */
+  journal: Pick<ChatJournals, 'get'>
 }
 
 /** Remote access settings and what only paired devices ask for (`remote:*`). */
 export function registerRemoteAccessIpc(ipc: IpcRegistrar, deps: RemoteIpcDeps): void {
-  const { sessions, remoteActivity, localReview, aiReview, agentReview } = deps
+  const { sessions, remoteActivity, localReview, aiReview, agentReview, journal } = deps
   registerRemoteIpc(ipc, deps.remoteService)
   // A paired device reads a file the agent made inside the session's folder, or an image outside it that
   // the session's own agent read or wrote (see remote/allowlist.ts). Containment is checked again on the
@@ -35,7 +38,9 @@ export function registerRemoteAccessIpc(ipc: IpcRegistrar, deps: RemoteIpcDeps):
     if (typeof id !== 'string') throw new Error('a session is required')
     if (before !== undefined && (typeof before !== 'number' || !Number.isInteger(before) || before < 0)) throw new Error('before must be a message index')
     if (!sessions.list().some((v) => v.id === id)) throw new Error('the session is not open')
-    return pageHistory(await sessions.history(id), before)
+    const stored = await sessions.history(id)
+    // An agent that stores no conversation leaves nothing to read back: the desktop's chat journal has it.
+    return pageHistory(stored.length > 0 ? stored : journalMessages(journal.get(id)), before)
   })
   // A paired device that connected while sub-agents or background tasks ran reads them here, for one
   // session or a list (see remote/activity.ts).

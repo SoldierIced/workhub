@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, PullRequestItem, SubagentSummary } from '@workhub/core'
-import { BackgroundTasksRow, runningSubagents, SessionActivity, SUBAGENT_STALE_MS, SubagentsRunningRow } from '../src/web/screens/SessionActivity'
+import { BackgroundTasksList, runningSubagents, sessionActivity, SUBAGENT_STALE_MS, SubagentList } from '../src/web/screens/SessionActivity'
 import { PullRequestLists } from '../src/web/screens/PullRequestsScreen'
 import { cachedPullRequests, prFailed, prLoaded, prLoading, prStateFrom } from '../src/web/pr-pages'
 import { refreshActivity } from '../src/web/activity'
@@ -18,39 +18,29 @@ describe('sub-agents in a session chat on the phone', () => {
     expect(runningSubagents(undefined, NOW)).toEqual([])
   })
 
-  it('shows how many run and their names, each a tap target opening its conversation', () => {
-    const html = renderToStaticMarkup(createElement(SubagentsRunningRow, { sessionId: 's1', subagents: [sub('a', 'running', 1, 'Explore the parser'), sub('b', 'running', 2)] }))
+  it('lists the ones at work in the agents sheet, each row a tap target opening its conversation', () => {
+    const html = renderToStaticMarkup(createElement(SubagentList, { sessionId: 's1', subagents: [sub('a', 'running', 1, 'Explore the parser'), sub('b', 'running', 2)] }))
     expect(html).toContain('data-testid="subagents-running"')
-    expect(html).toContain('2 sub-agents running')
     expect(html).toContain('Explore the parser')
     expect(html).toContain('general-purpose')
     expect(html.match(/data-testid="subagent-chip"/g)).toHaveLength(2)
-    expect(html).toContain('min-h-11')
-    expect(renderToStaticMarkup(createElement(SubagentsRunningRow, { sessionId: 's1', subagents: [sub('a', 'running', 1)] }))).toContain('1 sub-agent running')
+    expect(html).toContain('min-h-12')
   })
 
-  it('folds the background tasks into one line that opens the desktop notice', () => {
+  it('shows the background tasks with the desktop notice in their sheet', () => {
     const tasks = [{ id: 't1', kind: 'shell' as const, description: 'Wait for CI checks', since: 0 }, { id: 't2', kind: 'monitor' as const, description: 'Watch the log', since: 0 }]
-    const folded = renderToStaticMarkup(createElement(BackgroundTasksRow, { tasks, now: 65_000 }))
-    expect(folded).toContain('2 background tasks')
-    expect(folded).toContain('aria-expanded="false"')
-    // The visible count is the button's name: no aria-label hides it.
-    expect(folded).not.toMatch(/<button[^>]*aria-label/)
-    expect(folded).not.toContain('Wait for CI checks')
-    const open = renderToStaticMarkup(createElement(BackgroundTasksRow, { tasks, now: 65_000, initiallyOpen: true }))
-    expect(open).toContain('data-testid="background-tasks-notice"')
-    expect(open).toContain('Wait for CI checks')
-    expect(open).toContain('1 min 5 s')
+    const html = renderToStaticMarkup(createElement(BackgroundTasksList, { tasks, now: 65_000 }))
+    expect(html).toContain('data-testid="background-tasks-notice"')
+    expect(html).toContain('Wait for CI checks')
+    expect(html).toContain('1 min 5 s')
   })
 
-  it('disappears when none runs or the session stopped, and counts background tasks without sub-agents', () => {
-    expect(renderToStaticMarkup(createElement(SessionActivity, { sessionId: 's1', state: 'busy', monitor: { subagents: [sub('a', 'completed', 1)] }, now: NOW }))).toBe('')
-    const monitor = { subagents: [sub('a', 'running', 1)], backgroundTasks: [{ id: 't1', kind: 'shell' as const, description: 'Wait for CI checks', since: 0 }, { id: 'sa', kind: 'agent' as const, description: 'a sub-agent', since: 0 }] }
-    const html = renderToStaticMarkup(createElement(SessionActivity, { sessionId: 's1', state: 'busy', monitor, now: NOW }))
-    expect(html).toContain('1 sub-agent running')
-    expect(html).toContain('1 background task')
-    expect(renderToStaticMarkup(createElement(SessionActivity, { sessionId: 's1', state: 'stopped', monitor, now: NOW }))).toBe('')
-    expect(renderToStaticMarkup(createElement(SessionActivity, { sessionId: 's1', state: 'error', monitor, now: NOW }))).toBe('')
+  it('counts the sub-agents at work and the background tasks still running from the monitor', () => {
+    expect(sessionActivity({ subagents: [sub('a', 'completed', 1)] }, NOW)).toEqual({ subagents: [], tasks: [] })
+    const monitor = { subagents: [sub('a', 'running', 1)], backgroundTasks: [{ id: 't1', kind: 'shell' as const, description: 'Wait for CI checks', since: 0 }] }
+    const out = sessionActivity(monitor, NOW)
+    expect(out.subagents.map((s) => s.id)).toEqual(['a'])
+    expect(out.tasks.map((t) => t.id)).toEqual(['t1'])
   })
 
   it('reads the activity of every listed session in one call after a reconnect', async () => {

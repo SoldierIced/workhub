@@ -1,35 +1,55 @@
-import { Check, ChevronRight, Plus, RefreshCw, Users, Video } from 'lucide-react'
+import { CalendarDays, Check, ChevronRight, CircleCheck, Flag, Inbox, Plus, RefreshCw, RotateCcw, Ticket, Trash2, Users, Video, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { agendaDays, groupInbox, startOfLocalDayAt, type CalendarEvent, type InboxAction, type InboxItem, type MilestoneProposal } from '@workhub/core'
-import type { PlanBrief, PlanView } from '../../shared/plan-api'
+import type { PlanBrief } from '../../shared/plan-api'
 import type { MilestoneView, PlannerView } from '../../shared/planner-api'
 import { Badge, Spinner } from '../../renderer/components/atoms'
 import { useI18n } from '../../renderer/i18n/I18nProvider'
 import { cn } from '../../renderer/lib/cn'
 import { briefLabel, isOngoing, PLAN_STATE_COPY } from '../../renderer/lib/plan'
 import { createsTicket, INBOX_KIND_LABEL, inboxActionLabel, MILESTONE_STATUS_LABEL, MILESTONE_STATUS_TONE, plainPreview } from '../../renderer/lib/planner'
+import type { MessageKey } from '../../renderer/i18n/translate'
 import { navigate, useClientStatus, useConfig, useProfileId } from '../app-context'
 import { openLink, profileOf, useCriticalities, usePlan, usePlanner } from '../plan-data'
 import { PLAN_TABS, type PlanTab } from '../routes'
+import { criticalityKey } from '../lists-format'
+import { splitActions } from '../lists-swipe'
 import { shortDay } from '../plan-format'
-import { ACTION_BUTTON, Body, Empty, Header, IconButton, InlineConfirm, Screen, SectionTitle } from '../ui'
+import { SwipeHint, SwipeRow, UndoBar, useDeferredActions, type SwipeAction } from '../swipe-row'
+import { ACTION_BUTTON, Body, Empty, Header, IconButton, InlineConfirm, Screen, SectionTitle, type HeaderPart } from '../ui'
 import { ProfilePicker } from './ProfilePicker'
 
 const TAB_LABEL = { today: 'plan.tab.today', inbox: 'planner.tab.inbox', tasks: 'planner.tab.tasks', milestones: 'planner.tab.milestones' } as const
 
-/** Plan on the phone: today's meetings, the inbox waiting for a decision, the tasks taken on, and the milestones. */
+/** Plan on the phone: today's meetings, the inbox waiting for a decision, the tasks taken on, and the milestones. The title switches between them (q7 C), each with how much it holds. */
 export function PlanScreen({ tab }: { tab: PlanTab }) {
-  const { t } = useI18n()
+  const { t, tn } = useI18n()
   const { config } = useConfig()
   const [profileId, setProfileId] = useProfileId(config)
   const planner = usePlanner(profileId)
+  const plan = usePlan(profileId)
+  const levels = useCriticalities(profileOf(config, profileId))
+  // Discarding waits a few seconds so it can be taken back; the bar for it sits under the list.
+  const deferred = useDeferredActions()
   const view = planner.data
   const pending = view?.inbox.filter((i) => i.status === 'pending').length ?? 0
   const waiting = pending + (view?.proposals.length ?? 0)
+  const meetings = plan.data ? agendaDays(plan.data.events, Date.now()).today.length : null
+  const due = view ? groupInbox(view.inbox, view.today, levels).tasks.due.length : null
+  const atRisk = view ? view.milestones.filter((m) => m.status === 'late' || m.status === 'atRisk').length : null
+  const parts: HeaderPart[] = [
+    { id: 'today', label: t(TAB_LABEL.today), icon: <CalendarDays aria-hidden />, ...(meetings !== null ? { detail: tn('web.planParts.meetings', meetings) } : {}) },
+    { id: 'inbox', label: t(TAB_LABEL.inbox), icon: <Inbox aria-hidden />, ...(view ? { detail: tn('web.planParts.toReview', waiting) } : {}) },
+    { id: 'tasks', label: t(TAB_LABEL.tasks), icon: <CircleCheck aria-hidden />, ...(due !== null ? { detail: tn('web.planParts.dueToday', due) } : {}) },
+    { id: 'milestones', label: t(TAB_LABEL.milestones), icon: <Flag aria-hidden />, ...(atRisk !== null ? { detail: tn('web.planParts.atRisk', atRisk) } : {}) }
+  ]
   return (
     <Screen>
       <Header
         title={t('web.plan.title')}
+        parts={parts}
+        part={tab}
+        onPart={(id) => navigate({ screen: 'plan', tab: PLAN_TABS.find((p) => p === id) ?? 'today' }, true)}
         right={
           <div className="flex items-center gap-1">
             <ProfilePicker config={config} value={profileId} onChange={setProfileId} />
@@ -41,14 +61,6 @@ export function PlanScreen({ tab }: { tab: PlanTab }) {
           </div>
         }
       />
-      <div role="tablist" className="flex shrink-0 gap-1 overflow-x-auto border-b border-border bg-sidebar px-2 pb-2">
-        {PLAN_TABS.map((id) => (
-          <button key={id} type="button" role="tab" aria-selected={id === tab} onClick={() => navigate({ screen: 'plan', tab: id }, true)} className={cn('flex min-h-11 min-w-fit flex-1 items-center justify-center gap-1 rounded-lg px-3 text-sm font-medium whitespace-nowrap', id === tab ? 'bg-accent-soft text-accent' : 'text-muted active:bg-surface-hover')}>
-            {t(TAB_LABEL[id])}
-            {id === 'inbox' && waiting > 0 && <span className="rounded-full bg-accent px-1.5 text-xs font-semibold text-accent-fg">{waiting}</span>}
-          </button>
-        ))}
-      </div>
       <Body>
         {tab === 'today' ? (
           <TodayTab profileId={profileId} />
@@ -60,17 +72,20 @@ export function PlanScreen({ tab }: { tab: PlanTab }) {
           <Empty title={t('web.plan.disabled')} />
         ) : view && profileId ? (
           tab === 'inbox' ? (
-            <InboxTab profileId={profileId} view={view} reload={planner.reload} />
+            <InboxTab profileId={profileId} view={view} reload={planner.reload} deferred={deferred} />
           ) : tab === 'tasks' ? (
-            <TasksTab profileId={profileId} view={view} reload={planner.reload} />
+            <TasksTab profileId={profileId} view={view} reload={planner.reload} deferred={deferred} />
           ) : (
             <MilestonesTab profileId={profileId} view={view} reload={planner.reload} />
           )
         ) : null}
       </Body>
+      <UndoBar label={deferred.label} onUndo={deferred.undo} />
     </Screen>
   )
 }
+
+type Deferred = ReturnType<typeof useDeferredActions>
 
 // ---- Today -------------------------------------------------------------------------------------
 
@@ -154,7 +169,11 @@ function EventRow({ event, brief, now, busy, canOpenSession, onBrief }: { event:
         {!past && (
           <div className="flex flex-wrap gap-2">
             {event.meetingUrl && (
-              <button type="button" onClick={() => openLink(event.meetingUrl!)} className="inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-lg bg-accent px-3 text-sm font-medium text-accent-fg">
+              <button
+                type="button"
+                onClick={() => openLink(event.meetingUrl!)}
+                className={isOngoing(event, now) ? 'inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-lg bg-accent px-3 text-sm font-medium text-accent-fg' : cn(ACTION_BUTTON, 'gap-1.5')}
+              >
                 <Video className="size-4" aria-hidden />
                 {t('plan.join')}
               </button>
@@ -209,12 +228,28 @@ export function KindBadge({ item }: { item: InboxItem }) {
   return <Badge tone={item.kind === 'bug' ? 'danger' : item.kind === 'decision' ? 'info' : 'neutral'}>{t(INBOX_KIND_LABEL[item.kind])}</Badge>
 }
 
-function ItemRow({ item, today, right }: { item: InboxItem; today: string; right?: ReactNode }) {
-  const { t } = useI18n()
+/** The actions of an item as swipe actions: the main one behind a swipe to the right, the others behind a swipe to the left. */
+function swipeActions(item: InboxItem, actions: InboxAction[], busy: boolean, t: (key: MessageKey) => string, run: (action: InboxAction) => void): { start: SwipeAction[]; end: SwipeAction[] } {
+  const make = (action: InboxAction): SwipeAction => ({
+    id: action,
+    label: t(inboxActionLabel(action, item.kind)),
+    icon: action === 'discard' ? <Trash2 aria-hidden /> : action === 'keep' ? <CircleCheck aria-hidden /> : action === 'reopen' ? <RotateCcw aria-hidden /> : action === 'approve' ? <Ticket aria-hidden /> : <Check aria-hidden />,
+    tone: action === 'discard' ? 'danger' : action === 'keep' ? 'neutral' : 'accent',
+    disabled: busy,
+    onSelect: () => run(action)
+  })
+  const { start, end } = splitActions(actions)
+  return { start: start.map(make), end: end.map(make) }
+}
+
+function ItemRow({ item, today, leading }: { item: InboxItem; today: string; leading?: ReactNode }) {
+  const { t, formatDate } = useI18n()
   const overdue = item.due && item.due < today && item.status !== 'done' && item.status !== 'discarded'
   const preview = plainPreview(item.detail)
+  const level = item.criticality ? criticalityKey(item.criticality) : null
   return (
-    <li className="flex items-center gap-2 px-4 py-3">
+    <div className="flex items-center gap-1 px-4 py-3">
+      {leading}
       <button type="button" onClick={() => navigate({ screen: 'planItem', id: item.id })} className="flex min-w-0 flex-1 items-center gap-3 text-left">
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-2">
@@ -225,50 +260,59 @@ function ItemRow({ item, today, right }: { item: InboxItem; today: string; right
           <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted">
             {item.due && (
               <span className={cn(overdue && 'font-semibold text-danger')}>
-                {t('planner.inbox.dueLabel')}: {item.due}
+                {t('planner.inbox.dueLabel')}: {shortDay(item.due, Date.now(), formatDate)}
               </span>
             )}
-            {item.criticality && <span>{item.criticality}</span>}
+            {item.criticality && <span>{level ? t(level) : item.criticality}</span>}
             {item.area && <span>{item.area}</span>}
             {item.ticket && <span className="font-mono">{item.ticket.key}</span>}
           </div>
         </div>
-        {!right && <ChevronRight className="size-4 shrink-0 text-subtle" aria-hidden />}
+        <ChevronRight className="size-4 shrink-0 text-subtle" aria-hidden />
       </button>
-      {right}
-    </li>
+    </div>
   )
 }
 
-function QuickAction({ label, busy, primary, onClick }: { label: string; busy: boolean; primary?: boolean; onClick: () => void }) {
+/** The circle that ticks a task done (decided: no filled «Hecho» button on a row). */
+function DoneCircle({ item, busy, onDone }: { item: InboxItem; busy: boolean; onDone: () => void }) {
+  const { t } = useI18n()
   return (
-    <button type="button" disabled={busy} onClick={onClick} className={cn(primary ? 'inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-45' : cn(ACTION_BUTTON, 'shrink-0'))}>
-      {busy ? <Spinner className="size-3.5" /> : primary ? <Check className="size-4" aria-hidden /> : null}
-      {label}
+    <button type="button" role="checkbox" aria-checked="false" aria-label={t('web.swipe.markDone', { title: item.title })} disabled={busy} onClick={onDone} className="-ml-3 flex size-11 shrink-0 items-center justify-center disabled:opacity-45" data-testid="done-circle">
+      {busy ? <Spinner className="size-5" /> : <span className="size-6 rounded-full border-2 border-border-strong" aria-hidden />}
     </button>
   )
 }
 
 // ---- Inbox ---------------------------------------------------------------------------------------
 
-function InboxTab({ profileId, view, reload }: { profileId: string; view: PlannerView; reload: () => void }) {
+function InboxTab({ profileId, view, reload, deferred }: { profileId: string; view: PlannerView; reload: () => void; deferred: Deferred }) {
   const { t } = useI18n()
   const { config } = useConfig()
   const levels = useCriticalities(profileOf(config, profileId))
   const groups = groupInbox(view.inbox, view.today, levels)
   const { busy, error, act } = useItemActions(profileId, reload)
-  // Discarding an item and creating a tracker issue are asked first.
-  const [confirming, setConfirming] = useState<{ item: InboxItem; action: 'discard' | 'approve' } | null>(null)
-  const empty = groups.pending.length === 0 && view.proposals.length === 0
+  // Creating a tracker issue is asked first; discarding is done at once and can be undone for a few seconds.
+  const [confirming, setConfirming] = useState<InboxItem | null>(null)
+  const pending = groups.pending.filter((i) => i.id !== deferred.hidden)
+  const proposals = view.proposals.filter((p) => `proposal:${p.id}` !== deferred.hidden)
+  const empty = pending.length === 0 && proposals.length === 0
+  const run = (item: InboxItem, action: InboxAction) => {
+    if (action === 'discard') deferred.defer(item.id, t('web.swipe.discarded', { title: item.title }), () => void act(item, 'discard'))
+    else if (createsTicket(item, action)) setConfirming(item)
+    else void act(item, action)
+  }
+  const sides = pending.map((item) => swipeActions(item, itemActions(item, view.tracker.create), busy === item.id, t, (action) => run(item, action)))
+  const first = sides[0]
   return (
     <div className="pb-6">
       {error && <p className="px-4 pt-3 text-sm text-danger">{error}</p>}
-      {view.proposals.length > 0 && (
+      {proposals.length > 0 && (
         <>
           <SectionTitle>{t('planner.proposals.title')}</SectionTitle>
           <ul className="divide-y divide-border">
-            {view.proposals.map((p) => (
-              <ProposalRow key={p.id} profileId={profileId} proposal={p} reload={reload} />
+            {proposals.map((p) => (
+              <ProposalRow key={p.id} profileId={profileId} proposal={p} reload={reload} deferred={deferred} />
             ))}
           </ul>
         </>
@@ -278,23 +322,16 @@ function InboxTab({ profileId, view, reload }: { profileId: string; view: Planne
       ) : (
         <>
           <SectionTitle>{t('planner.inbox.pending')}</SectionTitle>
+          {first && <SwipeHint start={first.start.map((a) => a.label)} end={first.end.map((a) => a.label)} />}
           <ul className="divide-y divide-border">
-            {groups.pending.map((item) => (
+            {pending.map((item, i) => (
               <li key={item.id} className="flex flex-col">
-                <ItemRow item={item} today={view.today} right={<span />} />
-                {confirming?.item.id === item.id ? (
+                <SwipeRow label={t('web.swipe.rowActions', { title: item.title })} start={sides[i]!.start} end={sides[i]!.end} testId="inbox-row">
+                  <ItemRow item={item} today={view.today} />
+                </SwipeRow>
+                {confirming?.id === item.id && (
                   <div className="px-4 pb-3">
-                    {confirming.action === 'discard' ? (
-                      <InlineConfirm question={t('planner.inbox.confirmDiscard', { title: item.title })} yes={t('planner.inbox.action.discard')} danger onNo={() => setConfirming(null)} onYes={() => (setConfirming(null), void act(item, 'discard'))} />
-                    ) : (
-                      <InlineConfirm question={t('planner.inbox.confirmCreate', { title: item.title })} yes={t('planner.inbox.action.approve')} onNo={() => setConfirming(null)} onYes={() => (setConfirming(null), void act(item, 'approve'))} />
-                    )}
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap gap-2 px-4 pb-3">
-                    {itemActions(item, view.tracker.create).map((action) => (
-                      <QuickAction key={action} label={t(inboxActionLabel(action, item.kind))} busy={busy === item.id} primary={action === 'approve'} onClick={() => (action === 'discard' || createsTicket(item, action) ? setConfirming({ item, action: action === 'discard' ? 'discard' : 'approve' }) : void act(item, action))} />
-                    ))}
+                    <InlineConfirm question={t('planner.inbox.confirmCreate', { title: item.title })} yes={t('planner.inbox.action.approve')} onNo={() => setConfirming(null)} onYes={() => (setConfirming(null), void act(item, 'approve'))} />
                   </div>
                 )}
               </li>
@@ -306,7 +343,7 @@ function InboxTab({ profileId, view, reload }: { profileId: string; view: Planne
   )
 }
 
-function ProposalRow({ profileId, proposal, reload }: { profileId: string; proposal: MilestoneProposal; reload: () => void }) {
+function ProposalRow({ profileId, proposal, reload, deferred }: { profileId: string; proposal: MilestoneProposal; reload: () => void; deferred: Deferred }) {
   const { t } = useI18n()
   const [busy, setBusy] = useState(false)
   const resolve = async (accept: boolean) => {
@@ -320,38 +357,61 @@ function ProposalRow({ profileId, proposal, reload }: { profileId: string; propo
   }
   const name = proposal.milestone?.name ?? proposal.before?.name ?? proposal.milestoneId
   const label = proposal.action === 'create' ? 'planner.proposal.create' : proposal.action === 'update' ? 'planner.proposal.update' : 'planner.proposal.delete'
+  const text = t(label, { name })
+  const start: SwipeAction[] = [{ id: 'apply', label: t('planner.proposals.apply'), icon: <Check aria-hidden />, tone: 'accent', disabled: busy, onSelect: () => void resolve(true) }]
+  const end: SwipeAction[] = [{ id: 'reject', label: t('planner.proposals.reject'), icon: <X aria-hidden />, tone: 'danger', disabled: busy, onSelect: () => deferred.defer(`proposal:${proposal.id}`, t('web.swipe.rejected', { title: name }), () => void resolve(false)) }]
   return (
-    <li className="flex flex-col gap-2 px-4 py-3">
-      <div className="text-md font-medium">{t(label, { name })}</div>
-      {proposal.source.label && <div className="text-xs text-muted">{proposal.source.label}</div>}
-      <div className="flex gap-2">
-        <QuickAction label={t('planner.proposals.apply')} busy={busy} primary onClick={() => void resolve(true)} />
-        <QuickAction label={t('planner.proposals.reject')} busy={busy} onClick={() => void resolve(false)} />
-      </div>
+    <li>
+      <SwipeRow label={t('web.swipe.rowActions', { title: text })} start={start} end={end} testId="proposal-row">
+        <div className="flex flex-col gap-1 px-4 py-3">
+          <div className="text-md font-medium">{text}</div>
+          {proposal.source.label && <div className="text-xs text-muted">{proposal.source.label}</div>}
+        </div>
+      </SwipeRow>
     </li>
   )
 }
 
 // ---- Tasks ---------------------------------------------------------------------------------------
 
-function TasksTab({ profileId, view, reload }: { profileId: string; view: PlannerView; reload: () => void }) {
+function TasksTab({ profileId, view, reload, deferred }: { profileId: string; view: PlannerView; reload: () => void; deferred: Deferred }) {
   const { t, tn } = useI18n()
   const { config } = useConfig()
   const levels = useCriticalities(profileOf(config, profileId))
   const groups = groupInbox(view.inbox, view.today, levels)
   const { busy, error, act } = useItemActions(profileId, reload)
   const open = groups.tasks.due.length + groups.tasks.urgent.length + groups.tasks.rest.length + groups.tasks.tracker.length
-  const section = (title: string, items: InboxItem[], action?: InboxAction) =>
-    items.length > 0 && (
-      <>
-        <SectionTitle>{title}</SectionTitle>
-        <ul className="divide-y divide-border">
-          {items.map((item) => (
-            <ItemRow key={item.id} item={item} today={view.today} right={action ? <QuickAction label={t(inboxActionLabel(action, item.kind))} busy={busy === item.id} primary={action === 'done'} onClick={() => void act(item, action)} /> : undefined} />
-          ))}
-        </ul>
-      </>
+  const run = (item: InboxItem, action: InboxAction) => {
+    if (action === 'discard') deferred.defer(item.id, t('web.swipe.discarded', { title: item.title }), () => void act(item, 'discard'))
+    else void act(item, action)
+  }
+  const shown = (items: InboxItem[]) => items.filter((i) => i.id !== deferred.hidden)
+  const section = (title: string, all: InboxItem[]) => {
+    const items = shown(all)
+    return (
+      items.length > 0 && (
+        <>
+          <SectionTitle>{title}</SectionTitle>
+          <ul className="divide-y divide-border">
+            {items.map((item) => {
+              const actions = itemActions(item, view.tracker.create)
+              const { start, end } = swipeActions(item, actions, busy === item.id, t, (action) => run(item, action))
+              return (
+                <li key={item.id}>
+                  <SwipeRow label={t('web.swipe.rowActions', { title: item.title })} start={start} end={end} testId="task-row">
+                    <ItemRow item={item} today={view.today} leading={actions.includes('done') ? <DoneCircle item={item} busy={busy === item.id} onDone={() => void act(item, 'done')} /> : undefined} />
+                  </SwipeRow>
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )
     )
+  }
+  // The words behind the swipe, for the help line: a local task is done to the right, discarded to the left.
+  const sample = [...groups.tasks.due, ...groups.tasks.urgent, ...groups.tasks.rest].find((i) => itemActions(i, view.tracker.create).includes('done'))
+  const hint = sample ? swipeActions(sample, itemActions(sample, view.tracker.create), false, t, () => {}) : null
   return (
     <div className="pb-6">
       {error && <p className="px-4 pt-3 text-sm text-danger">{error}</p>}
@@ -361,12 +421,17 @@ function TasksTab({ profileId, view, reload }: { profileId: string; view: Planne
           {tn('web.plan.waitingInInbox', groups.pending.length)}
         </button>
       )}
-      {section(t('planner.inbox.tasks.due'), groups.tasks.due, 'done')}
-      {section(t('planner.inbox.tasks.urgent'), groups.tasks.urgent, 'done')}
-      {section(t('planner.inbox.tasks.rest'), groups.tasks.rest, 'done')}
+      {hint && (
+        <div className="pt-3">
+          <SwipeHint start={hint.start.map((a) => a.label)} end={hint.end.map((a) => a.label)} />
+        </div>
+      )}
+      {section(t('planner.inbox.tasks.due'), groups.tasks.due)}
+      {section(t('planner.inbox.tasks.urgent'), groups.tasks.urgent)}
+      {section(t('planner.inbox.tasks.rest'), groups.tasks.rest)}
       {section(t('planner.inbox.tasks.tracker'), groups.tasks.tracker)}
       {section(t('planner.inbox.decisions'), groups.decisions)}
-      {section(t('planner.inbox.closed'), groups.closed, 'reopen')}
+      {section(t('planner.inbox.closed'), groups.closed)}
     </div>
   )
 }

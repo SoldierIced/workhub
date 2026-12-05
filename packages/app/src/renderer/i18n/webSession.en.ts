@@ -1,0 +1,25 @@
+/** English copy of the phone's session screens (the strip over the prompt box, its sheets, the «⋯»). Keys start with `web.sessionView.`. */
+export const webSessionEn = {
+  'web.sessionView.close': 'Close session',
+  'web.sessionView.closeConfirm': 'Close this session? It ends on the computer too.',
+  'web.sessionView.closeYes': 'Close',
+  'web.sessionView.changesMenu': 'Changes',
+  'web.sessionView.strip': 'What the session has going on',
+  'web.sessionView.stage': 'Stage {current} of {total}',
+  'web.sessionView.changes.one': '{count} change',
+  'web.sessionView.changes.other': '{count} changes',
+  'web.sessionView.agents.one': '{count} agent',
+  'web.sessionView.agents.other': '{count} agents',
+  'web.sessionView.tasks.one': '{count} in the background',
+  'web.sessionView.tasks.other': '{count} in the background',
+  'web.sessionView.steps': 'Stages',
+  'web.sessionView.stepCurrent': 'In progress',
+  'web.sessionView.stepDone': 'Done',
+  'web.sessionView.boardAgents': 'Agents',
+  'web.sessionView.working.one': '{count} working',
+  'web.sessionView.working.other': '{count} working',
+  'web.sessionView.boardOnDesktop': 'The whole board, with its log and tables, is on the computer.',
+  'web.sessionView.allChanges': 'See all the changes',
+  'web.sessionView.moreFiles.one': '{count} more file on the Changes screen',
+  'web.sessionView.moreFiles.other': '{count} more files on the Changes screen'
+} as const

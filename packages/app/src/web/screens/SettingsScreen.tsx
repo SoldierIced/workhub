@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { cn } from '../../renderer/lib/cn'
 import { useI18n } from '../../renderer/i18n/I18nProvider'
@@ -56,7 +56,7 @@ export function SettingsScreen() {
 
   return (
     <Screen>
-      <Header title={t('web.settings.title')} back={desktop ? undefined : { screen: 'home' }} />
+      <Header title={t('web.settings.title')} back={desktop ? { screen: 'more' } : { screen: 'start' }} />
       <Body>
         {desktop && (
           <>
@@ -137,15 +137,6 @@ export function SettingsScreen() {
           )}
         </div>
 
-        {desktop?.capabilities.includes('automations') && (
-          <div className="mx-4 mt-4 rounded-xl border border-border bg-surface">
-            <Row onClick={() => navigate({ screen: 'automations' })} right={<ChevronRight className="size-5 shrink-0 text-muted" aria-hidden />}>
-              <div className="text-md font-medium">{t('web.nav.automations')}</div>
-              <div className="text-xs text-muted">{t('web.settings.automationsHint')}</div>
-            </Row>
-          </div>
-        )}
-
         {desktop && (
           <>
             <SectionTitle>{t('web.desktops.title')}</SectionTitle>
@@ -216,7 +207,7 @@ export function SettingsScreen() {
                   // Other paired desktops still push to this phone: only the last unpairing turns push off.
                   if (status.desktops.length <= 1) void unsubscribeFromPush().catch(() => {})
                   client.unpair()
-                  navigate({ screen: 'home' }, true)
+                  navigate({ screen: 'start' }, true)
                 }}
               />
             ) : (

@@ -139,7 +139,7 @@ const SESSION_PAGE_LIMIT = 50
 const MAX_SESSION_PAGES = 100
 
 /** Calls whose last answer the phone keeps, so it has something to show without network. */
-export const CACHED_CHANNELS: ReadonlySet<string> = new Set(['remote:history', 'remote:pullRequests', 'sessions:list', 'config:get', 'config:effectiveAgents', 'hub:profileFolders', 'agents:availability', 'codeHost:lists', 'metricAlerts:list', 'automations:get', 'health:get', 'plan:get', 'planner:get'])
+export const CACHED_CHANNELS: ReadonlySet<string> = new Set(['remote:history', 'remote:pullRequests', 'sessions:list', 'config:get', 'config:effectiveAgents', 'hub:profileFolders', 'agents:availability', 'codeHost:lists', 'metricAlerts:list', 'automations:get', 'health:get', 'metrics:view', 'plan:get', 'planner:get'])
 
 export class RemoteClient {
   readonly identity: Identity

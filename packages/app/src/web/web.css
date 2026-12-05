@@ -1,7 +1,8 @@
 /* Phone-only adjustments on top of the renderer's styles.css: bigger text, safe areas, no desktop chrome. */
 html {
   --wh-text-scale: 1.15;
-  --wh-chat-font-size: 15px;
+  /* The chat reads at the size of the lists' text (text-md) and follows Text size with them. */
+  --wh-chat-font-size: calc(14px * var(--wh-text-scale));
 }
 body {
   overscroll-behavior: none;

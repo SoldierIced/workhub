@@ -47,6 +47,10 @@ import { keyboardEs } from './keyboard.es'
 import { chatToolsEs } from './chatTools.es'
 import { sessionRequestsEs } from './sessionRequests.es'
 import { webChangesEs } from './webChanges.es'
+import { webNavEs } from './webNav.es'
+import { webHomeEs } from './webHome.es'
+import { webHealthEs } from './webHealth.es'
+import { webSessionEs } from './webSession.es'
 import { agentChangesEs } from './agentChanges.es'
 import { localReviewEs } from './localReview.es'
 import { unsavedEs } from './unsaved.es'
@@ -544,6 +548,10 @@ export const es: Record<keyof typeof en, string> = {
   ...chatToolsEs,
   ...sessionRequestsEs,
   ...webChangesEs,
+  ...webNavEs,
+  ...webHomeEs,
+  ...webHealthEs,
+  ...webSessionEs,
   ...agentChangesEs,
   ...uiEs,
   ...shellEs,

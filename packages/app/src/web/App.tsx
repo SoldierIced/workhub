@@ -4,14 +4,25 @@ import { I18nProvider, useI18n } from '../renderer/i18n/I18nProvider'
 import { getSessions, onEvent, onRemoved, startupList } from '../renderer/store'
 import { refreshActivity } from './activity'
 import type { PushPayload } from '@workhub/protocol'
+import type { RemoteCapability } from '../shared/remote-api'
 import { WebAppProvider, navigate, useClient, useClientStatus, useRoute, type WebApp } from './app-context'
 import { NOTIFY_ASKED_KEY } from './device'
 import { kvSet, LOCALE_KEY } from './kv'
-import { isAboutOpenSession, parseRoute, routeHash, type Route } from './routes'
+import { hidesTabBar, isAboutOpenSession, parseRoute, routeHash, type Route } from './routes'
+import { startRoute, useNavLayout, visibleTabs } from './nav-tabs'
+import { useTabCounts } from './tab-counts'
 import { AlertsScreen } from './screens/AlertsScreen'
 import { AutomationsScreen } from './screens/AutomationsScreen'
 import { HistoryScreen } from './screens/HistoryScreen'
 import { HomeScreen } from './screens/HomeScreen'
+import { SessionsScreen } from './screens/SessionsScreen'
+import { MoreScreen } from './screens/MoreScreen'
+import { TabsEditorScreen } from './screens/TabsEditorScreen'
+import { HealthScreen } from './screens/health/HealthScreen'
+import { AlertScreen } from './screens/health/AlertScreen'
+import { MetricViewsScreen } from './screens/health/MetricViewsScreen'
+import { MetricViewScreen } from './screens/health/MetricViewScreen'
+import { MetricScreen } from './screens/health/MetricScreen'
 import { NewSessionScreen } from './screens/NewSessionScreen'
 import { NotifyScreen } from './screens/NotifyScreen'
 import { PairScreen } from './screens/PairScreen'
@@ -24,7 +35,7 @@ import { PlanScreen } from './screens/PlanScreen'
 import { NewItemScreen, PlanItemScreen } from './screens/PlanItemScreen'
 import { MilestoneScreen } from './screens/MilestoneScreen'
 import { useAppearance } from './appearance'
-import { TabBar } from './ui'
+import { TabBar } from './tab-bar'
 
 interface Toast {
   id: number
@@ -98,6 +109,9 @@ function Shell({ defaultName }: { defaultName: string }) {
   const [toasts, setToasts] = useState<Toast[]>([])
   const [askNotify, setAskNotify] = useState(() => !localStorage.getItem(NOTIFY_ASKED_KEY))
   const capabilities = status.desktop?.capabilities ?? []
+  const [layout] = useNavLayout()
+  const tabs = visibleTabs(layout, capabilities)
+  const counts = useTabCounts(capabilities)
   // The toast listener outlives renders: it reads the open screen and the desktop from here.
   const open = useRef<{ route: Route; desktop: string | undefined }>({ route, desktop: status.desktop?.id })
   open.current = { route, desktop: status.desktop?.id }
@@ -137,59 +151,88 @@ function Shell({ defaultName }: { defaultName: string }) {
   }
   if (askNotify && status.state === 'online') return <NotifyScreen onDone={() => setAskNotify(false)} />
 
+  // The bare address opens the first tab the person pinned (Inicio unless they arranged it otherwise).
+  const shown = route.screen === 'start' ? startRoute(tabs.bar) : route
+  const needs = (capability: RemoteCapability, what: Parameters<typeof t>[0], element: () => ReactElement): ReactElement => (capabilities.includes(capability) ? element() : <NotAllowed what={t(what)} />)
   let screen: ReactElement
-  switch (route.screen) {
+  switch (shown.screen) {
+    case 'home':
+      screen = <HomeScreen />
+      break
+    case 'sessions':
+      screen = needs('sessions', 'web.capability.sessions', () => <SessionsScreen />)
+      break
     case 'new':
-      screen = capabilities.includes('sessions') ? <NewSessionScreen /> : <NotAllowed what={t('web.capability.sessions')} />
+      screen = needs('sessions', 'web.capability.sessions', () => <NewSessionScreen />)
       break
     case 'session':
-      screen = capabilities.includes('sessions') ? <SessionScreen id={route.id} /> : <NotAllowed what={t('web.capability.sessions')} />
+      screen = needs('sessions', 'web.capability.sessions', () => <SessionScreen id={shown.id} />)
       break
     case 'subagent':
-      screen = capabilities.includes('sessions') ? <SubagentScreen sessionId={route.sessionId} id={route.id} /> : <NotAllowed what={t('web.capability.sessions')} />
+      screen = needs('sessions', 'web.capability.sessions', () => <SubagentScreen sessionId={shown.sessionId} id={shown.id} />)
       break
     case 'changes':
-      screen = capabilities.includes('sessions') ? <ChangesScreen sessionId={route.sessionId} /> : <NotAllowed what={t('web.capability.sessions')} />
-      break
-    case 'pullRequests':
-      screen = capabilities.includes('pullRequests') ? <PullRequestsScreen /> : <NotAllowed what={t('web.capability.pullRequests')} />
-      break
-    case 'alerts':
-      screen = capabilities.includes('health') ? <AlertsScreen /> : <NotAllowed what={t('web.capability.health')} />
-      break
-    case 'automations':
-      screen = capabilities.includes('automations') ? <AutomationsScreen /> : <NotAllowed what={t('web.capability.automations')} />
-      break
-    case 'plan':
-      screen = capabilities.includes('plan') ? <PlanScreen tab={route.tab} /> : <NotAllowed what={t('web.capability.plan')} />
-      break
-    case 'planItem':
-      screen = capabilities.includes('plan') ? <PlanItemScreen id={route.id} /> : <NotAllowed what={t('web.capability.plan')} />
-      break
-    case 'newItem':
-      screen = capabilities.includes('plan') ? <NewItemScreen /> : <NotAllowed what={t('web.capability.plan')} />
-      break
-    case 'milestone':
-      screen = capabilities.includes('plan') ? <MilestoneScreen id={route.id} /> : <NotAllowed what={t('web.capability.plan')} />
-      break
-    case 'settings':
-      screen = <SettingsScreen />
+      screen = needs('sessions', 'web.capability.sessions', () => <ChangesScreen sessionId={shown.sessionId} />)
       break
     case 'history':
-      screen = capabilities.includes('sessions') ? <HistoryScreen /> : <NotAllowed what={t('web.capability.sessions')} />
+      screen = needs('sessions', 'web.capability.sessions', () => <HistoryScreen />)
       break
-    default:
-      screen = capabilities.includes('sessions') ? <HomeScreen /> : <SettingsScreen />
+    case 'pullRequests':
+      screen = needs('pullRequests', 'web.capability.pullRequests', () => <PullRequestsScreen />)
+      break
+    case 'health':
+      screen = needs('health', 'web.capability.health', () => <HealthScreen />)
+      break
+    case 'alerts':
+      screen = needs('health', 'web.capability.health', () => <AlertsScreen />)
+      break
+    case 'alert':
+      screen = needs('health', 'web.capability.health', () => <AlertScreen alertKey={shown.key} />)
+      break
+    case 'metricViews':
+      screen = needs('health', 'web.capability.health', () => <MetricViewsScreen />)
+      break
+    case 'metricView':
+      screen = needs('health', 'web.capability.health', () => <MetricViewScreen id={shown.id} />)
+      break
+    case 'metric':
+      screen = needs('health', 'web.capability.health', () => <MetricScreen id={shown.id} {...(shown.viewId !== undefined ? { viewId: shown.viewId } : {})} />)
+      break
+    case 'automations':
+      screen = needs('automations', 'web.capability.automations', () => <AutomationsScreen />)
+      break
+    case 'plan':
+      screen = needs('plan', 'web.capability.plan', () => <PlanScreen tab={shown.tab} />)
+      break
+    case 'planItem':
+      screen = needs('plan', 'web.capability.plan', () => <PlanItemScreen id={shown.id} />)
+      break
+    case 'newItem':
+      screen = needs('plan', 'web.capability.plan', () => <NewItemScreen />)
+      break
+    case 'milestone':
+      screen = needs('plan', 'web.capability.plan', () => <MilestoneScreen id={shown.id} />)
+      break
+    case 'more':
+      screen = <MoreScreen tabs={tabs} counts={counts} />
+      break
+    case 'tabs':
+      screen = <TabsEditorScreen capabilities={capabilities} />
+      break
+    case 'settings':
+    case 'start':
+    case 'pair':
+      screen = <SettingsScreen />
+      break
   }
-  const chat = route.screen === 'session' || route.screen === 'subagent' || route.screen === 'new' || route.screen === 'newItem'
   return (
     <div className="flex h-full flex-col">
       <Toasts toasts={toasts} dismiss={(id) => setToasts((all) => all.filter((x) => x.id !== id))} />
       {/* Keyed by the route: another chat (or the same screen for another item) starts from fresh state and a fresh scroller. */}
-      <div key={route.screen === 'plan' ? 'plan' : routeHash(route)} className="min-h-0 flex-1">
+      <div key={shown.screen === 'plan' ? 'plan' : routeHash(shown)} className="min-h-0 flex-1">
         {screen}
       </div>
-      {!chat && <TabBar capabilities={capabilities} />}
+      {!hidesTabBar(shown) && <TabBar tabs={tabs} counts={counts} />}
     </div>
   )
 }
@@ -215,7 +258,7 @@ class Crash extends Component<{ children: ReactNode }, { error: Error | null }> 
           className="min-h-11 rounded-xl bg-accent px-4 font-semibold text-accent-fg"
           onClick={() => {
             this.setState({ error: null })
-            navigate({ screen: 'home' }, true)
+            navigate({ screen: 'start' }, true)
           }}
         >
           Workhub

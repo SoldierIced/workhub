@@ -50,7 +50,7 @@ export const remoteEs: Record<keyof typeof remoteEn, string> = {
   'remote.capability.automations': 'Automatizaciones',
   'remote.capability.automationsHint': 'Ver, correr y detener automatizaciones. Permite al dispositivo ejecutar código en esta computadora a través de los agentes, sin supervisión',
   'remote.capability.health': 'Health y alertas',
-  'remote.capability.healthHint': 'Health, flow maps, alertas de métricas y sus límites',
+  'remote.capability.healthHint': 'El estado de los entornos, las alertas y las vistas de métricas, solo para mirar; nunca personas ni mapas de flujo',
   'remote.capability.plan': 'Plan',
   'remote.capability.planHint': 'Reuniones de hoy, inbox, tareas e hitos; nunca las direcciones de los calendarios',
   'remote.platform.ios': 'iPhone',

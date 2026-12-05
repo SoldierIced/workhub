@@ -3,7 +3,12 @@ export const PLAN_TABS = ['today', 'inbox', 'tasks', 'milestones'] as const
 export type PlanTab = (typeof PLAN_TABS)[number]
 
 export type Route =
+  /** The bare address (`#`): the first tab of the bottom bar, whatever the person pinned there. */
+  | { screen: 'start' }
+  /** Inicio: environments, what needs the person, high alerts, the next meeting, milestones at risk. */
   | { screen: 'home' }
+  /** The sessions as the desktop's sidebar lists them. */
+  | { screen: 'sessions' }
   | { screen: 'new' }
   | { screen: 'session'; id: string }
   /** A sub-agent's conversation, of an open session. */
@@ -11,7 +16,18 @@ export type Route =
   /** What an open session changed, and its review loop. */
   | { screen: 'changes'; sessionId: string }
   | { screen: 'pullRequests' }
+  /** Salud: environments, high alerts and the pinned view's metrics, in one page that scrolls. */
+  | { screen: 'health' }
+  /** Every alert of the profile. */
   | { screen: 'alerts' }
+  /** One alert, by its series key: its curve, its number against the typical one, its data. */
+  | { screen: 'alert'; key: string }
+  /** The metric views of the profile's metrics file. */
+  | { screen: 'metricViews' }
+  /** One view: its summary and its metrics as cards. */
+  | { screen: 'metricView'; id: string }
+  /** One metric (30 and 90 days, goal, last days); `viewId` when it was opened from a view. */
+  | { screen: 'metric'; id: string; viewId?: string }
   | { screen: 'automations' }
   | { screen: 'plan'; tab: PlanTab }
   /** An inbox item (a task, bug or decision). */
@@ -21,6 +37,10 @@ export type Route =
   | { screen: 'settings' }
   /** Search of past sessions (History). */
   | { screen: 'history' }
+  /** «Más»: the screens not pinned to the bottom bar, then Settings. */
+  | { screen: 'more' }
+  /** The editor of the bottom bar: which four screens it holds, in what order. */
+  | { screen: 'tabs' }
   /** A pairing link (`#pair=<offer>`): the screen reads the offer from the hash itself. */
   | { screen: 'pair' }
 
@@ -35,6 +55,34 @@ function decodeId(raw: string): string | null {
 
 const isPlanTab = (s: string): s is PlanTab => (PLAN_TABS as readonly string[]).includes(s)
 
+const START: Route = { screen: 'start' }
+
+/** Hashes without an id, as they are written (`#prs` and `#pullRequests` both open Pull requests). */
+const FIXED: Readonly<Record<string, Route>> = {
+  '': START,
+  'home': { screen: 'home' },
+  'sessions': { screen: 'sessions' },
+  'new': { screen: 'new' },
+  'prs': { screen: 'pullRequests' },
+  'pullRequests': { screen: 'pullRequests' },
+  'health': { screen: 'health' },
+  'alerts': { screen: 'alerts' },
+  'views': { screen: 'metricViews' },
+  'automations': { screen: 'automations' },
+  'settings': { screen: 'settings' },
+  'history': { screen: 'history' },
+  'more': { screen: 'more' },
+  'more/tabs': { screen: 'tabs' },
+  'plan': { screen: 'plan', tab: 'today' },
+  'item/new': { screen: 'newItem' }
+}
+
+/** A route made from one encoded id; the start when its percent-encoding is malformed (`%E0`). */
+function withId(raw: string, make: (id: string) => Route): Route {
+  const id = decodeId(raw)
+  return id === null ? START : make(id)
+}
+
 /**
  * A hash may start with `d/<desktop fingerprint>/` (a notification from one of several paired
  * desktops): the fingerprint, and the hash without it.
@@ -47,49 +95,60 @@ export function splitDesktop(hash: string): { desktop?: string; hash: string } {
 export function parseRoute(hash: string): Route {
   const h = splitDesktop(hash).hash.replace(/^#\/?/, '')
   if (h.startsWith('pair=')) return { screen: 'pair' }
-  if (h === 'new') return { screen: 'new' }
-  if (h === 'prs' || h === 'pullRequests') return { screen: 'pullRequests' }
-  if (h === 'alerts') return { screen: 'alerts' }
-  if (h === 'automations') return { screen: 'automations' }
-  if (h === 'settings') return { screen: 'settings' }
-  if (h === 'history') return { screen: 'history' }
-  if (h === 'plan') return { screen: 'plan', tab: 'today' }
+  if (Object.hasOwn(FIXED, h)) return FIXED[h]!
   const plan = /^plan\/([^/?#]+)/.exec(h)
   if (plan) return { screen: 'plan', tab: isPlanTab(plan[1]!) ? plan[1]! : 'today' }
-  if (h === 'item/new') return { screen: 'newItem' }
   const item = /^item\/([^/?#]+)/.exec(h)
-  if (item) {
-    const id = decodeId(item[1]!)
-    return id === null ? { screen: 'home' } : { screen: 'planItem', id }
-  }
+  if (item) return withId(item[1]!, (id) => ({ screen: 'planItem', id }))
   const milestone = /^milestone\/([^/?#]+)/.exec(h)
-  if (milestone) {
-    const id = decodeId(milestone[1]!)
-    return id === null ? { screen: 'home' } : { screen: 'milestone', id }
+  if (milestone) return withId(milestone[1]!, (id) => ({ screen: 'milestone', id }))
+  const alert = /^alert\/([^/?#]+)/.exec(h)
+  if (alert) return withId(alert[1]!, (key) => ({ screen: 'alert', key }))
+  const viewMetric = /^view\/([^/?#]+)\/metric\/([^/?#]+)/.exec(h)
+  if (viewMetric) {
+    const viewId = decodeId(viewMetric[1]!)
+    const id = decodeId(viewMetric[2]!)
+    return viewId === null || id === null ? START : { screen: 'metric', id, viewId }
   }
+  const view = /^view\/([^/?#]+)/.exec(h)
+  if (view) return withId(view[1]!, (id) => ({ screen: 'metricView', id }))
+  const metric = /^metric\/([^/?#]+)/.exec(h)
+  if (metric) return withId(metric[1]!, (id) => ({ screen: 'metric', id }))
   const changes = /^session\/([^/?#]+)\/changes$/.exec(h)
-  if (changes) {
-    const sessionId = decodeId(changes[1]!)
-    return sessionId === null ? { screen: 'home' } : { screen: 'changes', sessionId }
-  }
+  if (changes) return withId(changes[1]!, (sessionId) => ({ screen: 'changes', sessionId }))
   const subagent = /^session\/([^/?#]+)\/agent\/([^/?#]+)/.exec(h)
   if (subagent) {
     const sessionId = decodeId(subagent[1]!)
     const id = decodeId(subagent[2]!)
-    return sessionId === null || id === null ? { screen: 'home' } : { screen: 'subagent', sessionId, id }
+    return sessionId === null || id === null ? START : { screen: 'subagent', sessionId, id }
   }
   const session = /^session\/([^/?#]+)/.exec(h)
-  if (session) {
-    const id = decodeId(session[1]!)
-    return id === null ? { screen: 'home' } : { screen: 'session', id }
-  }
-  return { screen: 'home' }
+  if (session) return withId(session[1]!, (id) => ({ screen: 'session', id }))
+  return START
 }
 
 export function routeHash(route: Route): string {
   switch (route.screen) {
-    case 'home':
+    case 'start':
       return '#'
+    case 'home':
+      return '#home'
+    case 'sessions':
+      return '#sessions'
+    case 'health':
+      return '#health'
+    case 'alert':
+      return `#alert/${encodeURIComponent(route.key)}`
+    case 'metricViews':
+      return '#views'
+    case 'metricView':
+      return `#view/${encodeURIComponent(route.id)}`
+    case 'metric':
+      return route.viewId === undefined ? `#metric/${encodeURIComponent(route.id)}` : `#view/${encodeURIComponent(route.viewId)}/metric/${encodeURIComponent(route.id)}`
+    case 'more':
+      return '#more'
+    case 'tabs':
+      return '#more/tabs'
     case 'new':
       return '#new'
     case 'session':
@@ -121,50 +180,26 @@ export function routeHash(route: Route): string {
   }
 }
 
-/** The screen a notification's route names; anything unknown goes home. */
+/** The screen a notification's route names; anything unknown opens the start (the first tab). */
 export function routeFromNotification(route: string | undefined): Route {
-  return route ? parseRoute(route) : { screen: 'home' }
+  return route ? parseRoute(route) : START
 }
 
-/** The tabs of the bottom bar, in order; each needs a capability the desktop granted (Settings needs none). Automations is reached from Settings. */
-export const NAV_TABS = [
-  { screen: 'home', need: 'sessions' },
-  { screen: 'pullRequests', need: 'pullRequests' },
-  { screen: 'plan', need: 'plan' },
-  { screen: 'alerts', need: 'health' },
-  { screen: 'settings' }
-] as const
-export type NavTab = (typeof NAV_TABS)[number]['screen']
-
-/** The tabs a phone with these capabilities shows. */
-export function navTabsFor(capabilities: readonly string[]): NavTab[] {
-  return NAV_TABS.filter((tab) => !('need' in tab) || capabilities.includes(tab.need)).map((tab) => tab.screen)
-}
-
-/** The tab a screen belongs to: a chat belongs to Sessions, an item to Plan, Automations to Settings. */
-export function tabOf(route: Route): NavTab | null {
+/**
+ * Screens of a session: the chat, its changes, a sub-agent, and the forms that work like a chat
+ * (a new session, a new item). They never show the bottom bar, so it does not come and go while
+ * moving between them.
+ */
+export function hidesTabBar(route: Route): boolean {
   switch (route.screen) {
-    case 'home':
     case 'session':
-    case 'new':
     case 'subagent':
     case 'changes':
-    case 'history':
-      return 'home'
-    case 'pullRequests':
-      return 'pullRequests'
-    case 'plan':
-    case 'planItem':
+    case 'new':
     case 'newItem':
-    case 'milestone':
-      return 'plan'
-    case 'alerts':
-      return 'alerts'
-    case 'settings':
-    case 'automations':
-      return 'settings'
-    case 'pair':
-      return null
+      return true
+    default:
+      return false
   }
 }
 
