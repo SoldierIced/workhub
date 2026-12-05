@@ -134,3 +134,12 @@ function vendorMessage(body: unknown): string | undefined {
 
 export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
+/**
+ * `url` without the slashes it ends with. A loop rather than `/\/+$/`, whose backtracking is
+ * quadratic on a long run of slashes in an address the user typed or a server sent.
+ */
+export function trimTrailingSlashes(url: string): string {
+  let end = url.length
+  while (end > 0 && url.charCodeAt(end - 1) === 47) end--
+  return url.slice(0, end)
+}

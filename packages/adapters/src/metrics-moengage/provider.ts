@@ -15,7 +15,7 @@ import {
   type PersonActivity,
   type UserSourceSpec
 } from '@workhub/core'
-import { basicAuth, isRecord, metricRequest, type MetricHttpOptions } from '../shared/metric-http'
+import { basicAuth, isRecord, metricRequest, trimTrailingSlashes, type MetricHttpOptions } from '../shared/metric-http'
 
 export interface MoEngageMetricOptions extends MetricHttpOptions {
   /** The data-centre API host, `https://api-01.moengage.com` and the like. */
@@ -61,7 +61,7 @@ export class MoEngageMetricProvider implements MetricProvider {
   private readonly header: string
 
   constructor(private readonly options: MoEngageMetricOptions) {
-    this.base = options.baseUrl.trim().replace(/\/+$/, '')
+    this.base = trimTrailingSlashes(options.baseUrl.trim())
     this.header = basicAuth(options.workspaceId, options.secret)
   }
 
