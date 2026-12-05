@@ -1,6 +1,89 @@
 {
   "releases": [
     {
+      "version": "2.0.0-alpha.50",
+      "date": "2026-12-05",
+      "items": [
+        {
+          "kind": "new",
+          "title": {
+            "en": "Health and metrics on your phone",
+            "es": "Salud y métricas en tu celular"
+          },
+          "body": {
+            "en": "Workhub Remote now shows your environments, alerts and metric views, with each metric's chart, goal and typical day. It only reads: changes stay on the computer.",
+            "es": "Workhub Remote ahora muestra tus entornos, alertas y vistas de métricas, con el gráfico, el objetivo y el día típico de cada métrica. Solo lee: los cambios se hacen en la computadora."
+          }
+        },
+        {
+          "kind": "improved",
+          "title": {
+            "en": "A calmer phone app",
+            "es": "Una app del celular más ordenada"
+          },
+          "body": {
+            "en": "A Home screen with what needs you, short headers that switch between a screen's parts, and Spanish everywhere with short dates.",
+            "es": "Una pantalla Inicio con lo que te necesita, encabezados cortos que cambian entre las partes de cada pantalla, y todo en español con fechas cortas."
+          }
+        },
+        {
+          "kind": "new",
+          "title": {
+            "en": "Choose your phone's tabs",
+            "es": "Elige las pestañas de tu celular"
+          },
+          "body": {
+            "en": "Pin four screens to the bottom bar and order them; the rest and Settings are in More.",
+            "es": "Fija cuatro pantallas en la barra de abajo y ordénalas; el resto y Ajustes están en Más."
+          }
+        },
+        {
+          "kind": "improved",
+          "title": {
+            "en": "A session on the phone shows what is going on",
+            "es": "Una sesión en el celular muestra qué está pasando"
+          },
+          "body": {
+            "en": "Pills above the prompt box show the live board's stage, the changes and the sub-agents, each opening a sheet.",
+            "es": "Unas pastillas sobre el cuadro de mensaje muestran la etapa del tablero en vivo, los cambios y los sub-agentes; cada una abre una hoja."
+          }
+        },
+        {
+          "kind": "improved",
+          "title": {
+            "en": "Swipe a row for its actions",
+            "es": "Desliza una fila para sus acciones"
+          },
+          "body": {
+            "en": "In Plan, Sessions and Automations on the phone, swipe a row to act on it; a discard can be undone for a few seconds.",
+            "es": "En Plan, Sesiones y Automatizaciones del celular, desliza una fila para actuar sobre ella; un descarte se puede deshacer unos segundos."
+          }
+        },
+        {
+          "kind": "fixed",
+          "title": {
+            "en": "A phone chat no longer comes back empty",
+            "es": "Un chat en el celular ya no vuelve vacío"
+          },
+          "body": {
+            "en": "Opening a session again, or reloading the phone app, keeps the conversation, also for agents that store none.",
+            "es": "Volver a abrir una sesión, o recargar la app del celular, conserva la conversación, también con agentes que no la guardan."
+          }
+        },
+        {
+          "kind": "fixed",
+          "title": {
+            "en": "A stopped session starts again from the phone",
+            "es": "Una sesión detenida arranca de nuevo desde el celular"
+          },
+          "body": {
+            "en": "Opening a stopped session on the phone, or writing to it, starts it again so the agent answers.",
+            "es": "Abrir una sesión detenida en el celular, o escribirle, la vuelve a arrancar para que el agente responda."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.0.0-alpha.49",
       "date": "2026-12-04",
       "items": [
