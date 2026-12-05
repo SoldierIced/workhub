@@ -46,6 +46,10 @@ import { keyboardEn } from './keyboard.en'
 import { chatToolsEn } from './chatTools.en'
 import { sessionRequestsEn } from './sessionRequests.en'
 import { webChangesEn } from './webChanges.en'
+import { webNavEn } from './webNav.en'
+import { webHomeEn } from './webHome.en'
+import { webHealthEn } from './webHealth.en'
+import { webSessionEn } from './webSession.en'
 import { agentChangesEn } from './agentChanges.en'
 import { localReviewEn } from './localReview.en'
 import { unsavedEn } from './unsaved.en'
@@ -545,6 +549,10 @@ export const en = {
   ...chatToolsEn,
   ...sessionRequestsEn,
   ...webChangesEn,
+  ...webNavEn,
+  ...webHomeEn,
+  ...webHealthEn,
+  ...webSessionEn,
   ...agentChangesEn,
   ...uiEn,
   ...shellEn,

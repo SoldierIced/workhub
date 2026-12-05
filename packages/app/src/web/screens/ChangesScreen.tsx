@@ -10,9 +10,10 @@ import { useClient, useClientStatus } from '../app-context'
 import { PHONE_TEXT_SCALE } from '../appearance'
 import { addFiles, addPieces, fileKey, fileParts } from '../changes-pages'
 import { PathText } from '../path-text'
+import { peekChangedFile, takeChangedFile } from '../session-handoff'
 import { ACTION_BUTTON, Body, Header, IconButton, Screen } from '../ui'
 import { ReviewCard, useRemoteReview } from './ReviewCard'
-import { sessionTitle } from './HomeScreen'
+import { sessionTitle } from './SessionsScreen'
 
 /** Files asked for per page; a page also stops early to fit the relay's frame. */
 const FILES_PAGE = 100
@@ -123,7 +124,9 @@ export function ChangesScreen({ sessionId }: { sessionId: string }) {
   const session = useSessions()[sessionId]
   const [scope, setScope] = useState<LocalReviewScope>('branch')
   const [list, setList] = useState<ListState>({ state: 'loading' })
-  const [open, setOpen] = useState<RemoteChangedFile | null>(null)
+  // A file picked in the session's changes sheet opens at once.
+  const [open, setOpen] = useState<RemoteChangedFile | null>(() => peekChangedFile(sessionId))
+  useEffect(() => void takeChangedFile(sessionId), [sessionId])
   // Long lines wrap unless the person switches it off; the choice stays across files.
   const [wrap, setWrap] = useState(true)
   const [generation, setGeneration] = useState(0)

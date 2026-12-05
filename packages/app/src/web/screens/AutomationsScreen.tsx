@@ -1,4 +1,5 @@
 import { Play, Square } from 'lucide-react'
+import type { I18n } from '../../renderer/i18n/I18nProvider'
 import { useEffect, useState } from 'react'
 import type { RemoteAutomation, RemotePage } from '../../shared/remote-api'
 import { REMOTE_FEATURES } from '../../shared/remote-api'
@@ -9,6 +10,7 @@ import { relativeTime } from '../../renderer/lib/pullRequests'
 import { useNow } from '../../renderer/lib/usage'
 import { goBack, useClient, useClientStatus, useRemoteData } from '../app-context'
 import { loadAutomations } from '../automations'
+import { SwipeHint, SwipeRow, type SwipeAction } from '../swipe-row'
 import { Body, Empty, Header, Screen } from '../ui'
 
 const HEALTH_TONE: Record<string, string> = {
@@ -20,7 +22,12 @@ const HEALTH_TONE: Record<string, string> = {
   running: 'bg-accent-soft text-accent'
 }
 
-const ACTION = 'flex min-h-11 items-center gap-1.5 rounded-full border border-border px-4 text-sm font-medium active:bg-surface-hover disabled:opacity-60'
+/** The action of a row that is on: stop it while it runs, run it now otherwise. */
+function runAction(a: RemoteAutomation, running: boolean, disabled: boolean, t: I18n['t'], act: (call: () => Promise<unknown>) => Promise<void>): SwipeAction {
+  return running
+    ? { id: 'stop', label: t('automations.stop'), icon: <Square aria-hidden />, tone: 'accent', disabled, onSelect: () => void act(() => window.hub.automations.stop(a.id)) }
+    : { id: 'run', label: t('automations.runNow'), icon: <Play aria-hidden />, tone: 'accent', disabled, onSelect: () => void act(() => window.hub.automations.runNow(a.id)) }
+}
 
 function AutomationRow({ automation: a, online, now, onDone }: { automation: RemoteAutomation; online: boolean; now: number; onDone: () => void }) {
   const { t, locale } = useI18n()
@@ -40,8 +47,12 @@ function AutomationRow({ automation: a, online, now, onDone }: { automation: Rem
     }
   }
   const running = a.health === 'running'
+  // Run now (or stop, while it runs) is behind a swipe to the right: a row has no buttons.
+  const start: SwipeAction[] = a.enabled ? [runAction(a, running, pending || !online, t, act)] : []
   return (
-    <li className="px-4 py-3" data-testid="automation-row">
+    <li data-testid="automation-row">
+    <SwipeRow label={t('web.swipe.rowActions', { title: a.name })} start={start} testId="automation-swipe">
+    <div className="px-4 py-3">
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <div className="text-md font-medium [overflow-wrap:anywhere]">{a.name}</div>
@@ -69,21 +80,8 @@ function AutomationRow({ automation: a, online, now, onDone }: { automation: Rem
       {!a.enabled && <p className="mt-1 text-xs text-subtle">{t('web.automations.turnOnAtDesktop')}</p>}
       {!a.active && <p className="mt-1 text-xs text-warning">{t('automations.moduleOff')}</p>}
       {error && <p className="mt-1 text-xs text-danger">{error}</p>}
-      {a.enabled && (
-        <div className="mt-2">
-          {running ? (
-            <button type="button" className={ACTION} disabled={pending || !online} onClick={() => void act(() => window.hub.automations.stop(a.id))}>
-              {pending ? <Spinner className="size-3.5" /> : <Square className="size-3.5" aria-hidden />}
-              {t('automations.stop')}
-            </button>
-          ) : (
-            <button type="button" className={ACTION} disabled={pending || !online} onClick={() => void act(() => window.hub.automations.runNow(a.id))}>
-              {pending ? <Spinner className="size-3.5" /> : <Play className="size-3.5" aria-hidden />}
-              {t('automations.runNow')}
-            </button>
-          )}
-        </div>
-      )}
+    </div>
+    </SwipeRow>
     </li>
   )
 }
@@ -101,18 +99,23 @@ export function AutomationsScreen() {
   const rows = list.data ?? []
   return (
     <Screen>
-      <Header title={t('web.automations.title')} back={() => goBack({ screen: 'settings' })} />
+      <Header title={t('web.automations.title')} back={() => goBack({ screen: 'more' })} />
       <Body>
         {!list.data && list.loading && <Spinner className="mx-auto mt-16 size-6" />}
         {list.error && <p className="px-4 pt-4 text-sm text-danger">{list.error}</p>}
         {!supported && <Empty title={t('web.automations.updateDesktop')} />}
         {supported && list.data && rows.length === 0 && <Empty title={t('web.automations.empty')} hint={t('web.automations.emptyHint')} />}
         {rows.length > 0 && (
+          <>
+            <div className="pt-2">
+              <SwipeHint start={rows.some((a) => a.enabled) ? [t('automations.runNow')] : []} end={[]} />
+            </div>
           <ul className="divide-y divide-border">
             {rows.map((a) => (
               <AutomationRow key={a.id} automation={a} online={online} now={now} onDone={list.reload} />
             ))}
           </ul>
+          </>
         )}
       </Body>
     </Screen>

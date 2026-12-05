@@ -1,25 +1,28 @@
 import { ArrowUp, Check, Download, FileDiff, FileText, Image as ImageIcon, Square, TriangleAlert, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
-import type { ToolView } from '@workhub/core'
+import { EMPTY_SESSION_GROUPS, type ToolView } from '@workhub/core'
 import { Spinner } from '../../renderer/components/atoms'
 import { Markdown } from '../../renderer/components/molecules/Markdown'
 import { useI18n } from '../../renderer/i18n/I18nProvider'
 import { cn } from '../../renderer/lib/cn'
 import { QuestionCard } from '../../renderer/screens/sessions/QuestionCard'
 import { answerText, openRequests, type AnswerPermission, type PermissionItem } from '../../renderer/screens/sessions/PermissionCard'
-import { dropStale, itemMark, loadBacklog, loadEarlier, markPermission, pushUser, useSessions, type ChatItem, type SessionData } from '../../renderer/store'
+import { dropStale, getSessions, itemMark, loadBacklog, loadEarlier, markPermission, pushUser, useSessions, type ChatItem, type SessionData } from '../../renderer/store'
 import { useNow } from '../../renderer/lib/usage'
 import { usePendingFocus } from '../../renderer/lib/pendingFocus'
 import { REMOTE_FEATURES, type RemoteFile, type RemoteHistoryPage } from '../../shared/remote-api'
-import { navigate, useClient, useClientStatus } from '../app-context'
+import { navigate, useClient, useClientStatus, useConfig, useProfileId } from '../app-context'
 import { filePreview, type FilePreview } from '../file-preview'
-import { takeFirstPrompt } from '../first-prompt'
-import { ACTION_BUTTON, basename, Body, Header, IconButton, InlineConfirm, Screen } from '../ui'
-import { sessionTitle } from './HomeScreen'
+import { queueFirstPrompt, takeFirstPrompt } from '../first-prompt'
+import { memberToReopen, reopenMember } from '../session-reopen'
+import { ACTION_BUTTON, basename, Body, Header, InlineConfirm, Screen } from '../ui'
+import type { MenuItem } from '../menu'
+import { backlogStep } from '../session-chat'
+import { sessionTitle } from './SessionsScreen'
 import { SubagentLink } from './SubagentScreen'
 import { subagentOfCall } from '../../renderer/lib/subagentView'
-import { SessionActivity } from './SessionActivity'
-import { PermissionBadge } from './PermissionBadge'
+import { PermissionBadge, showsPermissionBadge } from './PermissionBadge'
+import { SessionStrip } from './session/SessionStrip'
 import { ReviewCard, reviewWaits, useRemoteReview } from './ReviewCard'
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg)$/i
@@ -214,6 +217,14 @@ function Item({ item, session, onAnswer }: { item: ChatItem; session: SessionDat
   }
 }
 
+/** The header's «⋯»: the Changes screen (also reachable while the strip shows no changes) and Close session, last and in red. */
+export function sessionMenu({ t, changes, onChanges, onClose }: { t: (key: 'web.sessionView.changesMenu' | 'web.sessionView.close') => string; changes: boolean; onChanges: () => void; onClose: () => void }): MenuItem[] {
+  return [
+    ...(changes ? [{ id: 'changes', label: t('web.sessionView.changesMenu'), icon: <FileDiff className="size-4" aria-hidden />, onSelect: onChanges }] : []),
+    { id: 'close', label: t('web.sessionView.close'), icon: <X className="size-4" aria-hidden />, danger: true, onSelect: onClose }
+  ]
+}
+
 /** One session's chat: messages, tool calls, permissions and questions, and the prompt box. */
 export function SessionScreen({ id }: { id: string }) {
   const { t, tn } = useI18n()
@@ -249,9 +260,10 @@ export function SessionScreen({ id }: { id: string }) {
         // Back at the end only when nothing was read yet: a reload after a reconnect leaves the reader where they are.
         if (!loaded.current) stuck.current = true
         loaded.current = true
-        // An empty page: nothing stored, so what the chat showed before the question goes (the empty state shows); a message sent since stays.
-        if (page.messages.length > 0) loadBacklog(id, page.messages)
-        else dropStale(id, asked)
+        // An empty page from an agent the desktop cannot read back says nothing: what arrived live stays (see session-chat.ts).
+        const step = backlogStep(page, getSessions()[id]?.view)
+        if (step === 'load') loadBacklog(id, page.messages)
+        else if (step === 'dropStale') dropStale(id, asked)
         setStart(page.start)
       },
       () => {}
@@ -315,12 +327,35 @@ export function SessionScreen({ id }: { id: string }) {
     pushUser(id, value)
     void window.hub.sessions.prompt(id, value).catch(() => {})
   }
+  // A message typed into a stopped session starts it again (as opening it does on the desktop) and goes
+  // out once the new session is ready; the chat moves to it.
+  const { config } = useConfig()
+  const [profileId] = useProfileId(config)
+  const [restarting, setRestarting] = useState(false)
+  const [restartError, setRestartError] = useState<string | null>(null)
+  const sendToStopped = async (value: string) => {
+    const member = memberToReopen(session ?? undefined, config?.config.sessionGroups ?? EMPTY_SESSION_GROUPS)
+    if (!member) return send(value)
+    setRestarting(true)
+    setRestartError(null)
+    try {
+      const next = await reopenMember(member, profileId, { agentsOf: (p) => window.hub.config.effectiveAgents(p), reopen: (key, input) => window.hub.sessions.reopen(key, input) })
+      queueFirstPrompt(next, value)
+      navigate({ screen: 'session', id: next })
+    } catch (e) {
+      setText(value)
+      setRestartError(t('groups.reopenFailed', { message: e instanceof Error ? e.message : String(e) }))
+    } finally {
+      setRestarting(false)
+    }
+  }
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const value = text.trim()
-    if (!value || !session) return
+    if (!value || !session || restarting) return
     setText('')
-    send(value)
+    if (session.view.state === 'stopped') void sendToStopped(value)
+    else send(value)
   }
   const answer = (requestId: string, optionId: string | null, label: string, answers?: Record<string, string>) => {
     focusAfterAnswer(requestId)
@@ -331,7 +366,7 @@ export function SessionScreen({ id }: { id: string }) {
   if (!session) {
     return (
       <Screen>
-        <Header title={t('web.home.title')} back={{ screen: 'home' }} />
+        <Header title={t('web.home.title')} back={{ screen: 'sessions' }} />
         <div className="flex flex-1 items-center justify-center px-8 text-center text-sm text-muted">{t('web.session.missing')}</div>
       </Screen>
     )
@@ -349,33 +384,24 @@ export function SessionScreen({ id }: { id: string }) {
             {v.currentModelId ? ` · ${v.models?.find((m) => m.id === v.currentModelId)?.name ?? v.currentModelId}` : ''}
           </span>
         }
-        back={{ screen: 'home' }}
-        right={
-          <>
-            {client.supports(REMOTE_FEATURES.changes) && (
-              <IconButton aria-label={t('web.changes.open')} onClick={() => navigate({ screen: 'changes', sessionId: id })} data-testid="open-changes">
-                <FileDiff className="size-5" aria-hidden />
-              </IconButton>
-            )}
-            <IconButton aria-label={t('web.session.closeSession')} onClick={() => setClosing(true)}>
-              <X className="size-5" aria-hidden />
-            </IconButton>
-          </>
-        }
+        back={{ screen: 'sessions' }}
+        menu={sessionMenu({ t, changes: client.supports(REMOTE_FEATURES.changes), onChanges: () => navigate({ screen: 'changes', sessionId: id }), onClose: () => setClosing(true) })}
       />
-      <div className="px-4 pt-2">
-        <PermissionBadge view={v} />
-      </div>
-      {closing && (
+      {showsPermissionBadge(v) && (
         <div className="px-4 pt-2">
+          <PermissionBadge view={v} />
+        </div>
+      )}
+      {closing && (
+        <div className="px-4 pt-2" data-testid="close-confirm">
           <InlineConfirm
-            question={t('web.home.closeConfirm')}
-            yes={t('web.home.closeYes')}
+            question={t('web.sessionView.closeConfirm')}
+            yes={t('web.sessionView.closeYes')}
             danger
             onNo={() => setClosing(false)}
             onYes={() => {
               setClosing(false)
-              void window.hub.sessions.close(id).then(() => navigate({ screen: 'home' }, true))
+              void window.hub.sessions.close(id).then(() => navigate({ screen: 'sessions' }, true))
             }}
           />
         </div>
@@ -410,9 +436,12 @@ export function SessionScreen({ id }: { id: string }) {
           )}
         </div>
       </Body>
-      {/* Sub-agents, background tasks and pinned requests share one scrolling area, so the chat keeps most of the screen. */}
+      {/*
+        Above the prompt box, from the top: what waits for an answer (a review loop's decision, pinned
+        permission requests and questions) in one scrolling area that never takes more than about half
+        the screen, then the strip of pills, always right over the prompt box. Neither hides the other.
+      */}
       <div data-testid="chat-dock" className="flex max-h-[45dvh] shrink-0 flex-col overflow-y-auto">
-      <SessionActivity sessionId={id} state={v.state} monitor={session.monitor} now={now} />
       {reviewWaits(review.state) && review.state && <ReviewCard sessionId={id} state={review.state} onDone={review.reload} className="mx-4 my-2 shrink-0" />}
       {(pending.length > 0 || v.consoleAsking) && (
         <section ref={pendingBox} data-testid="pending-requests" aria-label={t('web.session.pendingRequests')} className="flex shrink-0 flex-col gap-2.5 border-t border-warning/30 bg-sidebar px-4 py-3">
@@ -435,12 +464,18 @@ export function SessionScreen({ id }: { id: string }) {
         </section>
       )}
       </div>
+      {restartError && (
+        <p role="alert" className="mx-4 mb-2 shrink-0 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+          {restartError}
+        </p>
+      )}
+      <SessionStrip session={session} now={now} />
       <form onSubmit={submit} aria-label={t('web.session.send')} className="safe-bottom flex shrink-0 items-end gap-2 border-t border-border bg-sidebar px-3 pt-2.5 pb-2.5">
         <textarea
           ref={composer}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder={t('web.session.placeholder')}
+          placeholder={session.view.state === 'stopped' ? t('web.session.placeholderStopped') : t('web.session.placeholder')}
           rows={1}
           disabled={!online}
           enterKeyHint="send"
@@ -457,7 +492,7 @@ export function SessionScreen({ id }: { id: string }) {
             <Square className="size-4" aria-hidden />
           </button>
         ) : (
-          <button type="submit" aria-label={t('web.session.send')} disabled={!online || !text.trim()} className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-fg disabled:opacity-45">
+          <button type="submit" aria-label={t('web.session.send')} disabled={!online || !text.trim() || restarting} className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-fg disabled:opacity-45">
             <ArrowUp className="size-5" aria-hidden />
           </button>
         )}

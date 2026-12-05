@@ -53,7 +53,7 @@ export function useClientStatus(): ClientStatus {
 // ---- Routing by hash
 
 const routeListeners = new Set<() => void>()
-let currentRoute: Route = typeof location === 'undefined' ? { screen: 'home' } : parseRoute(location.hash)
+let currentRoute: Route = typeof location === 'undefined' ? { screen: 'start' } : parseRoute(location.hash)
 if (typeof window !== 'undefined') {
   window.addEventListener('hashchange', () => {
     currentRoute = parseRoute(location.hash)
@@ -79,7 +79,7 @@ export function navigate(route: Route, replace = false): void {
   for (const l of routeListeners) l()
 }
 
-export function goBack(fallback: Route = { screen: 'home' }): void {
+export function goBack(fallback: Route = { screen: 'start' }): void {
   if (history.length > 1) history.back()
   else navigate(fallback)
 }

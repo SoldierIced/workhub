@@ -6,7 +6,9 @@ import { Markdown } from '../../renderer/components/molecules/Markdown'
 import { useI18n } from '../../renderer/i18n/I18nProvider'
 import { INBOX_KIND_LABEL, INBOX_SOURCE_LABEL, INBOX_STATUS_LABEL, inboxActionLabel } from '../../renderer/lib/planner'
 import { goBack, useConfig, useProfileId } from '../app-context'
+import { criticalityKey } from '../lists-format'
 import { openLink, usePlanner } from '../plan-data'
+import { shortDay } from '../plan-format'
 import { BigButton, Body, Empty, Header, IconButton, InlineConfirm, Row, Screen, SectionTitle } from '../ui'
 import { itemActions, useItemActions } from './PlanScreen'
 
@@ -14,7 +16,7 @@ const INPUT = 'h-11 w-full rounded-xl border border-border-strong bg-surface px-
 
 /** One inbox item: what it is, where it came from, its facts and links; the actions of its state; editing its title, detail, kind and due date. */
 export function PlanItemScreen({ id }: { id: string }) {
-  const { t } = useI18n()
+  const { t, formatDate } = useI18n()
   const { config } = useConfig()
   const [profileId] = useProfileId(config)
   const planner = usePlanner(profileId)
@@ -70,8 +72,8 @@ export function PlanItemScreen({ id }: { id: string }) {
 
         <SectionTitle>{t('web.plan.facts')}</SectionTitle>
         <div className="mx-4 rounded-xl border border-border bg-surface">
-          <Fact label={t('planner.inbox.dueLabel')} value={item.due} />
-          <Fact label={t('planner.inbox.criticality')} value={item.criticality} />
+          <Fact label={t('planner.inbox.dueLabel')} value={item.due ? shortDay(item.due, Date.now(), formatDate) : undefined} />
+          <Fact label={t('planner.inbox.criticality')} value={item.criticality ? (criticalityKey(item.criticality) ? t(criticalityKey(item.criticality)!) : item.criticality) : undefined} />
           <Fact label={t('planner.inbox.area')} value={item.area} />
           {item.ticket && (
             <Row className="border-t border-border first:border-t-0" onClick={item.ticket.url ? () => openLink(item.ticket!.url!) : undefined} right={item.ticket.url ? <ExternalLink className="size-4 text-subtle" aria-hidden /> : undefined}>

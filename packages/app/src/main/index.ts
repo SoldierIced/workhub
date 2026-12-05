@@ -419,10 +419,10 @@ const prEvents = new PrEventService({
 const flowHistory = new FlowHistoryStore(db, Date.now, (m) => diagnostics.log.warn(m))
 if (firstInstance) flowHistory.prune()
 const flowMaps = new SqliteFlowMaps(db)
-// Live boards: one row of the database per profile; announced to windows only (never to a paired device).
+// Live boards: one row of the database per profile; announced to the windows and to paired devices that follow boards (a device reads them, never writes).
 const boards = createBoards({
   stateFor: (profileId) => db.state<BoardsState>('boards:' + profileId, 5000),
-  changed: (profileId, boardId) => broadcast.toWindows('boards:changed', profileId, boardId)
+  changed: (profileId, boardId) => broadcast.toWindowsAndDevices('boards:changed', profileId, boardId)
 })
 // The metrics of each profile's metrics file (a product event, a campaign statistic, a count of Elastic documents),
 // kept per day in the database: a source is only asked for the days that are not final, inside its hourly budget.
@@ -445,7 +445,7 @@ const metrics: MetricsService = new MetricsService({
   forget: (profileId, metricIds) => metricAlerts.forget(profileId, METRICS_SOURCE, metricIds),
   // The Metrics tab and the maps redraw, and the alert rules score the new days.
   changed: (profileId) => {
-    broadcast.toWindows('metrics:changed', profileId)
+    broadcast.toWindowsAndDevices('metrics:changed', profileId)
     void metricAlerts.refresh(profileId).catch(() => undefined)
   },
   state: db.state<MetricsRuntimeState>('metrics-runtime', 1_000),
@@ -1641,7 +1641,7 @@ function registerIpc(): void {
       return r.filePath
     }
   })
-  registerRemoteAccessIpc(ipc, { remoteService, sessions, remoteActivity, localReview, aiReview, agentReview })
+  registerRemoteAccessIpc(ipc, { remoteService, sessions, remoteActivity, localReview, aiReview, agentReview, journal: chatJournal })
   registerChatIpc(ipc, { slack, automations, configuration, guarded })
   // The chat's Listen button: a long agent message is summarized (one small Haiku query) before it is read aloud.
   const listenSummarizer = new ListenSummarizer({ bridgeDir, cwd: dataDir })

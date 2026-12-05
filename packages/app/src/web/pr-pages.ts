@@ -5,7 +5,8 @@ import { isTicketKey, type PullRequestItem } from '@workhub/core'
 import type { CodeHostLists } from '../shared/codehost-api'
 import type { RemotePage, RemotePullRequestList, RemotePullRequestsPage } from '../shared/remote-api'
 
-export const PR_LISTS: readonly RemotePullRequestList[] = ['mine', 'toReview']
+/** The lists in the order they are shown: what waits for my review first (as «Waiting for my review» on the desktop), then mine. */
+export const PR_LISTS: readonly RemotePullRequestList[] = ['toReview', 'mine']
 
 export interface PrListState {
   items: PullRequestItem[]

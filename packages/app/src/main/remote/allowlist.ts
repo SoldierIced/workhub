@@ -35,9 +35,16 @@ export const REMOTE_INVOKES: Readonly<Record<string, RemoteCapability | 'any'>> 
   'remote:diff': 'sessions',
   'remote:review': 'sessions',
   'remote:reviewDecide': 'sessions',
+  // Live boards, read only (the phone's session strip shows the chat's board): never boards:remove.
+  'boards:list': 'sessions',
+  'boards:get': 'sessions',
   'codeHost:lists': 'pullRequests',
   'remote:pullRequests': 'pullRequests',
+  // Health, read only (the phone only looks): the environments' state, the alerts and the metric
+  // views, each cut for a device (health.ts). Refreshing, resolving or snoozing stays on the desktop.
   'metricAlerts:list': 'health',
+  'health:get': 'health',
+  'metrics:view': 'health',
   // Plan: the agenda, the inbox and the milestones. A brief starts a session on the desktop, as
   // sessions:start does.
   'plan:get': 'plan',
@@ -70,11 +77,13 @@ export const REMOTE_EVENTS: Readonly<Record<string, RemoteCapability | 'any'>> =
   'session:changed': 'sessions',
   'session:removed': 'sessions',
   'session:replay': 'sessions',
+  'boards:changed': 'sessions',
   'prEvents:events': 'pullRequests',
   'automations:changed': 'automations',
   'automations:prompted': 'automations',
   'automations:turnEnded': 'automations',
   'metricAlerts:changed': 'health',
+  'metrics:changed': 'health',
   'plan:changed': 'plan',
   'planner:changed': 'plan'
 }

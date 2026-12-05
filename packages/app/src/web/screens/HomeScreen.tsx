@@ -1,307 +1,56 @@
-import { Bot, ChevronRight, FolderClosed, FolderOpen, Plus, RotateCcw, Search, X } from 'lucide-react'
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { accountColor, EMPTY_SESSION_GROUPS, memberAgentId, profileColor, sidebarRows, statusLevel, subtreeMembers, type GroupMember, type GroupRow, type StatusLevel, type SubagentSummary } from '@workhub/core'
+// Inicio (decision 2): what the other screens would tell the person, in one page that scrolls:
+// the environments, the sessions that need them, the high alerts, the next meeting and the
+// milestones at risk. Each block ends in a link to its screen; the phone's capabilities decide
+// which blocks exist (home-data.ts).
+import { Plus } from 'lucide-react'
 import { useI18n } from '../../renderer/i18n/I18nProvider'
-import { cn } from '../../renderer/lib/cn'
-import { LEVEL_LABEL, LEVEL_TONE } from '../../renderer/lib/attention'
-import { folderName } from '../../renderer/lib/home'
-import { reopenInput, ReopenAgentMissing } from '../../renderer/lib/reopen'
-import { visibleSubagents } from '../../renderer/lib/subagentView'
-import { useNow } from '../../renderer/lib/usage'
-import { groupSummary, listSessions, memberOf, rowName, sessionNameInfo, type ListedSession } from '../../renderer/lib/sessionGroups'
-import { Spinner } from '../../renderer/components/atoms'
-import { AgentIcon } from '../../renderer/components/atoms/AgentIcon'
-import { Badge } from '../../renderer/components/atoms/Badge'
-import { STATE_TONE, StateDot } from '../../renderer/components/atoms/StateDot'
-import { StatusGlyph } from '../../renderer/components/atoms/StatusGlyph'
-import { awaitingAnswer, useSessions, type SessionData } from '../../renderer/store'
 import { navigate, useClientStatus, useConfig, useProfileId } from '../app-context'
-import { Body, DesktopPicker, Empty, Header, IconButton, InlineConfirm, Screen } from '../ui'
+import { useHealthView, useMetricAlerts } from '../health-data'
+import { visibleBlocks } from '../home-data'
+import { Body, Empty, Header, IconButton, Screen } from '../ui'
+import { AlertsBlock, EnvironmentsStrip, MeetingsBlock, MilestonesBlock, NeedsBlock } from './home/HomeBlocks'
+import { ProfilePicker } from './ProfilePicker'
 
-/** As the desktop sidebar colours a row's state in its subtitle. */
-const STATUS_TEXT: Record<StatusLevel, string> = { error: 'text-danger', needsAnswer: 'text-warning', readyToReview: 'text-success', working: 'text-info' }
-
-/** Where the list was scrolled when a chat was opened, so coming back lands there again. */
-let savedScroll = 0
-
-/** A sub-agent under its session's row, as the desktop sidebar lists it; a tap opens its conversation. */
-function SubagentRow({ sessionId, subagent: s, depth }: { sessionId: string; subagent: SubagentSummary; depth: number }) {
-  const { t } = useI18n()
-  const name = s.description ?? s.name ?? s.type ?? s.id
-  const running = s.status === undefined || s.status === 'running' || s.status === 'background'
-  const tone = s.status === 'failed' ? 'danger' : running ? 'info' : s.status === 'completed' ? 'success' : 'neutral'
-  return (
-    <li>
-      <button
-        type="button"
-        data-testid="subagent-row"
-        onClick={() => navigate({ screen: 'subagent', sessionId, id: s.id })}
-        aria-label={t('subagent.open', { name })}
-        className="flex min-h-11 w-full min-w-0 items-center gap-2 py-2 pr-4 text-left text-sm text-muted active:bg-surface-hover"
-        style={{ paddingLeft: 48 + depth * 14 }}
-      >
-        <Bot className="size-4 shrink-0 text-subtle" aria-hidden />
-        <StateDot tone={tone} pulse={running} />
-        <span className="min-w-0 flex-1">
-          <span className="line-clamp-2">
-            {s.type && <span className="font-medium text-text">{s.type}</span>}
-            {s.type && s.description ? ' ' : ''}
-            {s.description ?? (s.type ? '' : name)}
-          </span>
-          {s.lastStep && <span className="line-clamp-2 text-xs text-subtle">{s.lastStep}</span>}
-        </span>
-      </button>
-    </li>
-  )
-}
-
-/** The name the desktop's sidebar shows for a session. */
-export function sessionTitle(s: SessionData): string {
-  return sessionNameInfo(s).title
-}
-
-/**
- * The desktop sidebar on the phone, row for row: its order, its groups and sub-groups (folders),
- * each row with the agent's icon, the profile's colour bar, the account, folder and state, and the
- * glyph that says what it is up to (working, waiting on an answer, a reply to read, an error).
- * Closed members of groups are dimmed and a tap reopens them, as on the desktop.
- */
 export function HomeScreen() {
-  const { t, tn } = useI18n()
+  const { t, formatDate } = useI18n()
   const status = useClientStatus()
-  const sessions = useSessions()
+  const capabilities = status.desktop?.capabilities ?? []
   const { config } = useConfig()
-  const [closing, setClosing] = useState<string | null>(null)
-  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set())
-  const [profileId] = useProfileId(config)
-  const [reopening, setReopening] = useState<string | null>(null)
-  const [reopenError, setReopenError] = useState<string | null>(null)
-  const listed = useMemo(() => listSessions(Object.values(sessions).filter((s) => !s.view.readOnly)), [sessions])
-  const groups = config?.config.sessionGroups ?? EMPTY_SESSION_GROUPS
-  const rows = useMemo(() => sidebarRows(groups, listed), [groups, listed])
-  const desktop = status.desktop?.name ?? ''
-  const now = useNow(15_000)
-  // Sessions whose sub-agents are listed: those working start open, and a tap flips any of them.
-  const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set())
-  const expanded = useMemo(() => {
-    const open = new Set<string>()
-    for (const l of listed) {
-      const working = visibleSubagents(l.data.monitor.subagents, now).some((s) => s.status === undefined || s.status === 'running' || s.status === 'background')
-      if (working !== flipped.has(l.key)) open.add(l.key)
-    }
-    return open
-  }, [listed, flipped, now])
-  const toggleSubagents = (key: string) =>
-    setFlipped((prev) => {
-      const next = new Set(prev)
-      if (!next.delete(key)) next.add(key)
-      return next
-    })
-  // The list comes back where it was after a chat; the scroller is the Body around this probe.
-  const probe = useRef<HTMLSpanElement>(null)
-  useLayoutEffect(() => {
-    const el = probe.current?.parentElement
-    if (!el) return
-    el.scrollTop = savedScroll
-    const onScroll = () => {
-      savedScroll = el.scrollTop
-    }
-    el.addEventListener('scroll', onScroll, { passive: true })
-    return () => el.removeEventListener('scroll', onScroll)
-  }, [])
-
-  const close = (id: string) => {
-    setClosing(null)
-    void window.hub.sessions.close(id).catch(() => {})
-  }
-  /** Opens a closed member again, as the desktop sidebar's Reopen does: resumed by its id when its agent can. */
-  const reopen = async (member: GroupMember) => {
-    setReopening(member.key)
-    setReopenError(null)
-    try {
-      const asked = await reopenInput(member, profileId, (id) => window.hub.config.effectiveAgents(id))
-      const view = await window.hub.sessions.reopen(member.key, { ...asked, mode: 'app' })
-      navigate({ screen: 'session', id: view.id })
-    } catch (e) {
-      setReopenError(e instanceof ReopenAgentMissing ? t('groups.reopenNoAgent', { agent: e.agent }) : t('groups.reopenFailed', { message: e instanceof Error ? e.message : String(e) }))
-    } finally {
-      setReopening(null)
-    }
-  }
-
-  const profiles = config?.config.profiles ?? []
-  const accounts = config?.config.accounts ?? []
-
-  const toggle = (id: string) =>
-    setToggled((prev) => {
-      const next = new Set(prev)
-      if (!next.delete(id)) next.add(id)
-      return next
-    })
-
-  /** One row as the desktop sidebar draws it; `entry` is missing for a closed member. */
-  const sessionItem = (member: GroupMember, entry: ListedSession | undefined, depth: number) => {
-    const data = entry?.data
-    const closed = !data
-    const level = data ? statusLevel({ state: data.view.state, unseen: data.unseen, awaitingAnswer: awaitingAnswer(data) }) : null
-    const tone = data ? (level ? LEVEL_TONE[level] : STATE_TONE[data.view.state]) : 'neutral'
-    const stopped = data?.view.state === 'stopped'
-    const status = data ? (data.unseen && level ? t(LEVEL_LABEL[level]) : t(`state.${data.view.state}`)) : t('groups.closed')
-    const cwd = data ? data.view.cwd : member.cwd
-    const agentId = data ? data.view.agentId : memberAgentId(member)
-    const agentName = data?.view.agentName ?? member.agentName
-    const accountId = data ? data.view.accountId : member.accountId
-    const accountName = accounts.find((a) => a.id === accountId)?.name ?? (data ? data.view.accountName : member.accountName)
-    const accountTint = accountColor(accounts, accountId)
-    const profileTint = profileColor(profiles, data?.view.profileId ?? member.profileId)
-    const title = rowName(entry, member)
-    // Its sub-agents at work, and those that ended a few minutes ago, as the desktop lists them.
-    const subagents = data ? visibleSubagents(data.monitor.subagents, now) : []
-    const subagentsOpen = expanded.has(member.key)
-    const open = () => (data ? navigate({ screen: 'session', id: data.view.id }) : void reopen(member))
-    if (data && closing === data.view.id) {
-      return (
-        <li key={member.key} className="px-4 py-2">
-          <InlineConfirm question={t('web.home.closeConfirm')} yes={t('web.home.closeYes')} onYes={() => close(data.view.id)} onNo={() => setClosing(null)} danger />
-        </li>
-      )
-    }
-    return (
-      <li key={member.key}>
-        <div className="relative flex items-center active:bg-surface-hover" data-testid={closed ? 'closed-member' : 'session-row'}>
-          {profileTint && <span aria-hidden style={{ backgroundColor: profileTint }} className="absolute inset-y-1.5 w-1 rounded-full" />}
-          <button
-            type="button"
-            onClick={open}
-            disabled={closed && reopening !== null}
-            className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pr-2 text-left"
-            style={{ paddingLeft: 14 + depth * 14 }}
-          >
-            <span className="relative inline-flex shrink-0">
-              <AgentIcon
-                agentId={agentId}
-                adapter={data?.view.adapter}
-                label={agentName}
-                className={accountTint ? 'ring-2 ring-offset-1 ring-offset-bg' : undefined}
-                style={accountTint ? ({ '--tw-ring-color': accountTint } as CSSProperties) : undefined}
-              />
-              {closed ? (
-                reopening === member.key ? (
-                  <Spinner className="absolute -right-1 -bottom-1 size-3.5" />
-                ) : (
-                  <RotateCcw className="absolute -right-1 -bottom-1 size-3.5 rounded-full bg-surface text-subtle" aria-hidden />
-                )
-              ) : (
-                // Wrapped: StateDot sets `relative` itself, and `cn` does not merge a second position class away.
-                <span className="absolute -right-0.5 -bottom-0.5 inline-flex rounded-full ring-2 ring-bg">
-                  <StateDot tone={tone} />
-                </span>
-              )}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className={cn('line-clamp-2 text-md [overflow-wrap:anywhere]', data?.unseen ? 'font-semibold text-text' : closed || stopped ? 'text-muted' : 'text-text')}>{title}</span>
-              <span className="line-clamp-2 text-xs text-subtle [overflow-wrap:anywhere]">
-                {accountName && (
-                  <>
-                    <span className="font-medium" style={accountTint ? { color: accountTint } : undefined}>
-                      {accountName}
-                    </span>
-                    {' · '}
-                  </>
-                )}
-                {folderName(cwd)} · <span className={cn(level && STATUS_TEXT[level])}>{closed ? t('groups.reopen') : status}</span>
-              </span>
-            </span>
-            {level && <StatusGlyph level={level} label={t(LEVEL_LABEL[level])} className="[&_svg]:size-4" />}
-          </button>
-          {subagents.length > 0 && (
-            <button
-              type="button"
-              data-testid="subagents-toggle"
-              aria-expanded={subagentsOpen}
-              aria-label={tn(subagentsOpen ? 'sidebar.subagents.hide' : 'sidebar.subagents.show', subagents.length)}
-              onClick={() => toggleSubagents(member.key)}
-              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-0.5 rounded-lg px-1.5 text-xs text-subtle tabular-nums active:bg-surface-hover"
-            >
-              <ChevronRight className={cn('size-3.5 transition-transform', subagentsOpen && 'rotate-90')} aria-hidden />
-              <Bot className="size-3.5" aria-hidden />
-              {subagents.length}
-            </button>
-          )}
-          {data && (
-            <IconButton aria-label={t('web.home.closeSession', { name: title })} onClick={() => setClosing(data.view.id)} className="mr-1 text-subtle">
-              <X className="size-4" aria-hidden />
-            </IconButton>
-          )}
-        </div>
-        {data && subagentsOpen && subagents.length > 0 && (
-          <ul aria-label={tn('sidebar.subagents.list', subagents.length, { name: title })}>
-            {subagents.map((s) => (
-              <SubagentRow key={s.id} sessionId={data.view.id} subagent={s} depth={depth} />
-            ))}
-          </ul>
-        )}
-      </li>
-    )
-  }
-
-  const groupItem = (row: GroupRow<ListedSession>): ReactNode => {
-    const all = subtreeMembers(row)
-    const summary = groupSummary(all)
-    // The desktop's collapsed state is the starting point; a tap here only changes the phone.
-    const collapsed = row.group.collapsed !== toggled.has(row.group.id)
-    const Icon = collapsed ? FolderClosed : FolderOpen
-    return (
-      <li key={`g:${row.group.id}`} data-testid="group">
-        <button
-          type="button"
-          aria-expanded={!collapsed}
-          onClick={() => toggle(row.group.id)}
-          className="flex h-11 w-full items-center gap-2 pr-4 text-left text-muted active:bg-surface-hover"
-          style={{ paddingLeft: 12 + row.depth * 14 }}
-        >
-          <ChevronRight className={cn('size-4 shrink-0 text-subtle transition-transform', !collapsed && 'rotate-90')} aria-hidden />
-          <Icon className="size-4 shrink-0 text-subtle" aria-hidden />
-          <span className="min-w-0 flex-1 truncate text-md font-medium">{row.group.name}</span>
-          {summary.count > 0 && <Badge tone={summary.level && summary.level !== 'working' ? LEVEL_TONE[summary.level] : 'accent'}>{summary.count}</Badge>}
-          {summary.level && <StateDot tone={LEVEL_TONE[summary.level]} pulse={summary.level === 'working'} />}
-        </button>
-        {!collapsed && (row.children.length > 0 || row.members.length > 0) && (
-          <ul className="relative pb-1">
-            {/* The guide line the desktop draws down an open group, under its chevron. */}
-            <span aria-hidden className="absolute inset-y-0 w-px bg-border" style={{ left: 19 + row.depth * 14 }} />
-            {row.children.map(groupItem)}
-            {row.members.map((m) => sessionItem(m.member, m.session, row.depth + 1))}
-          </ul>
-        )}
-      </li>
-    )
-  }
-
+  const [profileId, setProfileId] = useProfileId(config)
+  const blocks = visibleBlocks(capabilities)
+  const has = (b: (typeof blocks)[number]) => blocks.includes(b)
+  // A hook is called either way; its profile is null when the block is left out, so nothing is asked.
+  const health = useHealthView(has('environments') ? profileId : null)
+  const alerts = useMetricAlerts(has('alerts') ? profileId : null)
+  const date = formatDate(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })
+  const subtitle = [date.charAt(0).toUpperCase() + date.slice(1), status.desktop?.name].filter(Boolean).join(' · ')
   return (
     <Screen>
       <Header
-        title={t('web.home.title')}
-        subtitle={status.desktops.length > 1 ? <DesktopPicker /> : status.state === 'online' ? t('web.state.online', { desktop }) : t('web.home.offlineCache')}
+        title={t('web.homeView.title')}
+        subtitle={subtitle}
         right={
-          <>
-            <IconButton aria-label={t('web.history.open')} onClick={() => navigate({ screen: 'history' })} data-testid="web-history-open">
-              <Search className="size-5" aria-hidden />
-            </IconButton>
-            <button type="button" onClick={() => navigate({ screen: 'new' })} className="flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-accent pr-4 pl-3 text-sm font-semibold text-accent-fg active:opacity-90" data-testid="web-new-session">
-              <Plus className="size-4" aria-hidden />
-              {t('web.home.new')}
-            </button>
-          </>
+          <div className="flex items-center gap-1">
+            <ProfilePicker config={config} value={profileId} onChange={setProfileId} />
+            {capabilities.includes('sessions') && (
+              <IconButton aria-label={t('web.homeView.newSession')} onClick={() => navigate({ screen: 'new' })} className="text-accent" data-testid="home-new">
+                <Plus className="size-6" aria-hidden />
+              </IconButton>
+            )}
+          </div>
         }
       />
-      <Body>
-        <span ref={probe} hidden />
-        {reopenError && <p className="mx-4 mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{reopenError}</p>}
-        {rows.length === 0 ? (
-          <Empty title={t('web.home.empty', { desktop })} hint={t('web.home.emptyHint')} />
+      <Body className="pb-6">
+        {blocks.length === 0 ? (
+          <Empty title={t('web.homeView.empty')} hint={t('web.homeView.emptyHint')} />
         ) : (
-          <ul className="py-1">{rows.map((row) => (row.type === 'session' ? sessionItem(memberOf(row.session), row.session, 0) : groupItem(row)))}</ul>
+          <>
+            {has('environments') && <EnvironmentsStrip health={health} />}
+            {has('needs') && <NeedsBlock />}
+            {has('alerts') && <AlertsBlock alerts={alerts} />}
+            {has('meetings') && <MeetingsBlock profileId={profileId} />}
+            {has('milestones') && <MilestonesBlock profileId={profileId} />}
+          </>
         )}
       </Body>
     </Screen>

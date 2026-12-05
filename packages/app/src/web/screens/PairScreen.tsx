@@ -65,7 +65,7 @@ export function PairScreen({ defaultName }: { defaultName: string }) {
   useEffect(() => {
     if (route.screen !== 'pair' || !location.hash.startsWith('#pair=')) return
     const ok = client.openPairingLink(location.href)
-    navigate({ screen: 'home' }, true)
+    navigate({ screen: 'start' }, true)
     if (!ok) setLinkError(t(LINK_ERROR[client.status().error ?? ''] ?? 'web.pair.invalid'))
   }, [client, t, route])
 

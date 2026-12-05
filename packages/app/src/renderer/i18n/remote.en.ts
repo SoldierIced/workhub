@@ -48,7 +48,7 @@ export const remoteEn = {
   'remote.capability.automations': 'Automations',
   'remote.capability.automationsHint': 'See, run and stop automations. Lets the device run code on this computer through the agents, unattended',
   'remote.capability.health': 'Health and alerts',
-  'remote.capability.healthHint': 'Health, flow maps, metric alerts and their limits',
+  'remote.capability.healthHint': 'The environments\' state, metric alerts and metric views, read only; never people or flow maps',
   'remote.capability.plan': 'Plan',
   'remote.capability.planHint': 'Today\'s meetings, the inbox, tasks and milestones; never the calendars\' addresses',
   'remote.platform.ios': 'iPhone',

@@ -13,6 +13,10 @@ import { remoteHistorySearch } from './history'
 import { readAutomationId, remoteAutomations } from './automations'
 import type { AutomationsSnapshot } from '../../shared/chat-api'
 import { historySearchOptions } from '../history'
+import { remoteHealthView, remoteMetricAlerts, remoteMetricsView } from './health'
+import type { HealthView } from '../../shared/health-api'
+import type { MetricAlertsView } from '../../shared/metric-alerts-api'
+import type { MetricsView } from '../../shared/metrics-api'
 
 /** See `RemoteHubDeps.startMode`. `permissionModes`: the modes are permission presets, not personas. */
 export interface RemoteStartMode {
@@ -320,6 +324,16 @@ export class RemoteHub {
         return [args[0], await this.checkedStart(args[1]), ...args.slice(2)]
       case 'history:search':
         return this.checkedHistorySearch(args[0], args[1])
+      // A profile id and nothing else: a device never forces a read of the cluster or the sources.
+      case 'health:get':
+        return [checkedProfileId(args[0], true)]
+      case 'metrics:view':
+      case 'metricAlerts:list':
+      case 'boards:list':
+        return [checkedProfileId(args[0], false)]
+      // A board is read by its profile and key, nothing more (the handler answers only while the profile has boards on).
+      case 'boards:get':
+        return [checkedProfileId(args[0], false), checkedProfileId(args[1], false)]
       case 'automations:runNow':
         return [await this.checkedRunnable(args[0], entry)]
       case 'automations:stop':
@@ -426,6 +440,13 @@ function pagedCall(channel: string, args: unknown[]): { sourceArgs: unknown[]; p
     if (err instanceof PageRequestError) throw new RemoteRefused(err.message)
     throw err
   }
+}
+
+/** A profile id as a device sends it: text of a sane length, or null (the active profile) where the handler takes one. */
+function checkedProfileId(value: unknown, nullable: boolean): string | null {
+  if ((value === null || value === undefined) && nullable) return null
+  if (typeof value !== 'string' || value === '' || value.length > 500) throw new RemoteRefused('the profile is not valid')
+  return value
 }
 
 function checkedAutomationId(value: unknown): string {
@@ -579,6 +600,9 @@ function redactResult(channel: string, result: unknown, firstPrompt?: (sessionId
   if (channel === 'config:effectiveAgents' && Array.isArray(result)) return (result as EffectiveAgent[]).map(remoteEffectiveAgent)
   if (channel === 'sessions:subagent' && result && typeof result === 'object') return remoteSubagent(result as SubagentConversation)
   if (channel === 'history:search' && result && typeof result === 'object') return remoteHistorySearch(result as HistorySearchResult)
+  if (channel === 'health:get') return remoteHealthView(result as HealthView)
+  if (channel === 'metrics:view') return remoteMetricsView(result as MetricsView)
+  if (channel === 'metricAlerts:list') return remoteMetricAlerts(result as MetricAlertsView)
   // The answer carries the whole config (connections, agents): the device learns only whether it worked.
   if (channel === 'automations:setEnabled') return { ok: (result as { ok?: unknown } | null)?.ok === true }
   return result

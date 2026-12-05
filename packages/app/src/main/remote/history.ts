@@ -1,5 +1,6 @@
 import { cutSnippet, type HistoryMessage } from '@workhub/core'
 import type { HistoryMatch, HistorySearchResult } from '../../shared/api'
+import type { ChatJournal } from '../../shared/chat-journal'
 import type { RemoteHistoryPage } from '../../shared/remote-api'
 
 /** One page of a session's conversation stays well under the relay's frame once sealed. */
@@ -14,6 +15,56 @@ export type HistoryPage = RemoteHistoryPage
 
 const sizeOf = (value: unknown): number => Buffer.byteLength(JSON.stringify(value))
 const cut = (text: string): string => (text.length > TEXT_MAX_CHARS ? `${text.slice(0, TEXT_MAX_CHARS)}…` : text)
+
+/**
+ * A session's conversation as main's chat journal holds it, for an agent that stores none of its own:
+ * prompts become user messages, the chunks of a reply one agent message, tool calls tool messages (a later
+ * event of the same call updates it), a cancelled turn an interrupted one. A replay replaces what came
+ * before it. Thoughts and the rest of the events are not part of the conversation.
+ */
+export function journalMessages(journal: Pick<ChatJournal, 'entries'>): HistoryMessage[] {
+  let out: HistoryMessage[] = []
+  const add = (m: HistoryMessage, at: number) => void out.push({ ...m, at })
+  for (const entry of journal.entries) {
+    switch (entry.kind) {
+      case 'replay':
+        out = [...entry.messages]
+        break
+      case 'prompt':
+        add({ kind: 'user', text: entry.text }, entry.at)
+        break
+      case 'turnEnd':
+        if (entry.stopReason === 'cancelled') add({ kind: 'interrupted' }, entry.at)
+        break
+      case 'event': {
+        const e = entry.event
+        if (e.type === 'message' && e.role === 'agent') {
+          const last = out[out.length - 1]
+          if (last?.kind === 'agent') out[out.length - 1] = { ...last, text: last.text + e.text }
+          else add({ kind: 'agent', text: e.text }, entry.at)
+        } else if (e.type === 'tool') {
+          const i = out.findIndex((m) => m.kind === 'tool' && m.id === e.toolCallId)
+          const known = i >= 0 ? (out[i] as Extract<HistoryMessage, { kind: 'tool' }>) : undefined
+          const failed = e.status === 'failed' ? true : known?.failed
+          const tool: HistoryMessage = {
+            kind: 'tool',
+            id: e.toolCallId,
+            title: e.title ?? known?.title ?? e.kind ?? '',
+            ...((e.detail ?? known?.detail) !== undefined ? { detail: (e.detail ?? known?.detail)! } : {}),
+            ...(failed ? { failed } : {}),
+            ...((e.view ?? known?.view) ? { view: (e.view ?? known?.view)! } : {}),
+            ...((e.result ?? known?.result) ? { result: (e.result ?? known?.result)! } : {}),
+            ...(known?.at !== undefined ? { at: known.at } : { at: entry.at })
+          }
+          if (i >= 0) out[i] = tool
+          else out.push(tool)
+        }
+        break
+      }
+    }
+  }
+  return out
+}
 
 /** A message as the phone needs it: no image bytes, and nothing so large it crowds out the rest of the page. */
 export function slimMessage(m: HistoryMessage): HistoryMessage {

@@ -160,15 +160,22 @@ The phone opens the relay's address in its browser: the relay serves the phone a
    with the text around each match, a page at a time (*Show more*); an empty result says which
    profile's folders were searched; they open on the computer, not
    on the phone. The search runs again when the computer comes back online.
-4. **Pull requests and alerts.** The same lists the desktop shows for the profile you pick; a tap
-   opens the pull request or the alert's link in the phone's browser. Both lists of pull requests
-   show at once with how many each holds; a long one comes a page at a time, with *Show more*
+4. **Pull requests, Health and alerts.** Pull requests shows the same lists the desktop shows for
+   the profile you pick; a tap opens the pull request in the phone's browser. Both lists of pull
+   requests show at once with how many each holds; a long one comes a page at a time, with *Show more*
    under it (it waits while the desktop is unreachable). A row gives the title on up to two lines,
    then its state in words (*CI failing*, *Changes requested*, *Awaiting review*, *Approved*...)
-   in the phone's language, the repository and number, the ticket key and the author. An alert's
-   severity (*High*, *Medium*, *Low*) is in the phone's language too. An empty list says where its
-   content comes from.
-5. **Plan.** With the *Plan* capability, it always opens on *Today*, as the desktop does: today's
+   in the phone's language, the repository and number, the ticket key and the author. With the
+   *Health* capability, **Health** reads the computer's Health, only to look: the state of each
+   environment and why, the metric alerts (severity in the phone's language), and the views of the
+   profile's metrics file with each metric's last 90 days, its goal and its typical day, and the
+   view's summary sentence as the desktop writes it (its funnel's reasons stay on the computer).
+   Resolving, pinning or snoozing an alert, refreshing, people, log sources and flow maps stay on
+   the computer. The computer must be on a version that sends Health to the phone; an older one says
+   so. An empty list says where its content comes from. More in [Health on the phone](remote-health.md).
+5. **Plan.** With the *Plan* capability, it always opens on *Today*, as the desktop does. The title
+   reads *Plan · Today ▾*: a tap on it lists the four parts with how much each holds (today's
+   meetings, items to review, tasks due today, milestones at risk) and switches between them. *Today*: today's
    and tomorrow's meetings (join the call, prepare or open the brief; a meeting that is over says
    *Ended*), the inbox waiting for a decision (approve, keep or discard; agents' milestone
    proposals too), the tasks you took on (done with a tap, or open one to edit it or add a note),
@@ -186,7 +193,20 @@ The phone opens the relay's address in its browser: the relay serves the phone a
    tracker. The query itself is behind *Show the tracker query*. *+* adds a pending item, from
    *Today*, *Inbox* and *Tasks*. An item's text keeps its lines.
    The calendars' addresses and the Plan settings stay on the desktop.
-6. **Automations.** With the *Automations* capability, an *Automations* entry in Settings opens the list of the computer's automations (it has no tab of its own): name,
+   **Swipe on rows.** Rows have no buttons. Swipe a row to the left for its other actions (an inbox
+   item: *Local task*, *Discard*; a session: *Close*) and to the right for the main one (*Create
+   ticket* or *Record*, *Done*, *Reopen*, *Run now* or *Stop*, *Apply* a milestone proposal); a tap on
+   the revealed action does it, and a tap anywhere else closes the row. A line above the list explains
+   it until you have used a swipe once (the phone remembers). *Discard* and *Reject* leave the list at
+   once and a bar at the foot offers *Undo* for five seconds before anything is sent to the computer;
+   *Create ticket* and *Close session* still ask first. A task's *Done* is also the circle at the left
+   of its row. With a keyboard or a screen reader, moving to an action (Tab, or the screen reader's
+   next item) slides its row open, and an inbox item's own screen has the same actions as buttons.
+   The numbers over the bottom bar are the open questions over *Sessions* and the high alerts over *Health*.
+   Everything the Plan and lists screens show is in the phone's language (criticality *Alta*,
+   *Media*..., the *Bandeja*, short dates such as *7 dic*), and *Pull requests* lists the ones waiting
+   for your review first.
+6. **Automations.** With the *Automations* capability, *Automations* (in *More* unless you pinned it to the bottom bar) opens the list of the computer's automations: name,
    state (off, idle, waiting, paused, failing, running), the last run with how it ended, and when it
    runs next. *Run now* starts one that is on (it counts against the same budget of new agent runs per
    minute as starting a session from the phone), *Stop* ends a run in progress, and the switch turns an automation off.
@@ -205,8 +225,15 @@ The phone opens the relay's address in its browser: the relay serves the phone a
 8. **Phone settings.** Settings opens with Notifications and Appearance. Language, theme and text size
    are the phone's own (the bottom bar and the screens hold at the largest text size and in Spanish);
    the profile the lists open with is remembered per phone. On the lists that depend on a profile, a
-   chip with the profile's colour and name opens a sheet to pick another. The bottom bar has five
-   tabs: Sessions, PRs, Plan, Alerts and Settings. A notification that arrives while the app is open
+   chip with the profile's colour and name opens a sheet to pick another. The bottom bar holds four
+   screens you choose and *More*: at first Home, Sessions, Health and Plan; *More* lists the rest
+   (Pull requests, Automations, History) and then Settings, always last. *More → Edit tabs* arranges
+   the bar: drag a row by its handle (or focus the handle and use the arrow keys) to order it, and
+   the pin moves a screen between the bar and *More* (the bar holds four). The order is saved on
+   the phone, not on the computer, and the app opens on the first screen of the bar. Screens the
+   computer did not allow are left out. Home is a summary of the other screens; its blocks follow
+   the capabilities the phone has ([Home on the phone](remote-home.md)). The screens of a session (its
+   chat, its changes, a sub-agent) have no bottom bar ([A session on the phone](remote-session.md)). A notification that arrives while the app is open
    shows briefly under the header (swipe it away, or tap to open it), and does not show for the
    session you already have open.
 9. **Without network.** The phone keeps the last answer to each list and the latest messages of

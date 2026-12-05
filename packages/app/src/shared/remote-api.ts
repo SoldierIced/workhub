@@ -96,9 +96,10 @@ export interface RemoteHistoryPage {
 /**
  * What the desktop says it understands when a device connects (`ready.features`). A phone asks for
  * paged lists or session activity only when the desktop names the feature; an older desktop gets
- * the calls it always had.
+ * the calls it always had. `healthData`: `health:get` and `metrics:view` answer a device with the
+ * Health capability (read only; see main/remote/health.ts).
  */
-export const REMOTE_FEATURES = { away: 'away', paging: 'paging', activity: 'activity', automations: 'automations', changes: 'changes' } as const
+export const REMOTE_FEATURES = { away: 'away', paging: 'paging', activity: 'activity', automations: 'automations', changes: 'changes', healthData: 'healthData', boards: 'boards' } as const
 
 /** A page of a long list a device asks for (`remote:sessions`, `remote:pullRequests`, `remote:automations`, `remote:automationRuns`). */
 export interface RemotePageRequest {

@@ -216,7 +216,7 @@ describe('RemoteHub', () => {
 
   it('sends a generic message for handler errors and logs the real one', async () => {
     const { hub, log } = setup()
-    const err = await hub.invoke('phone', 'metricAlerts:list', []).catch((e: unknown) => e)
+    const err = await hub.invoke('phone', 'metricAlerts:list', ['work']).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(RemoteRefused)
     expect((err as Error).message).toBe(REMOTE_GENERIC_ERROR)
     expect((err as Error).message).not.toContain('/home')
