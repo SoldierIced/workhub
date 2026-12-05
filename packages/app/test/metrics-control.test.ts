@@ -257,7 +257,8 @@ describe('the metrics file as journal fields', () => {
 describe('the workhub-metrics skill', () => {
   it('its example is a valid change of an empty file', async () => {
     const { readFileSync } = await import('node:fs')
-    const text = readFileSync(new URL('../../../skills/workhub-metrics/SKILL.md', import.meta.url), 'utf8')
+    // A Windows checkout may have CRLF line ends.
+    const text = readFileSync(new URL('../../../skills/workhub-metrics/SKILL.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
     expect(text).toMatch(/^---\nname: workhub-metrics\ndescription: .+Trigger: /)
     const example = /## Example\n\n```json\n([\s\S]+?)\n```/.exec(text)![1]!
     const { call, stored } = setup()

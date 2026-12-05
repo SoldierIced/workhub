@@ -18,7 +18,7 @@ import {
   type SegmentDays,
   type UserSourceSpec
 } from '@workhub/core'
-import { basicAuth, isRecord, metricRequest, type MetricHttpOptions } from '../shared/metric-http'
+import { basicAuth, isRecord, metricRequest, trimTrailingSlashes, type MetricHttpOptions } from '../shared/metric-http'
 
 export interface MixpanelMetricOptions extends MetricHttpOptions {
   /** `https://mixpanel.com`, or the EU (`https://eu.mixpanel.com`) or India (`https://in.mixpanel.com`) host. */
@@ -149,7 +149,7 @@ export class MixpanelMetricProvider implements MetricProvider {
   private readonly header: string
 
   constructor(private readonly options: MixpanelMetricOptions) {
-    this.base = options.baseUrl.trim().replace(/\/+$/, '')
+    this.base = trimTrailingSlashes(options.baseUrl.trim())
     this.header = basicAuth(options.username, options.secret)
   }
 
