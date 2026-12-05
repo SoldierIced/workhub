@@ -4,6 +4,13 @@ All notable changes to Workhub 2 are listed here. Entries from 2.0.0-alpha.2 on 
 [release-please](https://github.com/googleapis/release-please) from the Conventional Commits on
 `main`; see the release process in [CONTRIBUTING.md](CONTRIBUTING.md#releases).
 
+## [2.0.0-alpha.50](https://github.com/SoldierIced/workhub/compare/v2.0.0-alpha.49...v2.0.0-alpha.50) (2026-12-05)
+
+
+### Features
+
+* **remote:** Health, metrics and a calmer phone app ([7343364](https://github.com/SoldierIced/workhub/commit/73433640a5dff7452924f1983c74eab721347445))
+
 ## [2.0.0-alpha.49](https://github.com/SoldierIced/workhub/compare/v2.0.0-alpha.48...v2.0.0-alpha.49) (2026-12-05)
 
 
