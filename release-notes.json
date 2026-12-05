@@ -1,6 +1,100 @@
 {
   "releases": [
     {
+      "version": "2.0.0-alpha.49",
+      "date": "2026-12-04",
+      "items": [
+        {
+          "kind": "new",
+          "title": {
+            "en": "Daily metrics in Health",
+            "es": "Métricas diarias en Salud"
+          },
+          "body": {
+            "en": "Connect your product analytics, campaign tool or log counts and see each metric's day, its goal, a typical day and a plain summary, with a chart that opens beside the list.",
+            "es": "Conecta tu analítica de producto, tu herramienta de campañas o conteos de logs y ve el día de cada métrica, su objetivo, un día típico y un resumen claro, con un gráfico que se abre al costado."
+          }
+        },
+        {
+          "kind": "improved",
+          "title": {
+            "en": "A cleaner, calmer app",
+            "es": "Una app más ordenada"
+          },
+          "body": {
+            "en": "Every screen has the same header, Home starts with what needs you, and items in Plan and Health open in a panel beside the list. Separate windows have one bar and close with Esc.",
+            "es": "Todas las pantallas tienen el mismo encabezado, Inicio empieza por lo que te necesita y los elementos de Plan y Salud se abren en un panel al costado. Las ventanas aparte tienen una sola barra y se cierran con Esc."
+          }
+        },
+        {
+          "kind": "new",
+          "title": {
+            "en": "Choose the screens in the top bar and their order",
+            "es": "Elige las pantallas de la barra superior y su orden"
+          },
+          "body": {
+            "en": "More → Customize the bar lets you switch screens on or off and drag them into place; ⌘2 to ⌘9 follow your order. More is always in the bar.",
+            "es": "Más → Personalizar la barra te deja prender o apagar pantallas y arrastrarlas a su lugar; ⌘2 a ⌘9 siguen tu orden. Más está siempre en la barra."
+          }
+        },
+        {
+          "kind": "improved",
+          "title": {
+            "en": "Search finds what you mean and takes you there",
+            "es": "La búsqueda encuentra lo que buscas y te lleva ahí"
+          },
+          "body": {
+            "en": "⌘K finds screens in English or Spanish, the exact setting, pull requests, tickets, flow maps, Plan items, automations, past sessions and your messages, and opens each one.",
+            "es": "⌘K encuentra pantallas en inglés o en español, el ajuste exacto, pull requests, tickets, mapas de flujo, elementos de Plan, automatizaciones, sesiones pasadas y tus mensajes, y abre cada uno."
+          }
+        },
+        {
+          "kind": "new",
+          "title": {
+            "en": "Find text in a conversation",
+            "es": "Busca texto en una conversación"
+          },
+          "body": {
+            "en": "The search button in the session bar, or ⌘F, finds a prompt or an answer in the chat and steps through every match.",
+            "es": "El botón de búsqueda en la barra de la sesión, o ⌘F, encuentra un prompt o una respuesta en el chat y recorre cada coincidencia."
+          }
+        },
+        {
+          "kind": "fixed",
+          "title": {
+            "en": "A stopped session you open is ready for a prompt",
+            "es": "Una sesión detenida que abres queda lista para escribir"
+          },
+          "body": {
+            "en": "Opening a stopped session from search, Home, Plan, Slack or a notification starts it again, as a click in the sidebar does.",
+            "es": "Abrir una sesión detenida desde la búsqueda, Inicio, Plan, Slack o una notificación la vuelve a arrancar, como un clic en la barra lateral."
+          }
+        },
+        {
+          "kind": "improved",
+          "title": {
+            "en": "Review window: see which chat it is and go to it",
+            "es": "Revisión de cambios: ves de qué chat es y puedes ir a él"
+          },
+          "body": {
+            "en": "The Review changes window names the chat it belongs to and has Go to chat.",
+            "es": "La ventana Revisión de cambios dice a qué chat pertenece y tiene Ir al chat."
+          }
+        },
+        {
+          "kind": "fixed",
+          "title": {
+            "en": "Usage counts all the work of a project",
+            "es": "Uso cuenta todo el trabajo de un proyecto"
+          },
+          "body": {
+            "en": "Work a session did outside the folder it started in now counts for its project in Usage and reports.",
+            "es": "El trabajo que una sesión hizo fuera de la carpeta donde arrancó ahora cuenta para su proyecto en Uso y reportes."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.0.0-alpha.48",
       "date": "2026-11-30",
       "items": [
