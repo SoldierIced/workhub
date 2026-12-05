@@ -4,6 +4,24 @@ All notable changes to Workhub 2 are listed here. Entries from 2.0.0-alpha.2 on 
 [release-please](https://github.com/googleapis/release-please) from the Conventional Commits on
 `main`; see the release process in [CONTRIBUTING.md](CONTRIBUTING.md#releases).
 
+## [2.0.0-alpha.49](https://github.com/SoldierIced/workhub/compare/v2.0.0-alpha.48...v2.0.0-alpha.49) (2026-12-05)
+
+
+### Features
+
+* **app:** a calmer layout, a top bar you arrange and search that finds anything ([30b9f74](https://github.com/SoldierIced/workhub/commit/30b9f745f24cca8c02802162bb052501a380d02f))
+* **app:** name the chat and add Go to chat in the review window ([f68390f](https://github.com/SoldierIced/workhub/commit/f68390f8458fb5f93c3e6d0737a72cae14f8c89a))
+* **health:** metrics from product analytics, campaigns and logs ([c5a8f19](https://github.com/SoldierIced/workhub/commit/c5a8f19cb0db6ca2c5715b4cc553aceb3ff953ef))
+
+
+### Bug Fixes
+
+* **flow-maps:** raise description and note limit to 2000 characters ([a4c1d19](https://github.com/SoldierIced/workhub/commit/a4c1d193f9d3f3df7ea6bbd9150832f55767756d))
+* **health:** give the summary's numbers for the day it names ([b4f62f5](https://github.com/SoldierIced/workhub/commit/b4f62f57057e5d16ad3aaba98924b6090bc13fc4))
+* **health:** trim metric source addresses in linear time ([a993ce4](https://github.com/SoldierIced/workhub/commit/a993ce4f3c46a75e03e9c01ee5c9c34e8f37f46b))
+* **skills:** keep the cooking board's history, tokens and review rounds ([1993ca4](https://github.com/SoldierIced/workhub/commit/1993ca401624450ec1c858dc823348e70f777dab))
+* **usage:** count work outside a session's start folder for its project ([8907542](https://github.com/SoldierIced/workhub/commit/890754266e204efc2099e2a18c7db62b2fe64514))
+
 ## [2.0.0-alpha.48](https://github.com/SoldierIced/workhub/compare/v2.0.0-alpha.47...v2.0.0-alpha.48) (2026-11-30)
 
 
