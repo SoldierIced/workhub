@@ -8,6 +8,8 @@ environment health around each task. Agents declare their capabilities and the U
 each one supports. Nothing personal or company-specific is in the code: every connection, profile
 and account is configuration loaded at runtime.
 
+<p align="center"><img src="docs/images/readme/tour.gif" alt="A short tour of Workhub in the dark theme, on demo data: the Home screen with pull requests waiting for review, meetings, alerts and milestones at risk; a session where a prompt is typed in the composer and the agent answers, then a live board with stages and a graph of a lead agent, two builders and a reviewer; Health, Metrics with cards of daily numbers and the Sign-ups metric open in a side sheet with its 30-day chart; the command palette finding Health screens and settings; and the Pull requests screen with a pull request open" width="880"></p>
+
 Status: alpha (see [Releases](https://github.com/SoldierIced/workhub/releases) and
 [CHANGELOG.md](CHANGELOG.md) for the current version). macOS is the only platform tested so far;
 Windows and Linux installers are built by CI and untested. See [PLAN.md](PLAN.md) for the scope and the
@@ -50,6 +52,8 @@ Then follow [Getting started](docs/user-guide/getting-started.md).
 - Run Claude Code (native Agent SDK adapter, or over ACP), Codex, Kiro, OpenCode and Gemini CLI
   (ACP), or any CLI in a PTY. Each session switches between **App** (chat), **Terminal** (the
   agent's own TUI, same conversation) and **Shell** (a shell in the session folder).
+
+  <img src="docs/images/readme/sessions.png" alt="A session in the Sessions screen: three prompts and the agent's answers in the chat, the composer with the model and permission mode below it, the sidebar with the session list and folders, and the monitor on the right with Slack threads, tags, session time and activity" width="720">
 - Composer with the model and permission mode under the input, a queue (type while the agent
   works), pasted images, file mentions with `@`, earlier prompts with ↑, a timestamp on every
   message, rename, detach a session into its own window, reopen the sessions that were open at
@@ -70,11 +74,15 @@ Then follow [Getting started](docs/user-guide/getting-started.md).
 - Terminal scrollback of 10,000 lines by default (up to 100,000).
 - **History** search over past sessions, and **Usage and reports**: how many tokens, dollars and
   how much time went into each project, filtered and grouped, with CSV export.
+
+  <img src="docs/images/readme/usage.png" alt="The Usage and reports screen: period, group and measure controls, cards with fresh tokens, cost at list prices, agent time and sessions, a stacked bar chart of tokens per day by project, and the share of each project" width="720">
 - **Workhub Remote**: a phone app (a web app served by a relay) to see and drive the sessions
   running on your desktop, end-to-end encrypted. Pairing ends with a 6-digit code the phone shows
   and you type on the desktop. The phone can also show a session's changes and its review loop,
   run or stop automations, and deny a permission request from its notification. See
   [Remote access](docs/user-guide/remote-access.md).
+
+  <p><img src="docs/images/readme/phone-home.png" alt="Workhub Remote on a phone, Home: environment states, what needs you, two high alerts, the next meetings with Join buttons and milestones at risk, with a bottom bar of Home, Sessions, Health, Plan and More" width="240"> <img src="docs/images/readme/phone-health.png" alt="Workhub Remote on a phone, Health: three environments (Develop degraded, Staging blind, Production healthy), the two high alerts with small trend lines, and the Onboarding metrics with their latest values" width="240"> <img src="docs/images/readme/phone-metric.png" alt="Workhub Remote on a phone, the Sign-ups metric: yesterday's value and change against a typical day, a 30-day chart with the goal band, the status, today so far and the last days" width="240"></p>
 
 **Accounts and usage**
 - Several accounts per agent (a Claude account is a config folder), per-profile agent order, and
@@ -104,6 +112,8 @@ Then follow [Getting started](docs/user-guide/getting-started.md).
 - **Pull requests** (GitHub through `gh`, GitLab through `glab`): list, PR window, review state, CI,
   Slack tab, create, merge, close with comment, notifications; send failing checks or review
   comments to the session that works on the pull request.
+
+  <img src="docs/images/readme/pull-requests.png" alt="The Pull requests screen: the list of pull requests to review with CI state, size, author and linked ticket, and the selected one open with its review state, Approve and Merge buttons and its conversation" width="720">
 - **Tickets**: Jira Cloud, Linear and GitHub Issues.
 - **Slack** (module): follows channels and threads through a Claude account's Slack connector,
   read-only; wakes the session that owns a thread (optionally only on replies from people you
@@ -117,12 +127,21 @@ Then follow [Getting started](docs/user-guide/getting-started.md).
   Daily numbers from **metric sources** (Mixpanel, MoEngage, Elasticsearch counts, ratios between
   them) feed it too: you name them in a metrics file per profile, Workhub keeps a local history
   and asks the sources little.
+
+  <img src="docs/images/readme/metrics.png" alt="Health, Metrics tab: eleven metric cards from app, backend and campaign sources, each with yesterday's value, its change against a typical day, a small chart of the last days and a status such as On track, Watch or Needs attention" width="720">
+- **Flow maps** (module): a diagram of one business flow across your services (lanes, calls, queues),
+  measured from the Health environment's APM data; a map is a JSON file you or an agent write. See
+  the [guide](docs/user-guide/flow-maps.md).
+
+  <img src="docs/images/readme/flow-maps.png" alt="The Flow maps screen: a Checkout map drawn as lanes for the app, the core services and the external parts, each service with its p95 time, the slow and failing ones outlined, and totals for the whole flow below" width="720">
 - **Plan** (module): today's and tomorrow's meetings from your calendars (private ICS address),
   reminders and reminder rules, meeting briefs prepared by an agent, and the people you meet;
   milestones with progress against time (typed, counted from a tracker query, or weighed from
   their pieces: tickets, local tasks and links); and an inbox
   where items from you, metric alerts and agents wait for approval before becoming tickets, local
   tasks or recorded decisions.
+
+  <img src="docs/images/readme/plan.png" alt="The Plan screen on the Milestones tab: milestones marked late, at risk and on track, each with a progress bar against the time gone, and one made of pieces (two tickets, a local task and a link)" width="720">
 - **Live boards** (module): follow a job done by several agents while it happens (stages, who asks
   whom, agents, decisions, a log) in a panel over the chat whose tool sends the board; see the
   [guide](docs/user-guide/live-boards.md).

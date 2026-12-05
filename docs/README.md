@@ -42,4 +42,4 @@ Something not working? See [Troubleshooting](troubleshooting.md).
 - [PLAN.md](../PLAN.md): the original scope and design record.
 - [SECURITY.md](../SECURITY.md): what is stored where, and how to report a vulnerability.
 
-The pages describe the app as it is in the source. Screenshots are not included yet.
+The pages describe the app as it is in the source. They have no screenshots yet; the [README](../README.md) shows the main screens ([how to take them again](../CONTRIBUTING.md#readme-pictures)).
