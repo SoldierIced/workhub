@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PullRequestItem } from '@workhub/core'
-import { defaultFilter, findItem, initials, installUrl, loginCommand, parsePrWindowHash, prWindowHash, relativeTime, STATUS_META } from '../src/renderer/lib/pullRequests'
+import { defaultFilter, findItem, initials, installUrl, loginCommand, parsePrWindowHash, prWindowHash, relativeTime, STATUS_META, keptSelection } from '../src/renderer/lib/pullRequests'
 import { translate } from '../src/renderer/i18n/translate'
 
 const item = (url: string): PullRequestItem => ({
@@ -64,5 +64,27 @@ describe('status copy', () => {
       expect(translate('en', meta.label)).not.toBe(meta.label)
       expect(translate('es', meta.label)).not.toBe(meta.label)
     }
+  })
+})
+
+describe('keptSelection: the PR the list keeps open', () => {
+  const rows = (...urls: string[]) => urls.map((url) => ({ pr: { url } }))
+
+  it('keeps the selected PR while it is listed, else opens the first', () => {
+    expect(keptSelection(rows('a', 'b'), 'b', 'mine', null)).toBeUndefined()
+    expect(keptSelection(rows('a', 'b'), 'gone', 'mine', null)).toBe('a')
+    expect(keptSelection(rows('a', 'b'), null, 'mine', null)).toBe('a')
+    expect(keptSelection([], null, 'mine', null)).toBeUndefined()
+  })
+
+  it('never replaces a PR asked for (the command palette, Home) while the old filter still shows', () => {
+    // First visit: the list still shows To review, the asked-for PR is under Mine.
+    expect(keptSelection(rows('r1', 'r2'), null, 'toReview', { url: 'm3', filter: 'mine' })).toBeUndefined()
+    // Next render: Mine shows, with it.
+    expect(keptSelection(rows('m1', 'm3'), 'm3', 'mine', { url: 'm3', filter: 'mine' })).toBeUndefined()
+  })
+
+  it('opens the asked-for PR when its filter is the one on view, even before its selection landed', () => {
+    expect(keptSelection(rows('r1', 'r2'), null, 'toReview', { url: 'r2', filter: 'toReview' })).toBe('r2')
   })
 })

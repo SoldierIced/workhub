@@ -48,3 +48,32 @@ export function stepMatch(index: number, count: number, step: 1 | -1): number {
   if (index < 0 || index >= count) return step === 1 ? 0 : count - 1
   return (index + step + count) % count
 }
+
+/**
+ * The index of the match a find request asked for: the one in that item (by id, then by the item's
+ * text when the id is gone, as in a reopened session's replay) at that occurrence; -1 when it is
+ * not there (yet: a replay may still be arriving).
+ */
+export function targetMatch(items: readonly ChatItem[], matches: readonly ChatMatch[], target: { itemId?: number; occurrence?: number; itemText?: string }): number {
+  const occurrence = target.occurrence ?? 0
+  const at = (itemId: number) => {
+    const ofItem = matches.filter((m) => m.itemId === itemId)
+    if (!ofItem.length) return -1
+    return matches.indexOf(ofItem[Math.min(occurrence, ofItem.length - 1)]!)
+  }
+  if (target.itemId !== undefined && items.some((i) => i.id === target.itemId)) {
+    const found = at(target.itemId)
+    if (found >= 0) return found
+  }
+  if (target.itemText !== undefined) {
+    // The latest item with that text: a prompt sent twice is most likely the recent one.
+    for (let i = items.length - 1; i >= 0; i--) {
+      const item = items[i]!
+      if (itemSearchText(item) === target.itemText) {
+        const found = at(item.id)
+        if (found >= 0) return found
+      }
+    }
+  }
+  return -1
+}

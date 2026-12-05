@@ -1,12 +1,11 @@
 import { AppWindow, Copy, FileQuestion, FileWarning, Folder, FolderOpen, Maximize2, Minus, Plus, Scan } from 'lucide-react'
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import type { FileContent, FileStamp } from '@shared/local-review-api'
-import { Button, IconButton, Spinner, TooltipProvider } from '../components/atoms'
-import { EmptyState } from '../components/molecules'
+import { Button, IconButton, Spinner, Tooltip, TooltipProvider } from '../components/atoms'
+import { EmptyState, useCloseOnEscape, WindowHeader } from '../components/molecules'
 import { I18nProvider, useI18n } from '../i18n/I18nProvider'
 import { cn } from '../lib/cn'
 import { fileName, formatBytes } from '../lib/localReview'
-import { usePlatform } from '../lib/platform'
 
 /** How often the viewer checks the file on disk: a stat per second is nothing. */
 const POLL_MS = 1_000
@@ -169,27 +168,29 @@ function Viewer({ path }: { path: string }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2">
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-md font-semibold">{fileName(path)}</h1>
-          {/* The folder gives way first so the file name at the end of the path always shows. */}
-          <div className="flex font-mono text-xs text-subtle" title={path}>
-            <span className="min-w-0 truncate">{path.slice(0, path.length - fileName(path).length)}</span>
-            <span className="shrink-0">{fileName(path)}</span>
-          </div>
-        </div>
-        {content?.kind === 'image' && (
+      {/* The file's name is the title; its folder fills the room up to the actions, giving way first. */}
+      <WindowHeader
+        title={fileName(path)}
+        testId="file-window-header"
+        actions={
           <>
-            <IconButton label={t('files.zoomOut')} icon={<Minus className="size-4" />} onClick={() => setZoom((z) => Math.max((z ?? 1) / 1.25, 0.05))} />
-            <IconButton label={t('files.zoomIn')} icon={<Plus className="size-4" />} onClick={() => setZoom((z) => Math.min((z ?? 1) * 1.25, 16))} />
-            <IconButton label={t('files.fit')} icon={<Scan className="size-4" />} disabled={zoom === null} onClick={() => setZoom(null)} />
-            <IconButton label={t('files.actualSize')} icon={<Maximize2 className="size-4" />} onClick={() => setZoom(1)} />
+            {content?.kind === 'image' && (
+              <>
+                <IconButton size="sm" label={t('files.zoomOut')} icon={<Minus className="size-4" />} onClick={() => setZoom((z) => Math.max((z ?? 1) / 1.25, 0.05))} />
+                <IconButton size="sm" label={t('files.zoomIn')} icon={<Plus className="size-4" />} onClick={() => setZoom((z) => Math.min((z ?? 1) * 1.25, 16))} />
+                <IconButton size="sm" label={t('files.fit')} icon={<Scan className="size-4" />} disabled={zoom === null} onClick={() => setZoom(null)} />
+                <IconButton size="sm" label={t('files.actualSize')} icon={<Maximize2 className="size-4" />} onClick={() => setZoom(1)} />
+                <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+              </>
+            )}
+            <IconButton size="sm" label={t('files.copyPath')} icon={<Copy className="size-4" />} onClick={() => window.hub.files.copyPath(path)} />
+            <IconButton size="sm" label={t('files.reveal')} icon={<FolderOpen className="size-4" />} disabled={!exists} onClick={reveal} />
+            <IconButton size="sm" label={t('files.openDefault')} icon={<AppWindow className="size-4" />} disabled={!exists} onClick={openDefault} />
           </>
-        )}
-        <IconButton label={t('files.copyPath')} icon={<Copy className="size-4" />} onClick={() => window.hub.files.copyPath(path)} />
-        <IconButton label={t('files.reveal')} icon={<FolderOpen className="size-4" />} disabled={!exists} onClick={reveal} />
-        <IconButton label={t('files.openDefault')} icon={<AppWindow className="size-4" />} disabled={!exists} onClick={openDefault} />
-      </header>
+        }
+      >
+        <FolderPath path={path} />
+      </WindowHeader>
       <div className="flex min-h-0 flex-1 flex-col">{body}</div>
       {footer.length > 0 && (
         <footer className="flex shrink-0 items-center gap-3 border-t border-border px-4 py-1 text-xs text-muted tabular-nums">
@@ -203,14 +204,26 @@ function Viewer({ path }: { path: string }) {
   )
 }
 
+/** The file's folder, cut from the left so its end shows; the whole path in the tooltip. */
+export function FolderPath({ path }: { path: string }) {
+  const folder = path.slice(0, path.length - fileName(path).length)
+  return (
+    <Tooltip content={<span className="font-mono text-xs break-all">{path}</span>} className="max-w-md">
+      {/* Not a drag handle, or the bar would swallow the hover that shows the whole path. */}
+      <span className="min-w-0 truncate font-mono text-xs text-subtle [direction:rtl]" style={{ WebkitAppRegion: 'no-drag' } as CSSProperties} data-testid="file-window-folder">
+        <bdi>{folder}</bdi>
+      </span>
+    </Tooltip>
+  )
+}
+
 /** The file viewer window (`#file?path=…`): one file, read-only, following its changes on disk. */
 export function FileViewerWindow({ path }: { path: string }) {
-  const platform = usePlatform()
+  useCloseOnEscape(() => window.close())
   return (
     <I18nProvider>
       <TooltipProvider>
         <div className="flex h-full flex-col bg-bg">
-          <div className={cn('drag-region h-10 shrink-0', platform === 'mac' ? 'pl-20' : 'pr-36')} />
           <main className="min-h-0 flex-1">
             <Viewer path={path} />
           </main>

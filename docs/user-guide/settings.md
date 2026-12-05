@@ -18,7 +18,13 @@ The navigation on the left has eight entries in three groups: what holds for the
 app**), what each profile has (**Per profile**), and **Advanced**. Everything outside **Profiles**
 applies to the whole app; everything inside a profile applies to that profile only. A red dot marks a
 section with a problem in the stored settings; the **Fix** buttons at the top open the place that
-fixes it (a profile's problem opens that profile on the right tab).
+fixes it (a profile's problem opens that profile on the right page).
+
+The navigation can grow long while a profile is open (its pages and screens are listed under it).
+Then the part above **Advanced** scrolls on its own and **Advanced** stays at the bottom, always in
+reach; a line under the search box shows once the list is scrolled. The page on screen is kept in
+view, also when it was opened from a link or a search, and an entry you click stays under the
+pointer. The up and down arrow keys move between the entries. Hover the red dot to read what it means.
 
 | Group | Section | What it holds |
 |---|---|---|
@@ -26,28 +32,39 @@ fixes it (a profile's problem opens that profile on the right tab).
 | | **Notifications and alerts** | What Workhub tells you about, where, and when it stays quiet; the app icon badge and the menu bar panel. |
 | | **Agents** | One card per agent installed on this computer, with its own sign-in and its accounts, **Add account** and each account's form; the usage reading switch under each agent. See [Agents](#agents). |
 | | **Connections** | The services Workhub reads, grouped by kind (Code, Tickets, Calendars, Slack, Health, Metric sources), each with the profiles and screens that use it. See [Connections](#connections). |
-| Per profile | **Profiles** | The list of profiles: colour and symbol, name, an **active** badge and a summary (folders, screens that are on, agents offered), with **Open** and a copy button that duplicates it; **New profile** adds one. See below. |
+| Per profile | **Profiles** | The list of profiles: colour and symbol, name, an **active** badge and a summary (folders, screens that are on, agents offered), with **Open** and a copy button that duplicates it; **New profile** adds one. Every profile is also listed under **Profiles** in the navigation. See below. |
 | Advanced | **Prompts** | The instructions Workhub writes to agents, by area, each editable with **Restore default**. See [Prompts](#prompts). |
 | | **Advanced** | **Diagnostics and help** (**Setup check**, **Welcome tour**, **How Workhub works**), **Tools installed by Workhub** (version, size and **Remove** for each tool in its own tools folder, see [Getting started](getting-started.md#tools-workhub-installs-for-itself)) and **Data**: where `config.json`, `secrets.json` and the `workhub.db` database are kept, the database size, **Back up now**, **Show backups folder** and **Restore from a backup**, what each kind of data takes and **Compact now** (see [Usage](usage.md#how-long-it-is-kept)). |
 
 ### A profile
 
-**Open** on a profile shows it, with every profile listed under **Profiles** in the navigation (the
-open one marked). Editing a profile never changes which profile is active; that is chosen in the
-sidebar. Its header holds the name, colour and symbol, and **Delete**. Under it, four tabs:
+A profile opens like a section of its own. Click it under **Profiles** in the navigation (or
+**Open** on its row in the list): its own page shows, titled with its name (and an **Active** badge
+when it is the active one), with the id, the name, the colour and the symbol, and at the end, apart,
+**Delete this profile**. Deleting removes the profile and its settings from Workhub; your folders and
+their files stay, and a profile an automation runs in cannot be deleted until that automation is
+removed or moved. Editing a profile never changes which profile is active; that is chosen in the
+sidebar.
 
-| Tab | What it holds |
+Its four pages are listed under it in the navigation, always there while it is open; each page is
+titled with the profile and the page (*Acme › Screens*). A profile you opened before keeps its pages
+listed when you open another one, so you can go straight to one of its pages. With the list of
+screens under **Screens** folded, **Screens** is marked as the current page. A new profile lists its
+pages too; **Screens** and **Agents** open once it is saved (hover them to read so), and its colour dot
+is the colour it will be saved with:
+
+| Page | What it holds |
 |---|---|
 | **Folders** | The profile's folders, the default folder for new sessions, each folder's options, and worktrees ("each new session in its own worktree"). |
-| **Screens** | One row per screen with its switch and the connection it reads on the same row: **Pull requests**, **Tickets**, **Slack**, **Automations**, **Health**, **Flow maps** (reads the Health connection), **Plan**, **Live boards** and **Review before the pull request**. Opening a row shows that screen's settings for this profile: trackers ([Tickets](tickets.md)), the Slack archive time and the watcher ([Slack](slack.md)), [Health](health.md) in [five pages](#health-pages), importing maps and limits ([Flow maps](flow-maps.md)), importing maps and limits ([Flow maps](flow-maps.md)), calendars, reminders, the brief, people and the inbox ([Plan](plan.md)), the [Live boards](live-boards.md) switch (boards show in the chat that sent them; no settings of their own), and the [review before PR](review-before-pr.md). **None** as the connection turns Pull requests or Tickets off. Turning on a screen that has a skill (Live boards, Automations, Flow maps, Plan) asks which agents should get it: every Claude Code folder and every other agent found here, the ones without it already checked. **Install** copies it right away; **Not now** skips it. |
+| **Screens** | Listed in the navigation with each screen that has settings under it (Pull requests, Tickets, Chat watcher, Health, Flow maps, Plan, Review before the pull request); a click there opens that screen's row, brings it into view and marks it as the current page (the arrow beside **Screens** folds the list). One row per screen with its switch and the connection it reads on the same row: **Pull requests**, **Tickets**, **Slack**, **Automations**, **Health**, **Flow maps** (reads the Health connection), **Plan**, **Live boards** and **Review before the pull request**. Opening a row shows that screen's settings for this profile: trackers ([Tickets](tickets.md)), the Slack archive time and the watcher ([Slack](slack.md)), [Health](health.md) in [five pages](#health-pages), importing maps and limits ([Flow maps](flow-maps.md)), calendars, reminders, the brief, people and the inbox ([Plan](plan.md)), the [Live boards](live-boards.md) switch (boards show in the chat that sent them; no settings of their own), and the [review before PR](review-before-pr.md). **None** as the connection turns Pull requests or Tickets off. Turning on a screen that has a skill (Live boards, Automations, Flow maps, Plan) asks which agents should get it: every Claude Code folder and every other agent found here, the ones without it already checked. **Install** copies it right away; **Not now** skips it. |
 | **Agents** | **Agents this profile offers, in order** (the first one offered is the default), **If a Claude account reaches its limit** (account failover), and which accounts and agents the profile offers. |
 | **Sessions and links** | **Open links with**, **Use this profile for folders without one**, and the environment variables of its sessions (values stored encrypted). |
 
 #### Health pages
 
 **Health** is the one screen whose settings are split into pages, because it reads from several
-sources. In the navigation, **Health** under the open profile (Screens tab) opens into its pages;
-the same pages are tabs at the top of the Health row.
+sources. In the navigation, **Health** under the open profile's **Screens** opens into its pages
+(a second click closes it); the same pages are tabs at the top of the Health row.
 
 | Page | What it holds |
 |---|---|
@@ -63,11 +80,30 @@ file, or ask an agent that has the `workhub-metrics` skill (the page offers to i
 
 
 Old links into Settings keep working: a link to a former section (Tickets, Health, Plan, AI review…)
-opens the active profile on the **Screens** tab, on that screen's row.
+opens the active profile on the **Screens** page, on that screen's row.
+
+#### Links to a screen's settings
+
+Each screen with settings has an address that opens its page: the profile's **Screens** page with
+that screen's row open and marked in the navigation. `profiles/<profile id>/screens#<screen>` opens
+it for one profile, and the screen's name alone for the active profile:
+
+| Screen | Active profile | One profile (`acme`) |
+|---|---|---|
+| Pull requests | `pullRequests` | `profiles/acme/screens#pullRequests` |
+| Tickets | `tickets` | `profiles/acme/screens#tickets` |
+| Slack (chat watcher) | `slack` | `profiles/acme/screens#slack` |
+| Health | `health` (a page: `health#health-mixpanel`, `-elastic`, `-moengage`, `-file`) | `profiles/acme/screens#health-mixpanel` |
+| Flow maps | `flowMaps` | `profiles/acme/screens#flowMaps` |
+| Plan | `plan` | `profiles/acme/screens#plan` |
+| Review before the pull request | `aiReview` | `profiles/acme/screens#aiReview` |
+
+`profiles/acme` alone opens the profile's own page, `profiles/acme/folders` (or `agents`,
+`sessions`) one of its pages.
 
 ## Profile › Agents
 
-A profile's **Agents** tab (**Profiles**, open a profile, **Agents**) is one list, **Agents this
+A profile's **Agents** page (**Profiles**, the profile, **Agents**) is one list, **Agents this
 profile offers, in order**: a row for every account (such as "Claude Code · Personal", with its
 config folder and its usage when Workhub has read it) and for every agent that runs with its own
 sign-in. Agents and accounts the profile does not offer are listed too, greyed, after the offered
@@ -94,9 +130,9 @@ to the other.
 Type in the box at the top of the navigation, or press ⌘/Ctrl+F while Settings is open. Every
 setting's label, hint and help text is searched in the current language, without regard to case or
 accents. Each result shows where it lives (Group › Section › Subgroup, and for a profile's setting
-the tab and screen), its label and hint. Enter (or a click) opens the section, scrolls to the
+the page and screen), its label and hint. Enter (or a click) opens the section, scrolls to the
 setting and highlights it for a moment; a profile's setting opens the profile that is open (else the
-active one) on its tab. The arrow keys move between results. Esc clears the search, and a second Esc closes Settings.
+active one) on its page, and a profile's name opens that profile. The arrow keys move between results. Esc clears the search, and a second Esc closes Settings.
 
 ## Where settings live
 

@@ -1,19 +1,26 @@
-import { Bot, Check, ExternalLink, Flag, Pencil, Plus, Trash2, X } from 'lucide-react'
-import { useState } from 'react'
+import { Bot, Check, ExternalLink, Flag, Pencil, Plus, SquareArrowOutUpRight, Trash2, X } from 'lucide-react'
+import { useCallback, useRef, useState, type MouseEvent } from 'react'
 import type { Connection, InboxItem, Milestone, MilestoneProposal } from '@workhub/core'
 import type { MilestoneView } from '@shared/planner-api'
 import { Badge, Button, Input, Select, Spinner, Textarea } from '../../components/atoms'
-import { Card, CardBody, CardHeader, ConfirmDeleteDialog, EmptyState, Field, RefreshButton, useToast } from '../../components/molecules'
+import { UnsavedPrompt } from '../../components/organisms/UnsavedChanges'
+import { Card, CardBody, CardHeader, ConfirmDeleteDialog, ContextMenuArea, EmptyState, Field, MenuItem, MenuSeparator, RefreshButton, ROW_MENU_GROUP, RowMenuButton, useToast } from '../../components/molecules'
 import { useI18n } from '../../i18n/I18nProvider'
 import type { MessageKey } from '../../i18n/translate'
+import { cn } from '../../lib/cn'
 import { errorText } from '../../lib/errorText'
-import { milestoneFormProblem, milestoneId, MILESTONE_STATUS_LABEL, MILESTONE_STATUS_TONE, plainPreview, type MilestoneForm } from '../../lib/planner'
+import { isDirty } from '../../lib/unsavedChanges'
+import { editRequestFor, FORM_DIRTY_ATTR, milestoneFormProblem, milestoneId, type EditRequest, MILESTONE_STATUS_LABEL, MILESTONE_STATUS_TONE, plainPreview, type MilestoneForm } from '../../lib/planner'
 import { relativeTime } from '../../lib/pullRequests'
-import { usePlanner } from '../../plannerStore'
+import { usePlanItemRequests, usePlanner } from '../../plannerStore'
 import { LinksEditor } from './LinksEditor'
 import { OpenTicketsBlock } from './MilestoneOpenTickets'
 import { PiecesEditor, PiecesList } from './MilestonePieces'
+import { MilestoneSheet } from './PlanItemSheets'
+import { leaveSheet, PLAN_ROW_ATTR, ROW_TITLE_ATTR, sheetFormAnswered, useCloseWhenGone, useSheetFormGone, useSheetSteps } from './PlanSheet'
+import { PlanToolbar } from './PlanToolbar'
 import type { PlanTabContext } from './planTabs'
+import { clickOpensRow, ROW_OPEN } from './TasksTab'
 
 /** A local `YYYY-MM-DD` as a date. */
 const dayDate = (day: string) => {
@@ -40,6 +47,11 @@ export function MilestoneEditor({ profileId, inbox, initial, takenIds, trackers,
   const [form, setForm] = useState(initial)
   const [problem, setProblem] = useState<MessageKey | null>(null)
   const [saving, setSaving] = useState(false)
+  // Esc with edits asks first ("Save your changes?"), like the item's form.
+  const [asking, setAsking] = useState(false)
+  const dirty = isDirty(initial, form)
+  // In the Plan's sheet: a move to another row that waited for "Discard" goes on once the form is gone.
+  useSheetFormGone()
   const set = (patch: Partial<MilestoneForm>) => setForm((f) => ({ ...f, ...patch }))
   const save = async () => {
     const gap = milestoneFormProblem(form)
@@ -56,11 +68,14 @@ export function MilestoneEditor({ profileId, inbox, initial, takenIds, trackers,
     <div
       className="flex flex-col gap-3 rounded-md border border-accent/40 p-3"
       data-testid="milestone-editor"
+      {...{ [FORM_DIRTY_ATTR]: dirty || undefined }}
       onKeyDown={(e) => {
-        // Esc cancels the form (in an edit window it goes back to the details; a new milestone's window closes).
-        if (e.key !== 'Escape' || e.defaultPrevented) return
+        // Esc cancels the form (in an edit window it goes back to the details; a new milestone's window
+        // closes); with edits it asks first.
+        if (e.key !== 'Escape' || e.defaultPrevented || asking) return
         e.preventDefault()
-        onCancel()
+        if (dirty) setAsking(true)
+        else onCancel()
       }}
     >
       <div className="grid grid-cols-2 gap-3">
@@ -130,6 +145,16 @@ export function MilestoneEditor({ profileId, inbox, initial, takenIds, trackers,
           {t('planner.milestone.save')}
         </Button>
       </div>
+      <UnsavedPrompt
+        open={asking}
+        saving={saving}
+        onAnswer={(choice) => {
+          setAsking(false)
+          sheetFormAnswered(choice)
+          if (choice === 'discard') onCancel()
+          else if (choice === 'save') void save()
+        }}
+      />
     </div>
   )
 }
@@ -199,15 +224,40 @@ function ProposalsCard({ profileId, proposals, short }: { profileId: string; pro
   )
 }
 
-/** Milestones: periods of work with their progress against time, worst first. Details and the editor open in windows of their own. */
-export function MilestonesTab({ profile, openItem }: PlanTabContext) {
-  const { t, formatDate, locale } = useI18n()
+/**
+ * Milestones: periods of work with their progress against time, worst first, in a list as wide as
+ * the page. A click opens a milestone in the sheet at the right (edit it there); its row stays
+ * marked. Edit, the link, its own window and Delete are also in the row's "⋯" menu.
+ */
+export function MilestonesTab({ profile }: PlanTabContext) {
+  const { t, formatDate } = useI18n()
   const toast = useToast()
   const { view, loading, refresh } = usePlanner(profile.id, true)
   // The milestone whose Delete waits for the user's confirmation.
   const [deleting, setDeleting] = useState<Milestone | null>(null)
+  const [opened, setOpened] = useState<string | null>(null)
+  // "Edit" from a row's menu: for that milestone only, so the next one opened shows its details.
+  const [editFor, setEditFor] = useState<EditRequest | null>(null)
   const rows = view?.milestones ?? []
   const short = (day: string) => formatDate(dayDate(day), { day: 'numeric', month: 'short' })
+  const openRow = rows.find((r) => r.milestone.id === opened)
+  // Another milestone (or none): never while the sheet's form holds changes it would throw away.
+  const apply = (id: string | null, edit = false) => {
+    setOpened(id)
+    setEditFor((r) => (edit && id ? { id, n: (r?.n ?? 0) + 1 } : null))
+  }
+  const show = (id: string, edit = false) => (id === opened ? apply(id, edit) : leaveSheet(() => apply(id, edit)))
+  useCloseWhenGone(opened !== null, Boolean(openRow), Boolean(view), () => setOpened(null))
+  // A milestone asked for from elsewhere (the command palette) opens in the sheet.
+  const showRef = useRef(show)
+  showRef.current = show
+  usePlanItemRequests('milestone', useCallback((id: string) => showRef.current(id), []))
+  useSheetSteps(
+    rows.map((r) => r.milestone.id),
+    opened,
+    (id) => show(id)
+  )
+  const counted = rows.some((r) => r.milestone.source.kind === 'tracker' || (r.milestone.source.kind === 'items' && r.milestone.source.items.some((p) => p.kind === 'ticket')))
 
   const remove = async (id: string) => {
     try {
@@ -219,14 +269,13 @@ export function MilestonesTab({ profile, openItem }: PlanTabContext) {
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="flex-1 text-sm text-muted">{t('planner.milestones.intro')}</p>
-        {rows.some((r) => r.milestone.source.kind === 'tracker' || (r.milestone.source.kind === 'items' && r.milestone.source.items.some((p) => p.kind === 'ticket'))) && <RefreshButton variant="button" label={t('planner.milestones.refresh')} loading={loading} onRefresh={refresh} />}
-        <Button size="sm" variant="primary" icon={<Plus className="size-3.5" aria-hidden />} onClick={() => window.hub.planner.openWindow({ profileId: profile.id, kind: 'milestone', new: true })}>
+    <div className="flex flex-col gap-4">
+      <PlanToolbar title={t('planner.tab.milestones')} count={view ? rows.length : undefined} hint={t('planner.toolbar.milestonesHint')}>
+        {counted && <RefreshButton variant="button" label={t('planner.milestones.refresh')} loading={loading} onRefresh={refresh} />}
+        <Button variant="primary" icon={<Plus className="size-3.5" aria-hidden />} onClick={() => window.hub.planner.openWindow({ profileId: profile.id, kind: 'milestone', new: true })}>
           {t('planner.milestones.add')}
         </Button>
-      </div>
+      </PlanToolbar>
       {(view?.proposals.length ?? 0) > 0 && <ProposalsCard profileId={profile.id} proposals={view!.proposals} short={short} />}
       {!view ? (
         <p className="flex items-center gap-2 py-6 text-sm text-muted" role="status">
@@ -236,44 +285,21 @@ export function MilestonesTab({ profile, openItem }: PlanTabContext) {
         <EmptyState compact icon={<Flag className="size-5" aria-hidden />} title={t('planner.milestones.empty')} description={t('planner.milestones.emptyHint')} />
       ) : (
         <ul className="rounded-lg border border-border bg-surface shadow-sm" data-testid="milestones">
-          {rows.map((row) => {
-            const m = row.milestone
-            return (
-              <li key={m.id} className="flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0" data-testid="milestone">
-                <div className="flex flex-wrap items-center gap-3">
-                  <Badge tone={MILESTONE_STATUS_TONE[row.status]}>{t(MILESTONE_STATUS_LABEL[row.status])}</Badge>
-                  <div className="min-w-0 flex-1">
-                    <button type="button" className="block max-w-full truncate rounded-sm text-left text-base font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40" title={t('planner.detail.open')} onClick={() => openItem('milestone', m.id)}>
-                      {m.name}
-                    </button>
-                    <p className="flex flex-wrap gap-x-2 text-xs text-muted">
-                      <span className="tabular-nums">{t('planner.milestone.dates', { start: short(m.start), end: short(m.end) })}</span>
-                      <span className="tabular-nums">{t('planner.milestone.progressOf', { progress: row.progress, elapsed: row.elapsed })}</span>
-                      {row.counts && <span className="tabular-nums">{t('planner.milestone.counts', { done: row.counts.done, total: row.counts.total, inProgress: row.counts.inProgress })}</span>}
-                      {row.counts && <span>{t('planner.milestone.counted', { time: relativeTime(row.counts.at, Date.now(), locale) })}</span>}
-                      {m.source.kind === 'tracker' && !row.counts && !row.error && <span>{t('planner.milestone.notCounted')}</span>}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    {m.link && <Button size="sm" variant="ghost" icon={<ExternalLink className="size-3.5" aria-hidden />} aria-label={t('planner.milestone.openLink')} title={t('planner.milestone.openLink')} onClick={() => window.hub.openExternal(m.link!, profile.id)} />}
-                    <Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" aria-hidden />} aria-label={t('planner.milestone.edit', { name: m.name })} title={t('planner.milestone.edit', { name: m.name })} onClick={() => window.hub.planner.openWindow({ profileId: profile.id, kind: 'milestone', id: m.id, edit: true })} />
-                    <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" aria-hidden />} aria-label={t('planner.milestone.remove', { name: m.name })} title={t('planner.milestone.remove', { name: m.name })} onClick={() => setDeleting(m)} />
-                  </div>
-                </div>
-                <MilestoneBar row={row} label={t('planner.milestone.barLabel', { name: m.name, progress: row.progress, elapsed: row.elapsed })} />
-                {row.error && (
-                  <p role="status" className="text-xs text-danger">
-                    {t('planner.milestone.countFailed', { message: row.error })}
-                  </p>
-                )}
-                <OpenTicketsBlock open={row.counts?.open} profileId={profile.id} listId={`open-${m.id}`} name={m.name} status={row.status} />
-                {row.pieces && <PiecesList pieces={row.pieces} profileId={profile.id} compact limit={ROW_PIECES} />}
-                {m.notes && <p className="line-clamp-2 whitespace-pre-wrap text-sm text-muted">{plainPreview(m.notes)}</p>}
-              </li>
-            )
-          })}
+          {rows.map((row) => (
+            <MilestoneRow
+              key={row.milestone.id}
+              row={row}
+              profileId={profile.id}
+              short={short}
+              open={row.milestone.id === opened}
+              onOpen={() => show(row.milestone.id)}
+              onEdit={() => show(row.milestone.id, true)}
+              onDelete={() => setDeleting(row.milestone)}
+            />
+          ))}
         </ul>
       )}
+      {view && openRow && <MilestoneSheet key={openRow.milestone.id} profile={profile} view={view} row={openRow} onClose={() => apply(null)} editRequest={editRequestFor(editFor, openRow.milestone.id)} />}
       <ConfirmDeleteDialog
         name={deleting?.name ?? ''}
         open={deleting !== null}
@@ -284,5 +310,77 @@ export function MilestonesTab({ profile, openItem }: PlanTabContext) {
         }}
       />
     </div>
+  )
+}
+
+/**
+ * One milestone of the list: status, name, dates and ticket counts; the bar with "N% done" and
+ * "N% of the time gone" beside it; why it is behind, its first pieces and a line of its notes.
+ */
+export function MilestoneRow({ row, profileId, short, open, onOpen, onEdit, onDelete }: { row: MilestoneView; profileId: string; short: (day: string) => string; open: boolean; onOpen: () => void; onEdit: () => void; onDelete: () => void }) {
+  const { t } = useI18n()
+  const m = row.milestone
+  const menu = (
+    <>
+      <MenuItem icon={<Pencil />} onSelect={onEdit}>
+        {t('planner.detail.edit')}
+      </MenuItem>
+      {m.link && (
+        <MenuItem icon={<ExternalLink />} onSelect={() => window.hub.openExternal(m.link!, profileId)}>
+          {t('planner.milestone.openLink')}
+        </MenuItem>
+      )}
+      <MenuItem icon={<SquareArrowOutUpRight />} onSelect={() => window.hub.planner.openWindow({ profileId, kind: 'milestone', id: m.id })}>
+        {t('planner.triage.window')}
+      </MenuItem>
+      <MenuSeparator />
+      <MenuItem icon={<Trash2 />} danger onSelect={onDelete}>
+        {t('planner.milestone.delete')}
+      </MenuItem>
+    </>
+  )
+  return (
+    <ContextMenuArea menu={menu}>
+      <li
+        {...{ [PLAN_ROW_ATTR]: m.id }}
+        className={cn(ROW_MENU_GROUP, 'flex flex-col gap-2 border-b border-border px-4 py-3 transition-colors duration-150 first:rounded-t-lg last:rounded-b-lg last:border-b-0', open ? ROW_OPEN : 'hover:bg-surface-hover')}
+        data-testid="milestone"
+        data-open={open || undefined}
+        onClick={(e: MouseEvent) => clickOpensRow(e.target) && onOpen()}
+      >
+        <div className="flex items-center gap-3">
+          <Badge tone={MILESTONE_STATUS_TONE[row.status]}>{t(MILESTONE_STATUS_LABEL[row.status])}</Badge>
+          <div className="min-w-0 flex-1">
+            <button type="button" aria-current={open || undefined} {...{ [ROW_TITLE_ATTR]: '' }} className="block max-w-full truncate rounded-sm text-left text-base font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40" onClick={onOpen}>
+              {m.name}
+            </button>
+            <p className="flex flex-wrap gap-x-2 text-xs text-muted">
+              <span className="tabular-nums">{t('planner.milestone.dates', { start: short(m.start), end: short(m.end) })}</span>
+              {row.counts && <span className="tabular-nums">{t('planner.milestone.counts', { done: row.counts.done, total: row.counts.total, inProgress: row.counts.inProgress })}</span>}
+              {m.source.kind === 'tracker' && !row.counts && !row.error && <span>{t('planner.milestone.notCounted')}</span>}
+            </p>
+          </div>
+          <RowMenuButton label={t('planner.milestone.more', { name: m.name })} visible={open}>
+            {menu}
+          </RowMenuButton>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <MilestoneBar row={row} label={t('planner.milestone.barLabel', { name: m.name, progress: row.progress, elapsed: row.elapsed })} />
+          </div>
+          <span className="w-64 shrink-0 text-right text-xs whitespace-nowrap text-muted tabular-nums" data-testid="milestone-percent">
+            <b className="font-semibold text-text">{row.progress}%</b> {t('planner.sheet.progress')} · <b className="font-semibold text-text">{row.elapsed}%</b> {t('planner.sheet.elapsed')}
+          </span>
+        </div>
+        {row.error && (
+          <p role="status" className="text-xs text-danger">
+            {t('planner.milestone.countFailed', { message: row.error })}
+          </p>
+        )}
+        <OpenTicketsBlock open={row.counts?.open} profileId={profileId} listId={`open-${m.id}`} name={m.name} status={row.status} />
+        {row.pieces && <PiecesList pieces={row.pieces} profileId={profileId} compact limit={ROW_PIECES} />}
+        {m.notes && <p className="line-clamp-2 whitespace-pre-wrap text-sm text-muted">{plainPreview(m.notes)}</p>}
+      </li>
+    </ContextMenuArea>
   )
 }

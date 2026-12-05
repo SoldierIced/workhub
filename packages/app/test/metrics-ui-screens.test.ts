@@ -1,4 +1,4 @@
-import { createElement } from 'react'
+import { createElement, createRef } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NO_MODULES, type Profile } from '@workhub/core'
@@ -6,7 +6,9 @@ import { METRIC_ERROR_CODES, type MetricRow, type MetricsView } from '../src/sha
 import { TooltipProvider } from '../src/renderer/components/atoms'
 import { MetricsTable } from '../src/renderer/screens/health/MetricsPanel'
 import { MetricCell } from '../src/renderer/screens/health/MetricCell'
+import { MetricLabel } from '../src/renderer/screens/health/MetricCard'
 import { MetricCellDetail } from '../src/renderer/screens/health/MetricCellDetail'
+import { MetricSheetPanel } from '../src/renderer/screens/health/MetricSheet'
 import type { MetricAlert } from '@workhub/core'
 import { MetricConnectionIds, MetricsFileSettings, MetricsListTable } from '../src/renderer/screens/settings/MetricsFileSettings'
 import { METRICS_EXAMPLE } from '../src/renderer/lib/metricsFile'
@@ -77,14 +79,20 @@ describe('Health → Metrics tab', () => {
     expect(render(view())).not.toContain('metrics-error')
   })
 
-  it('shows the demo badge only for demo data', () => {
-    expect(render(view({ demo: true }))).toContain('Demo data')
-    expect(render(view())).not.toContain('Demo data')
+  it('leaves the demo badge, the age of the read and Refresh to the screen header (one row of its own)', () => {
+    const html = render(view({ demo: true, updatedAt: Date.now() }), { layout: 'cards', onLayout: () => {} })
+    expect(html).not.toContain('Demo data')
+    expect(html).not.toContain('metrics-updated')
+    expect(html).not.toContain('>Refresh<')
+    // The intro takes its own line when narrow (a basis), and the count and Cards / List stay together at the right.
+    const toolbar = html.slice(html.indexOf('data-testid="metrics-toolbar"'), html.indexOf('data-testid="metrics-all"'))
+    expect(toolbar).toMatch(/<p class="[^"]*\bbasis-80\b/)
+    expect(toolbar).toContain('data-testid="metrics-count"')
+    expect(toolbar).toContain('role="radiogroup" aria-label="Layout" data-testid="metrics-layout"')
   })
 
-  it('has a Refresh button and a link button that names the metric', () => {
-    const html = render(view({ metrics: [row({ link: 'https://example.com/board' })] }), { onRefresh: () => {} })
-    expect(html).toContain('>Refresh<')
+  it('has a link button that names the metric', () => {
+    const html = render(view({ metrics: [row({ link: 'https://example.com/board' })] }))
     expect(html).toContain('aria-label="Open the link of Checkout completed"')
     expect(render(view())).not.toContain('Open the link')
   })
@@ -108,9 +116,9 @@ describe('Health → Metrics as cells', () => {
   const TODAY = '2026-01-06'
   const wrapped = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(TooltipProvider, null, el))
   const cell = (r: MetricRow, props: Partial<Parameters<typeof MetricCell>[0]> = {}) =>
-    wrapped(createElement(MetricCell, { row: r, profileId: 'acme', today: TODAY, range: 'yesterday', chart: 'bars', open: false, onToggle: () => {}, rows: [r], now: NOW, ...props }))
+    wrapped(createElement(MetricCell, { row: r, profileId: 'acme', today: TODAY, range: 'yesterday', chart: 'bars', open: false, onToggle: () => {}, ...props }))
   const detail = (r: MetricRow, props: Partial<Parameters<typeof MetricCellDetail>[0]> = {}) =>
-    wrapped(createElement(MetricCellDetail, { row: r, profileId: 'acme', today: TODAY, rows: [r], onCollapse: () => {}, menu: null, now: NOW, ...props }))
+    wrapped(createElement(MetricCellDetail, { row: r, profileId: 'acme', today: TODAY, rows: [r], now: NOW, ...props }))
   const alert = (over: Partial<MetricAlert> = {}): MetricAlert => ({ key: 'k', kind: 'drop', severity: 'medium', status: 'open', firstSeenDay: '2026-01-05', lastSeenDay: '2026-01-05', metric: 'metrics.checkout.completed', subject: 'checkout.completed', source: 'metrics', lastValue: 1, baseline: 2, history: [], ...over }) as MetricAlert
 
   it('says on the closed cell that its read fails, waits or needs a look, with the reason on hover', () => {
@@ -149,7 +157,7 @@ describe('Health → Metrics as cells', () => {
     const html = cell(row())
     const root = html.match(/<article class="([^"]*)"[^>]*data-testid="metric-card" data-metric="checkout.completed"/)
     expect(root).not.toBeNull()
-    expect(root![1]).toContain('rounded-[10px] p-3')
+    expect(root![1]).toContain('rounded-md p-3')
     expect(root![1]).not.toMatch(/\bborder\b|shadow/)
   })
 
@@ -204,22 +212,65 @@ describe('Health → Metrics as cells', () => {
     expect(week).toMatch(/data-testid="metric-card-yesterday">80</)
   })
 
-  it('opens in place: spans the row, has the numbers, no border, and a collapse button that is the toggle', () => {
-    const html = cell(row({ days: [...days([10, 20, 30, 25, 40]), { day: '2026-01-06', value: 7 }] }), { open: true })
-    // The cell keeps its place in the row; its detail is the next item of the grid, across the row.
-    expect(html).toMatch(/<article class="[^"]*\bp-3\b[^"]*bg-surface-raised/)
-    expect(html).toMatch(/<div id="metric-panel-[^"]+" class="col-span-full min-w-0 rounded-\[12px\] bg-surface-raised p-4"/)
-    expect(html).toContain('data-testid="metric-cell-detail"')
+  it('stays where it is when its metric is open in the sheet: marked with the accent edge, its button controls the detail', () => {
+    const html = cell(row(), { open: true })
+    expect(html).toMatch(/<article class="[^"]*\bp-3\b[^"]*bg-surface-raised ring-1 ring-accent ring-inset/)
     expect(html).toContain('aria-expanded="true"')
-    expect(html).toContain('aria-label="Collapse Checkout completed"')
+    expect(html).toContain('aria-controls="metric-panel-checkout.completed"')
+    // The detail is not under the card any more: it is in the sheet.
+    expect(html).not.toContain('data-testid="metric-cell-detail"')
+    expect(html).not.toContain('col-span-full')
+    const closed = cell(row())
+    expect(closed).not.toContain('ring-1 ring-accent ring-inset')
+    expect(closed).not.toContain('aria-controls')
+  })
+
+  it('opens a metric in the side sheet: name, status and source as its title, Ask Claude and the menu, then the detail in one column', () => {
+    const sheet = (r: MetricRow, props: Partial<Parameters<typeof MetricSheetPanel>[0]> = {}) =>
+      wrapped(createElement(MetricSheetPanel, { row: r, profileId: 'acme', today: TODAY, rows: [r], chart: 'bars', panelId: 'metric-panel-checkout.completed', width: 640, onWidth: () => {}, onClose: () => {}, now: NOW, top: 48, ...props }))
+    const html = sheet(row({ days: [...days([10, 20, 30, 25, 40]), { day: '2026-01-06', value: 7 }], description: 'Orders that reached the end' }), { onAsk: () => {} })
+    expect(html).toContain('<aside aria-label="Metric Checkout completed"')
+    expect(html).toContain('data-testid="metric-sheet"')
+    expect(html).toMatch(/<h2 class="truncate text-text font-semibold"[^>]*>Checkout completed<\/h2>/)
+    expect(html).toContain('aria-label="Rename Checkout completed"')
+    expect(html).toContain('data-testid="source-badge"')
+    expect(html).toContain('data-testid="metric-sheet-ask"')
+    expect(html).toContain('>Ask Claude<')
+    expect(html).toContain('data-testid="metric-cell-menu"')
+    expect(html).toContain('data-testid="side-sheet-widen"')
+    expect(html).toContain('data-testid="side-sheet-close"')
+    // The detail the card's button controls, with its numbers, trend and causes, in one column.
+    expect(html).toContain('<div id="metric-panel-checkout.completed" class="flex min-w-0 flex-col gap-5" data-testid="metric-cell-detail"')
+    expect(html).toContain('Orders that reached the end')
     expect(html).toMatch(/data-testid="metric-card-yesterday"><span class="font-semibold">40</)
     expect(html).toMatch(/data-testid="metric-card-today">7</)
     expect(html).toContain('data-testid="dashboard-trend"')
+    expect(html).toContain('Possible causes')
+    expect(html).not.toContain('lg:grid-cols')
+    // No chat to open: no Ask Claude.
+    expect(sheet(row())).not.toContain('metric-sheet-ask')
   })
 
-  it('has a pencil to rename the metric, and shows its id and source in the details', () => {
+  it('lets the name win the sheet title: it keeps its width, and the pills that do not fit drop out whole', () => {
+    const html = wrapped(createElement(MetricSheetPanel, { row: row(), profileId: 'acme', today: TODAY, rows: [row()], chart: 'bars', panelId: 'p', width: 640, onWidth: () => {}, onClose: () => {}, onAsk: () => {}, now: NOW, top: 48 }))
+    expect(html).toMatch(/<span class="group\/label flex min-w-0 items-center gap-1\.5 max-w-full shrink-0 text-lg">/)
+    // One line high, wrapping: a pill without room goes to the hidden second line instead of being cut.
+    expect(html).toMatch(/<span class="flex h-6 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 gap-y-3 overflow-hidden" data-testid="metric-sheet-pills">[\s\S]*?data-testid="source-badge"/)
+    // Ask Claude explains itself in the Tooltip atom, not in a native title.
+    expect(html).toMatch(/<button[^>]*data-testid="metric-sheet-ask"/)
+    expect(html).not.toMatch(/<button[^>]*title="[^"]*"[^>]*data-testid="metric-sheet-ask"/)
+  })
+
+  it('makes the sheet heading a focus target (not a Tab stop) when the sheet asks for it, for an open from the keyboard', () => {
+    const ref = createRef<HTMLHeadingElement>()
+    const focusable = wrapped(createElement(MetricLabel, { row: row(), profileId: 'acme', as: 'h2', nameRef: ref }))
+    expect(focusable).toMatch(/<h2 tabindex="-1" class="truncate text-text rounded-sm focus-visible:outline-none focus-visible:ring-2/)
+    expect(wrapped(createElement(MetricLabel, { row: row(), profileId: 'acme', as: 'h2' }))).not.toContain('tabindex')
+    expect(wrapped(createElement(MetricLabel, { row: row(), profileId: 'acme', nameRef: ref }))).not.toContain('tabindex')
+  })
+
+  it('shows the id and source of the metric in the details', () => {
     const html = detail(row())
-    expect(html).toContain('aria-label="Rename Checkout completed"')
     expect(html).toContain('checkout.completed')
     expect(html).toContain('Acme analytics · Mixpanel')
     expect(html).toContain('Possible causes')

@@ -92,8 +92,6 @@ export const metricsEs: Record<keyof typeof metricsEn, string> = {
   'metrics.panel.intro': 'Números diarios leídos de tus fuentes de métricas. Hoy todavía se está contando, así que es parcial.',
   'metrics.panel.count.one': '{count} métrica',
   'metrics.panel.count.other': '{count} métricas',
-  'metrics.panel.refresh': 'Actualizar',
-  'metrics.panel.updated': 'Actualizado {time}',
   'metrics.panel.loading': 'Leyendo las métricas…',
   'metrics.panel.loadFailed': 'No se pudieron leer las métricas: {message}',
   'metrics.panel.emptyTitle': 'Sin archivo de métricas',

@@ -1,6 +1,5 @@
 /** English copy of the Health module (P6): the Health screen, the Home pills and Settings → Profiles → Screens → Health. */
 export const healthEn = {
-  'health.subtitle': 'Errors, pods and slow endpoints of each environment, read from Elasticsearch. Nothing is called healthy unless it could be read.',
   'health.refresh': 'Refresh',
   'health.updated': 'Updated {time}',
   'health.demo': 'Demo data',

@@ -13,7 +13,7 @@ levels and where tickets go are yours to set.
 
 Plan is an optional module, off by default. Turn it on per profile with the **Plan** switch in
 **Settings → Profiles → (profile) → Screens**. The **Plan** screen (⌘9) then appears in the
-navigation and Home gets the **Next meetings**, **Inbox** and **Milestones at risk** cards. The Plan
+navigation and Home gets the **Meetings**, **Inbox** and **Milestones at risk** cards. The Plan
 item in the navigation shows how many inbox items wait under **To review**.
 
 ## Adding a calendar
@@ -61,6 +61,11 @@ on their own; Refresh is the manual fallback.
 
 ## The Plan screen
 
+The header says **Plan**, with one line on what the screen holds, and at the right **Demo data** (in
+the demo), when it was last read and **Refresh**. The tabs sit under it. Every tab starts with the
+same row: the tab's name, how many it holds and what it is, then its filters and buttons at the
+right (search first, then **All kinds** and **All areas** on the Inbox and Tasks).
+
 **Today** lists today's and tomorrow's meetings: the time (or **All day**), the title, how many
 attendees, a **Join** button when the event has a video call link (Meet, Zoom, Teams, Webex and
 others), and its brief: **Prepare brief**, **Preparing…**, **Brief ready** or **Open brief**.
@@ -71,11 +76,26 @@ by the milestone it moves forward; Milestones are the goals that work counts tow
 
 ### Item details
 
-Click the title of an inbox item or a milestone to open its details in a window of its own; the
-Plan screen stays as it was. Each item has one window: clicking its title again brings that window
-to the front. The window updates on its own when you, another window or an agent changes the item.
+On **Tasks**, **Milestones** and **People** the lists take the whole width. Click a row (a task, a
+milestone, a person, or a milestone's name over its tasks) to open it in a sheet at the right, over
+the list: nothing in the list moves, and the row you clicked stays marked. Click another row to
+show it instead. While the sheet is open, **↑** and **↓** open the row above or below (not while you
+type in a field, a menu is open or the sheet holds an edit form), and **Esc** closes it. The sheet
+takes the keyboard focus when it opens, so its buttons are a few **Tab** presses away, and gives it
+back to the row when it closes. Drag the sheet's left edge to make it
+wider or narrower (double click goes back to the usual width), or use the button next to **Close**
+to widen it at once; Workhub remembers the width. The sheet updates on its own when you, another
+window or an agent changes the item. The **Inbox** keeps its two panes (see [Inbox](#inbox)).
 
-The details show:
+The arrow in the sheet's header (and **Open in its own window** in a row's **⋯** menu, or a right
+click on the row) opens the item in a window of its own. Each item has one window: opening it
+again brings that window to the front. Its bar names where the item lives (Inbox, Tasks or
+Milestones) and its title, with **Edit**, which opens the item's form, and a button that brings the
+main window up on Plan; for a milestone another profile could take, the bar's **⋯** menu holds
+**Move to profile**. **Esc** closes the window; while the edit form is open, Esc belongs to the
+form.
+
+The sheet and the window show:
 
 - For an inbox item: its kind, status, source, area, criticality, due date, people and its tracker
   ticket (created on approval, or linked by you) with the ticket's state. A local task or bug
@@ -89,26 +109,31 @@ The details show:
 - **History**: when it was created, when it was last changed and whether you or an agent changed
   it, and when it closed.
 
-**Edit** changes what is yours to change: for an item its kind, title, detail, area, criticality,
+The pencil (**Edit**) opens the form in the sheet or the window. It changes what is yours to change: for an item its kind, title, detail, area, criticality,
 due date, people and links; for a milestone everything its form has, links included. A milestone
 you edit here is saved at once, whatever **Milestone changes by agents** says (that setting only
 applies to agents). If the item changes while you edit it, the form says so; saving keeps your
-version. Saving or **Cancel** (or **Esc**) goes back to the details.
+version. Saving or **Cancel** (or **Esc**) goes back to the details; with changes, **Esc** asks
+whether to save them first. In the sheet, a click on another row or on **Close** asks the same:
+**Discard** goes on to that row (or closes the sheet), the other answers keep you in the form.
 
-**People** answers "what do I have to talk about with this person, and when". The list on the left
-(with **Search people** and **+** to add someone) shows each person's initials, their next meeting
-and, as a number, their open topics. Pick one to see, on the right:
+**People** answers "what do I have to talk about with this person, and when". The list (with
+**Search people** and **Add person** in the row above it) is in the order of the next meeting, the
+soonest first; people with none come last. Each row shows the person's initials and name, their
+next meeting with its title, **in N min** when it starts within the hour (**Now** while it is on),
+and how many topics are open ("3 topics"). Click a person to open them in the sheet:
 
-- A header with their next meeting (and **in N min** when it starts within the hour), their open
-  topics and how many meetings you have together in the next 7 days, then **Join** (the next
-  meeting's call link, when it has one) and **Prepare 1:1** (see below). The **⋯** menu holds
-  **Edit details** and **Remove** (which asks first).
+- Their next meeting (and **in N min** when it starts within the hour) and how many meetings you
+  have together in the next 7 days. The **⋯** menu holds **Edit details** and **Remove** (which
+  asks first).
 - **To talk about**: the open inbox items that involve them. Tick one to mark it done (a local task
-  or one that follows a ticket; a pending item is decided on the Inbox tab first, and a recorded
-  decision stays open until it is discarded). Click a title to open the item. **Add topic** adds an
-  item with the person already picked.
+  or one that follows a ticket). An item still to review has **Decide** instead, which opens the
+  Inbox tab; a recorded decision has no box, as it stays open until it is discarded. Click a title
+  to open the item in its window. **Add topic** adds an item with the person already picked.
 - **Meetings together**: your meetings with them in the next 7 days, one per row. The icon at the
   end of a row starts or opens its brief; the meeting about to start says **in N min** instead.
+- At the bottom, **Prepare 1:1** (see below) and **Join** (the next meeting's call link, when it has
+  one).
 
 When a calendar cannot be read, the screen says which one and why (unreachable, address refused or
 reset, not a calendar, too large, no address stored) and keeps the events of its last good read.
@@ -205,8 +230,9 @@ form while you try another kind, and are saved only with **Made of pieces**.
 | Jira | Any JQL, e.g. `project = PAY AND fixVersion = "2.4"` or `labels = launch`. Up to 1000 tickets are counted. |
 | Linear | A project name or id (`Checkout revamp`, or `project: Checkout revamp`), or a team key and a label: `team:ENG label:Launch` (quote a label with spaces: `label:"Needs triage"`). |
 
-Each milestone shows its status, a progress bar with a marker at the share of time gone, its dates
-and, for a counted one, the counts and when they were read:
+Each milestone shows its status, its dates and, for a counted one, the ticket counts, then a progress
+bar with a marker at the share of time gone and, beside it, the two numbers to compare ("25% done ·
+57% of the time gone"). Its sheet also says when it was last counted. The statuses:
 
 | Status | When |
 |---|---|
@@ -224,12 +250,14 @@ the line under the counts says why, for example "9 open · 4 with no owner · 5 
 status shows no such line, only a control that says how many are open (for example "5 open
 tickets"); one with no open ticket shows nothing. The control (**Show open tickets** on a late or
 at-risk milestone) opens the list under it, and clicking it again closes it; it starts hidden. The
-milestone's own window always shows the list, and the line only when the milestone is Late or At
-risk.
+milestone's sheet and its window always show the list, and the line only when the milestone is
+Late or At risk.
 
-Each open ticket shows its key and title (click it to open the ticket in the tracker), its status,
-who has it ("No owner" when nobody does; nothing when the tracker does not say; on GitHub it is the
-person's login, not a display name), when it was last updated, and a badge for each thing that looks wrong:
+Each open ticket takes one line: its key and title (click it to open the ticket in the tracker), who
+has it ("No owner", in the warning colour, when nobody does; nothing when the tracker does not say;
+on GitHub it is the person's login, not a display name) and its status. Pointing at the title (or
+moving the focus to it) shows the whole title, when the ticket was last updated and the other things
+that look wrong:
 
 - **No owner**: nobody has the ticket.
 - **No movement**: not updated for more than 7 days, worked out when you look, from the same clock
@@ -238,7 +266,7 @@ person's login, not a display name), when it was last updated, and a badge for e
   count said.
 - **Added after the start**: created after the milestone's start date.
 
-The list shows at most 50 tickets, the most worrying first (the most badges, then the longest
+The list shows at most 50 tickets, the most worrying first (the most of these, then the longest
 without an update); a last line says how many more open tickets there are, with a **See them all in
 the tracker** link that opens the query in the tracker's own search (Jira, GitHub; Linear shows no
 link because its addresses need the workspace name, which Workhub does not know). On GitHub the
@@ -249,11 +277,12 @@ always count every open ticket. They come with the count, so they are as fresh a
 says, and a milestone counted before this existed shows them after its next count.
 
 **Add milestone** opens the form of a new milestone in a window; saving creates it and closes the
-window, **Cancel** (or **Esc**) closes it without saving. The pencil on a milestone opens its window
-in the edit form (or switches the window already open to it); saving goes back to its details. The
-trash asks before it deletes the milestone.
+window, **Cancel** closes it without saving (**Esc** too, after asking when you typed something). **Edit**, in a milestone's **⋯** menu (or a
+right click on it), opens it in the sheet with its form; saving goes back to its details. The same
+menu has **Open link**, **Open in its own window** and **Delete**, which asks before it deletes the
+milestone (also in the **⋯** menu of the sheet).
 
-**Move to profile** in a milestone's window moves it to another profile with Plan on. Its tasks (and
+**Move to profile** in a milestone's sheet (its **⋯** menu) or window moves it to another profile with Plan on. Its tasks (and
 the items that follow one of its tickets) go with it; a task another milestone of the first profile
 also uses is copied, and the original stays. Its counts and pending agent proposals go too. Tickets
 and queries that read from the first profile's tracker keep reading from it when the other profile
@@ -307,21 +336,28 @@ items on the left (kind, due date, criticality, title, source and people), the s
 on the right (where it came from and when, its whole detail and links, area, criticality, people,
 due date and milestone), and at the bottom of the right pane the bar **What is it?** with the
 decisions. The pencil opens the item's edit form and the arrow opens it in a window of its own.
+**Add item**, in the row above the list, adds an item by hand; the decision bar holds the one filled
+button.
 Number keys take the decisions (**1** Create ticket or Record, **2** Local task, **3** Discard) and
 **↑** and **↓** move through the list, while the focus is not in a text field. After a decision the
-next item is selected; once you keep or send one, it moves to the **Tasks** tab:
+next item is selected; once you keep or send one, it moves to the **Tasks** tab. A line under the
+list says how many tasks are in progress there (the same number as the Tasks tab's own count;
+decisions are not counted):
 
 - **Create ticket** (a task or bug) asks first, naming the project, then creates the issue in the
   tracker (see the settings below) and links it from the item, which moves to the **Tasks** tab (see
   [Tasks and tickets](#tasks-and-tickets)). On a decision it is **Record**: it goes to **Decisions**.
-- **Local task** keeps it in Workhub, on the **Tasks** tab. **Done** closes a task and **Reopen**
-  brings it back.
-- **Discard** (the ✕ button) closes it, after you confirm. A discarded item stays under **Closed
-  this week**, where **Reopen** brings it back.
+- **Local task** keeps it in Workhub, on the **Tasks** tab. There its checkbox marks it done (or
+  **Mark as done** in its sheet); unticking a done item, or **Reopen**, brings it back.
+- **Discard** closes it, after you confirm (on the Tasks tab it is in the row's **⋯** menu and at the
+  bottom of the sheet). A discarded item stays under **Closed this week**, where **Reopen** (in its
+  **⋯** menu or sheet) brings it back.
 
 Every task and bug shows the milestones it counts toward as chips (click one to open the
-milestone). **Pick a milestone** (in the Inbox's **Milestone** field; **No milestone** on the Tasks
-tab), or **Change milestone**, opens a menu of the active milestones: tick
+milestone; on the Tasks tab it opens in the sheet). **Pick a milestone** (in the Inbox's
+**Milestone** field, in a task's sheet, and on the Tasks tab under **In no milestone** and **Closed this
+week**; **No milestone**, in the warning colour, elsewhere), or
+**Change milestone**, opens a menu of the active milestones: tick
 one to add the item as one of its pieces (weight 5, change it in the milestone's form), untick it
 to take it out. Only milestones made of pieces take items; one whose progress is typed by hand or
 counted from a query is listed but cannot be picked, so its progress is never changed by surprise.
@@ -344,8 +380,14 @@ no milestone come next, under **In no milestone**; add them to one from their mi
 Below them are **Decisions** and **Closed this week**: closed items (done or discarded) stay there
 for 7 days and are then removed; decisions stay. The same filters and the bulk edit work here.
 
-Select several items with their checkboxes to edit them at once. A bar titled **Edit N selected
-items** shows one labelled control per field, each starting on **Don't change**:
+A task's checkbox always means done: tick it to mark the task done, untick a done one to reopen it
+(a decision has none). The task's sheet adds how much of its milestone's progress it weighs ("weighs
+29% of its progress") and ends with **Mark as done** and **Discard**.
+
+To edit several items at once, press **Select** in the row at the top: the checkboxes then pick rows
+instead (a click on a row picks it too), and a bar shows over the list, first saying **Tick the items
+to edit together**, then **Edit N selected items**, with one labelled control per field, each
+starting on **Don't change** (press **Select** again to leave):
 
 - **Area**: an area to set, or **Clear area**.
 - **Criticality**: a level to set, or **Clear criticality**.
@@ -413,7 +455,7 @@ item stays pending and the error is shown.
 A task or bug can follow a ticket in the tracker:
 
 - **Create ticket** creates one and links it to the item.
-- **Link ticket**, in the window of a task or bug kept in Workhub, links an existing ticket by key
+- **Link ticket**, in the sheet or the window of a task or bug kept in Workhub, links an existing ticket by key
   (it never creates one). **Unlink** next to the ticket removes the link; an item created with
   **Create ticket** and then unlinked becomes a plain local task.
 
@@ -422,8 +464,8 @@ state, read with the milestones (when you link it, every 30 minutes and on **Cou
 Milestones tab), from the inbox's tracker (**Tracker for new issues**). When the tracker says the
 ticket is done, the item is marked **Done** on its own; its history says it was marked done from
 the tracker. That happens once: if you reopen the item while its ticket is still done, it stays
-open. Linking a ticket that is already done marks the task done at once. **Done** closes an item
-in the tracker group by hand, for a tracker that cannot be read.
+open. Linking a ticket that is already done marks the task done at once. Its checkbox (or **Mark as
+done**) closes an item that follows a ticket by hand, for a tracker that cannot be read.
 
 Items sent to the tracker before this version keep their ticket and show in the same group; the
 first read marks those whose ticket is done as **Done**.

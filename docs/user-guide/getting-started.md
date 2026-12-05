@@ -209,6 +209,51 @@ Then, as you need them:
   [Health](health.md).
 - Start more sessions with **New session** (⌘/Ctrl+T). See [Sessions](sessions.md).
 
+## The top bar
+
+The bar at the top of the window starts with **Home** (the house), then the screens you show:
+each profile picks which ones and in what order (**More → Customize the bar…**, or right-click
+the bar). After them come **More**, **Search or go to…** (⌘/Ctrl+K), **New** and Settings.
+**Sessions** counts the sessions that need you. **More** is always there: it lists the screens you
+switched off and, in a narrow window, the ones that do not fit, and shows a dot when one of them
+has something for you. See
+[Keyboard shortcuts](keyboard-shortcuts.md#the-top-bar).
+
+## Home
+
+**Home** (⌘/Ctrl+1) is the first screen. Its header says **Home**, today's date, when it was last
+read (**Updated 13:39**) and **Refresh**, which reads the pull requests, tickets, meetings, Plan and
+alerts again. Under it come the environments (when the Health module is on), then:
+
+- **Needs you**: one line, "sessions · all quiet", while no session waits for you. When some do,
+  they are listed under it, most urgent first: a session that needs an answer, then one that
+  failed, then one whose turn is ready to read. A session has the name the sidebar gives it, with
+  its agent, folder and state on the second line. Working sessions need nothing from you: the line
+  only says how many there are.
+- The cards, in the order of what needs you: on the left **Waiting for my review**, **My pull
+  requests** and **Tickets**; on the right **Meetings**, **Alerts**, **Milestones at risk** and
+  **Inbox** (the last four when the Plan and Health modules are on). In a narrow window they form
+  one column in that order of need. Each card's title carries its count ("4 waiting for you",
+  "5 open · 1 with no activity", "4 of 6 in progress", "2 high of 15") and **View all**, which
+  opens the screen behind it. Only the meeting that is on now or next has a filled **Join**, with
+  **Now** or "in 11 min" beside it.
+
+Plan usage lives in the sidebar's usage card and in [Usage and reports](usage.md#usage-and-reports),
+not on Home.
+
+### Pin and hide cards
+
+Point at a card (or move the keyboard focus into it) and two buttons show in its title row:
+
+- **Pin to the top** (the pin): the card goes first in its column and keeps a filled pin before its
+  title; click that pin to unpin it. Cards pinned earlier stay above the ones pinned later.
+- **Hide from Home** (the crossed eye): the card leaves its column. Hidden cards gather in one line
+  at the end of Home ("1 hidden card: Inbox 4 to review"); **Show** brings one back, and with
+  several hidden, **Show** lists each one and **Show all**. With more than two hidden, the line
+  gives only their names.
+
+Each profile keeps its own pinned and hidden cards, on this computer.
+
 ## Signing in
 
 The **Sign in** button (in the Welcome, and on the setup check's rows for Claude, Codex, Kiro,

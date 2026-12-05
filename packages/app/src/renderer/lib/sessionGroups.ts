@@ -144,6 +144,17 @@ export function sessionLabel(s: Pick<SessionData, 'items' | 'view'>): string {
   return asked ? sessionName(s) : `${s.view.agentName} · ${folderName(s.view.cwd)}`
 }
 
+/**
+ * What reopening a session the user picked needs: its group member (the sidebar's, or one made from the
+ * session) when it is stopped; null when it runs, so it is only shown.
+ */
+export function stoppedMember(data: SessionData | undefined, groups: SessionGroups): GroupMember | null {
+  if (data?.view.state !== 'stopped') return null
+  const entry = listSessions([data])[0]
+  if (!entry) return null
+  return groupOf(groups, entry.key)?.members.find((m) => m.key === entry.key) ?? memberOf(entry)
+}
+
 /** What a group remembers about an open session, to list it with its name, agent and account once closed. */
 export function memberOf(s: ListedSession): GroupMember {
   const { view } = s.data

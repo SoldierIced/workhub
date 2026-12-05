@@ -13,7 +13,7 @@ import { Kbd } from '../atoms/Kbd'
 import { PanelToggleButton } from '../molecules/PanelToggleButton'
 
 export interface ToolbarProps {
-  /** The screens (TopNav), on the left. */
+  /** The screens and the "Search or go to…" field (TopNav), between the sidebar button and New. */
   nav: ReactNode
   agents: EffectiveAgent[]
   /** The button: starts the profile's preferred agent in its default folder without asking. */
@@ -29,8 +29,8 @@ export interface ToolbarProps {
 }
 
 /**
- * The window's top bar over the content: the screens on the left, a new session and Settings on
- * the right. It drags the window; on Windows and Linux the native
+ * The window's top bar over the content: the sidebar button, the screens and the command field on
+ * the left, a new session and Settings on the right. It drags the window; on Windows and Linux the native
  * window controls are drawn over its right end (titleBarOverlay), so it leaves room for them.
  */
 export function Toolbar({ nav, agents, onNewSession, onChooseSession, newSessionHint, onOpenSettings, sidebarHidden, onToggleSidebar }: ToolbarProps) {
@@ -57,7 +57,7 @@ export function Toolbar({ nav, agents, onNewSession, onChooseSession, newSession
           <DropdownMenu.Root>
             <DropdownMenu.Trigger
               aria-label={t('toolbar.chooseAgent')}
-              className="inline-flex h-7 items-center rounded-r-md border-l border-black/15 bg-accent px-1 text-accent-fg transition-colors duration-150 hover:bg-accent-strong"
+              className="inline-flex h-7 w-6 items-center justify-center rounded-r-md border-l border-black/15 bg-accent text-accent-fg transition-colors duration-150 hover:bg-accent-strong"
             >
               <ChevronDown className="size-3.5" aria-hidden />
             </DropdownMenu.Trigger>

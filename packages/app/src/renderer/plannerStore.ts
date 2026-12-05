@@ -87,6 +87,9 @@ export function requestPlanTab(tab: string): void {
   for (const l of tabListeners) l(tab)
 }
 
+/** The waiting tab request (tests). */
+export const pendingPlanTab = (): string | null => pendingTab
+
 /** Calls `onTab` with a requested tab now (if one is waiting) and on later requests. */
 export function usePlanTabRequests(onTab: (tab: string) => void): void {
   useEffect(() => {
@@ -98,4 +101,40 @@ export function usePlanTabRequests(onTab: (tab: string) => void): void {
     tabListeners.add(take)
     return () => void tabListeners.delete(take)
   }, [onTab])
+}
+
+/** An inbox item or a milestone another screen asked Plan to open (the command palette): its tab shows, then its sheet. */
+export interface PlanItemRequest {
+  kind: 'inbox' | 'milestone'
+  id: string
+}
+/** The tab that opens each kind's sheet: Tasks holds every inbox item's, Milestones every milestone's. */
+export const PLAN_ITEM_TAB: Readonly<Record<PlanItemRequest['kind'], string>> = { inbox: 'tasks', milestone: 'milestones' }
+
+let pendingItem: PlanItemRequest | null = null
+const itemListeners = new Set<(request: PlanItemRequest) => boolean>()
+
+/** Opens Plan on the item's tab with its sheet open: a tab on view takes it now, a tab mounting takes it as it mounts. */
+export function requestPlanItem(kind: PlanItemRequest['kind'], id: string): void {
+  pendingItem = { kind, id }
+  requestPlanTab(PLAN_ITEM_TAB[kind])
+  for (const l of itemListeners) if (pendingItem && l(pendingItem)) pendingItem = null
+}
+
+/** The waiting request (tests). */
+export const pendingPlanItem = (): PlanItemRequest | null => pendingItem
+
+/** A Plan tab takes the requests of its kind: one waiting now and the later ones. */
+export function usePlanItemRequests(kind: PlanItemRequest['kind'], onItem: (id: string) => void): void {
+  useEffect(() => {
+    const take = (request: PlanItemRequest) => {
+      if (request.kind !== kind) return false
+      pendingItem = null
+      onItem(request.id)
+      return true
+    }
+    if (pendingItem) take(pendingItem)
+    itemListeners.add(take)
+    return () => void itemListeners.delete(take)
+  }, [kind, onItem])
 }

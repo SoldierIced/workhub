@@ -1,0 +1,36 @@
+import type { homeEn } from './home.en'
+
+/** Spanish copy of the Home screen (its cards, their order, pinning and hiding). Filled by the visual refresh; keys start with `home.`. */
+export const homeEs: Record<keyof typeof homeEn, string> = {
+  'home.updated': 'Actualizado {time}',
+  'home.refresh': 'Actualizar',
+  'home.needs.working.one': '{count} trabajando',
+  'home.needs.working.other': '{count} trabajando',
+  'home.needs.list': 'Sesiones que te necesitan',
+  'home.cards.viewAll': 'Ver todo',
+  'home.cards.meetings': 'Reuniones',
+  'home.cards.reviewCount.one': '{count} te espera',
+  'home.cards.reviewCount.other': '{count} te esperan',
+  'home.cards.myPrsCount.one': '{count} abierto',
+  'home.cards.myPrsCount.other': '{count} abiertos',
+  'home.cards.stale.one': '{count} sin actividad',
+  'home.cards.stale.other': '{count} sin actividad',
+  'home.cards.ticketsCount': '{count} en curso de {total}',
+  'home.cards.alertsCount.one': '{count} alta de {total}',
+  'home.cards.alertsCount.other': '{count} altas de {total}',
+  'home.cards.meetingsLeft.one': 'queda {count} hoy',
+  'home.cards.meetingsLeft.other': 'quedan {count} hoy',
+  'home.cards.meetingIn': 'en {minutes} min',
+  'home.cards.pin': 'Fijar arriba',
+  'home.cards.pinNamed': 'Fijar {title} arriba',
+  'home.cards.unpin': 'Desfijar',
+  'home.cards.unpinNamed': 'Desfijar {title}',
+  'home.cards.hide': 'Ocultar de Inicio',
+  'home.cards.hideNamed': 'Ocultar {title} de Inicio',
+  'home.cards.hidden.one': '{count} tarjeta oculta:',
+  'home.cards.hidden.other': '{count} tarjetas ocultas:',
+  'home.cards.hiddenLabel': 'Tarjetas ocultas',
+  'home.cards.show': 'Mostrar',
+  'home.cards.showNamed': 'Mostrar {title}',
+  'home.cards.showAll': 'Mostrar todas'
+}

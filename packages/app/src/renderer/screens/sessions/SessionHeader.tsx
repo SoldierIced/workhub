@@ -1,9 +1,9 @@
-import { Ear, Folder, GitBranch, GitPullRequestCreate, MessagesSquare, MoreHorizontal, Server, Square, SquareTerminal, Terminal as TerminalIcon, UserRound, type LucideIcon } from 'lucide-react'
+import { Ear, Folder, GitBranch, GitPullRequestCreate, MessagesSquare, MoreHorizontal, Search, Server, Square, SquareTerminal, Terminal as TerminalIcon, UserRound, type LucideIcon } from 'lucide-react'
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react'
 import { sessionIdentity, type LocalChanges } from '@workhub/core'
 import type { PullRequestDraftResult } from '@shared/codehost-api'
 import type { SessionMode, SessionView } from '@shared/api'
-import { AgentIcon, Badge, Button, IconButton, Spinner, STATE_TONE, StateDot, type Tone } from '../../components/atoms'
+import { AgentIcon, Badge, Button, IconButton, Kbd, Spinner, STATE_TONE, StateDot, type Tone } from '../../components/atoms'
 import { PanelToggleButton } from '../../components/molecules/PanelToggleButton'
 import { useSlack } from '../../chatStore'
 import { ChatBoardsButton } from '../boards/ChatBoards'
@@ -14,14 +14,16 @@ import type { MessageKey } from '../../i18n/translate'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../lib/errorText'
 import { sessionModePicker } from '../../lib/agent-pickers'
-import { MONITOR_SHORTCUT } from '../../lib/nav'
+import { FIND_SHORTCUT, MONITOR_SHORTCUT } from '../../lib/nav'
 import { changesTotal } from '../../lib/monitorView'
-import { readPrefs, setPrefs, usePrefs } from '../../lib/prefs'
+import { readPrefs, setPrefs } from '../../lib/prefs'
 import { hasOpenPullRequestFor } from '../../lib/pullRequestFlow'
-import { abbreviateFolder, activityOf, changeCounts, foldDensity, formatSince, headerDensity, sessionBranch, type Activity, type HeaderDensity } from '../../lib/sessionHeader'
+import { abbreviateFolder, activityOf, changeCounts, findInline, foldDensity, formatSince, headerDensity, sessionBranch, type Activity, type HeaderDensity } from '../../lib/sessionHeader'
 import { sessionNameInfo } from '../../lib/sessionGroups'
+import { showMonitorPanel, toggleMonitorPanel, useMonitorFold } from '../../lib/sessionMonitorFold'
 import { useNow } from '../../lib/usage'
 import { useAsyncAction } from '../../lib/useAsyncAction'
+import { requestFind } from '../../lib/chatReveal'
 import { useCachedPullRequestLists } from '../../pullRequestsStore'
 import { awaitingAnswer, pushItem, type SessionData } from '../../store'
 import { AiReviewButton } from './AiReviewPanel'
@@ -136,8 +138,8 @@ function SlackChip({ view, count }: { view: SessionView; count: number }) {
   )
 }
 
-/** The header's "More" menu: whatever did not fit on the row. Stays mounted while open so pickers keep focus. */
-function OverflowMenu({ children }: { children: ReactNode }) {
+/** The header's "More" menu: whatever did not fit on the row. Stays mounted while open so pickers keep focus; `children` may close it. */
+function OverflowMenu({ children }: { children: ReactNode | ((close: () => void) => ReactNode) }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -162,7 +164,7 @@ function OverflowMenu({ children }: { children: ReactNode }) {
       <IconButton size="sm" label={t('header.more')} aria-haspopup="menu" aria-expanded={open} data-testid="session-more" icon={<MoreHorizontal className="size-4" />} onClick={() => setOpen((o) => !o)} />
       {open && (
         <div role="menu" aria-label={t('header.more')} className="absolute top-full right-0 z-30 mt-1 flex w-72 flex-col items-stretch gap-2 rounded-lg border border-border bg-surface-raised p-2.5 shadow-lg">
-          {children}
+          {typeof children === 'function' ? children(() => setOpen(false)) : children}
         </div>
       )}
     </div>
@@ -183,13 +185,11 @@ function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] 
   return [ref, width]
 }
 
-/** Where the monitor's "Create pull request" section is, once the monitor is open and the section unfolded. */
+/** Where the monitor's "Create pull request" section is, once the monitor is open (even folded by itself) and the section unfolded. */
 function openCreatePullRequest(sessionId: string) {
-  const prefs = readPrefs()
-  const patch: Partial<typeof prefs> = {}
-  if (prefs.monitorHidden) patch.monitorHidden = false
-  if (prefs.monitorCollapsed.includes('newPullRequest')) patch.monitorCollapsed = prefs.monitorCollapsed.filter((s) => s !== 'newPullRequest')
-  if (Object.keys(patch).length) setPrefs(patch)
+  showMonitorPanel()
+  const collapsed = readPrefs().monitorCollapsed
+  if (collapsed.includes('newPullRequest')) setPrefs({ monitorCollapsed: collapsed.filter((s) => s !== 'newPullRequest') })
   const monitor = `[data-monitor-of="${CSS.escape(sessionId)}"]`
   // The monitor renders on the next frames after it opens: wait for the section's button, then press it.
   let tries = 0
@@ -214,19 +214,28 @@ export interface SessionBarProps {
   /** "Create PR" is offered: the branch is pushed, has commits and no open pull request. */
   canCreatePr: boolean
   onCreatePr: () => void
+  /** The side panel is folded: by the owner, or by itself on a narrow window. */
   monitorHidden: boolean
-  /** The chat's live boards button, when it may show one; icon only when the bar is folded. */
+  /**
+   * The chat's live boards button, when it may show one; icon only when the bar is folded. It comes
+   * first among the controls, so its arrival grows the row leftwards and moves nothing at the right.
+   */
   boards?: (iconOnly: boolean) => ReactNode
+  /** In the session's own window, whose bar is the page's heading: the title here is not a second one. */
+  inWindow?: boolean
+  /** Opens the chat's find bar (⌘F); absent while the chat is not the view on screen. */
+  onFind?: () => void
 }
 
 /**
  * The session's one-row bar: the agent and the session's title (renamed in place), its state with
- * the time, the branch, then the Chat / Terminal / Shell switch, Changes, Create PR, Stop (only
- * while the agent works), the "More" menu and the monitor toggle. When the row gets narrow it
+ * the time, the branch, then the live board's button (only once the chat sent one), the Chat /
+ * Terminal / Shell switch, Changes, Create PR, Stop (only while the agent works), the "More" menu
+ * and the monitor toggle. When the row gets narrow it
  * folds level by level (switch to icons, Create PR into the menu, Changes and Stop to icons, the
  * branch into the menu) so it never wraps or draws one thing over another.
  */
-export function SessionBar({ data, title, now, slackCount, branch, counts, canCreatePr, onCreatePr, monitorHidden, boards }: SessionBarProps) {
+export function SessionBar({ data, title, now, slackCount, branch, counts, canCreatePr, onCreatePr, monitorHidden, boards, inWindow = false, onFind }: SessionBarProps) {
   const { t } = useI18n()
   const v = data.view
   const stop = useAsyncAction(() => window.hub.sessions.stop(v.id))
@@ -266,6 +275,7 @@ export function SessionBar({ data, title, now, slackCount, branch, counts, canCr
   const prInline = canCreatePr && (density === 'full' || density === 'icons')
   const tight = density === 'tight' || density === 'narrow'
   const branchInline = branch !== undefined && density !== 'narrow'
+  const findOnRow = onFind !== undefined && findInline(density)
   const stopButton = (
     <HeaderButton tone="danger" icon={stop.pending ? <Spinner className="size-3" /> : <Square className="size-3" aria-hidden />} disabled={stop.pending} onClick={() => stop.run()} data-testid="session-stop" aria-label={tight ? t('session.stop') : undefined} title={tight ? t('session.stop') : undefined}>
       {!tight && t('session.stop')}
@@ -280,7 +290,7 @@ export function SessionBar({ data, title, now, slackCount, branch, counts, canCr
       {/* Clips rather than spills: nothing here is ever drawn under the controls on the right. */}
       <div ref={identityRef} className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden text-sm" data-testid="session-identity">
         <AgentIcon agentId={v.agentId} adapter={v.adapter} label={v.agentName} className="size-5" />
-        <SessionTitle id={v.id} title={title} name={v.name} tooltip={[title, distro && t('profileHost.sessionTag', { distro }), v.cwd].filter(Boolean).join('\n')} />
+        <SessionTitle id={v.id} title={title} name={v.name} heading={!inWindow} tooltip={[title, distro && t('profileHost.sessionTag', { distro }), v.cwd].filter(Boolean).join('\n')} />
         <ActivityPill data={data} now={now} />
         {branchInline && (
           <span className="flex min-w-14 shrink items-center gap-1.5 font-mono text-xs text-subtle" title={branch} data-testid="session-branch">
@@ -291,8 +301,10 @@ export function SessionBar({ data, title, now, slackCount, branch, counts, canCr
         <SlackChip view={v} count={slackCount} />
       </div>
       <div ref={controlsRef} className="flex shrink-0 items-center gap-2">
+        {boards?.(iconsOnly)}
         {v.modes.length > 1 && <ModeSwitch view={v} iconsOnly={iconsOnly} />}
         <span className="h-[18px] w-px bg-border-strong" aria-hidden />
+        {findOnRow && <IconButton size="sm" label={t('chat.find.label')} hint={<Kbd shortcut={FIND_SHORTCUT} />} icon={<Search className="size-4" />} onClick={onFind} data-testid="session-find" />}
         {!v.readOnly && <LocalReviewButton sessionId={v.id} compact={tight} counts={counts} />}
         {prInline && (
           <HeaderButton icon={<GitPullRequestCreate className="size-3.5" aria-hidden />} onClick={onCreatePr} data-testid="create-pr-header" title={t('header.createPrHint')}>
@@ -301,61 +313,80 @@ export function SessionBar({ data, title, now, slackCount, branch, counts, canCr
         )}
         {working && stopButton}
         <OverflowMenu>
-          <div className="flex flex-col gap-1 text-xs text-muted" data-testid="session-info">
-            {v.accountName && (
-              <span className="flex items-center gap-1.5" title={t('header.account', { name: v.accountName })} data-testid="session-account">
-                <UserRound className="size-3.5 shrink-0" aria-hidden />
-                <span className="truncate">{v.accountName}</span>
-              </span>
-            )}
-            {showAgentMode && <span data-testid="session-agent-mode">{t('session.agentMode', { mode: v.currentModeId! })}</span>}
-            {branch !== undefined && !branchInline && (
-              <span className="flex items-center gap-1.5 font-mono" title={branch}>
-                <GitBranch className="size-3.5 shrink-0" aria-hidden />
-                <span className="truncate">{branch}</span>
-              </span>
-            )}
-            {distro && (
-              <span className="flex items-center gap-1.5" title={t('profileHost.sessionTagHint', { distro })} data-testid="session-host">
-                <Server className="size-3.5 shrink-0" aria-hidden />
-                <span className="truncate">{t('profileHost.sessionTag', { distro })}</span>
-              </span>
-            )}
-            <span className="flex items-center gap-1.5 font-mono" title={v.cwd} data-testid="session-folder">
-              <Folder className="size-3.5 shrink-0" aria-hidden />
-              <span className="truncate [direction:rtl]">
-                <bdi>{folder}</bdi>
-              </span>
-            </span>
-          </div>
-          {canCreatePr && !prInline && (
-            <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2">
-              <Button size="sm" variant="ghost" icon={<GitPullRequestCreate className="size-3.5" aria-hidden />} onClick={onCreatePr} data-testid="create-pr-menu" title={t('header.createPrHint')}>
-                {t('header.createPr')}
-              </Button>
-            </div>
+          {(close) => (
+            <>
+              <div className="flex flex-col gap-1 text-xs text-muted" data-testid="session-info">
+                {v.accountName && (
+                  <span className="flex items-center gap-1.5" title={t('header.account', { name: v.accountName })} data-testid="session-account">
+                    <UserRound className="size-3.5 shrink-0" aria-hidden />
+                    <span className="truncate">{v.accountName}</span>
+                  </span>
+                )}
+                {showAgentMode && <span data-testid="session-agent-mode">{t('session.agentMode', { mode: v.currentModeId! })}</span>}
+                {branch !== undefined && !branchInline && (
+                  <span className="flex items-center gap-1.5 font-mono" title={branch}>
+                    <GitBranch className="size-3.5 shrink-0" aria-hidden />
+                    <span className="truncate">{branch}</span>
+                  </span>
+                )}
+                {distro && (
+                  <span className="flex items-center gap-1.5" title={t('profileHost.sessionTagHint', { distro })} data-testid="session-host">
+                    <Server className="size-3.5 shrink-0" aria-hidden />
+                    <span className="truncate">{t('profileHost.sessionTag', { distro })}</span>
+                  </span>
+                )}
+                <span className="flex items-center gap-1.5 font-mono" title={v.cwd} data-testid="session-folder">
+                  <Folder className="size-3.5 shrink-0" aria-hidden />
+                  <span className="truncate [direction:rtl]">
+                    <bdi>{folder}</bdi>
+                  </span>
+                </span>
+              </div>
+              {canCreatePr && !prInline && (
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2">
+                  <Button size="sm" variant="ghost" icon={<GitPullRequestCreate className="size-3.5" aria-hidden />} onClick={onCreatePr} data-testid="create-pr-menu" title={t('header.createPrHint')}>
+                    {t('header.createPr')}
+                  </Button>
+                </div>
           )}
-          {live && (
-            <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2">
-              {!v.readOnly && <SessionFilesMenu data={data} />}
-              <AiReviewButton view={v} />
-              {showContinue && <ContinueMenu view={v} />}
-              {!working && (
-                <Button size="sm" variant="ghost" icon={stop.pending ? <Spinner className="size-3" /> : <Square className="size-3" aria-hidden />} disabled={stop.pending} onClick={() => stop.run()} data-testid="session-stop-menu">
-                  {t('session.stop')}
-                </Button>
-              )}
-            </div>
+              {live && (
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2">
+                  {!v.readOnly && <SessionFilesMenu data={data} />}
+                  <AiReviewButton view={v} />
+                  {showContinue && <ContinueMenu view={v} />}
+                  {!working && (
+                    <Button size="sm" variant="ghost" icon={stop.pending ? <Spinner className="size-3" /> : <Square className="size-3" aria-hidden />} disabled={stop.pending} onClick={() => stop.run()} data-testid="session-stop-menu">
+                      {t('session.stop')}
+                    </Button>
+                  )}
+                </div>
           )}
-          {!live && !v.readOnly && (
-            <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2">
-              <SessionFilesMenu data={data} />
-            </div>
+              {!live && !v.readOnly && (
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2">
+                  <SessionFilesMenu data={data} />
+                </div>
+          )}
+              {onFind && !findOnRow && (
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={<Search className="size-3.5" aria-hidden />}
+                    onClick={() => {
+                      close()
+                      onFind()
+                    }}
+                    data-testid="session-find-menu"
+                  >
+                    {t('chat.find.label')}
+                  </Button>
+                </div>
+          )}
+            </>
           )}
         </OverflowMenu>
-        {boards?.(iconsOnly)}
-        {/* The side panel (monitor, or the AI review) of every session, folded with ⇧⌘M. */}
-        <PanelToggleButton side="right" size="sm" hidden={monitorHidden} shortcut={MONITOR_SHORTCUT} onToggle={() => setPrefs({ monitorHidden: !readPrefs().monitorHidden })} testId="toggle-monitor" />
+        {/* The side panel (monitor, or the AI review) of every session, folded with ⇧⌘M, or by itself when the chat would get too narrow. */}
+        <PanelToggleButton side="right" size="sm" hidden={monitorHidden} shortcut={MONITOR_SHORTCUT} onToggle={toggleMonitorPanel} testId="toggle-monitor" />
       </div>
     </header>
   )
@@ -397,9 +428,9 @@ function useLocalChanges(id: string, visible: boolean, workKey: string): LocalCh
 }
 
 /** The session's header: reads what the bar shows (title, state time, branch, line counts, Create PR) and renders it. */
-export function SessionHeader({ data, visible }: { data: SessionData; visible: boolean }) {
+export function SessionHeader({ data, visible, inWindow = false }: { data: SessionData; visible: boolean; inWindow?: boolean }) {
   const v = data.view
-  const monitorHidden = usePrefs().monitorHidden
+  const monitor = useMonitorFold()
   const boardPanel = useBoardPanelOpen(v.id)
   const config = useConfig()
   const profileId = v.profileId ?? config?.config.activeProfileId ?? null
@@ -424,7 +455,9 @@ export function SessionHeader({ data, visible }: { data: SessionData; visible: b
       counts={changeCounts(total)}
       canCreatePr={canCreatePr}
       onCreatePr={() => openCreatePullRequest(v.id)}
-      monitorHidden={monitorHidden}
+      monitorHidden={!monitor.shown}
+      inWindow={inWindow}
+      onFind={v.mode === 'app' && v.modes.includes('app') ? () => requestFind(v.id) : undefined}
       boards={(iconOnly) => <ChatBoardsButton sessionId={v.id} profileId={profileId} chat={identity} visible={visible} open={boardPanel} compact={iconOnly} />}
     />
   )

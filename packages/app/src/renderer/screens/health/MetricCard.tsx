@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useState, type KeyboardEvent, type Ref } from 'react'
 import { Check, ExternalLink, Pencil, X } from 'lucide-react'
 import type { MetricRow, MetricsRenameResult } from '@shared/metrics-api'
 import { Spinner } from '../../components/atoms'
@@ -19,7 +19,7 @@ const RENAME_FAILED: Record<Exclude<MetricsRenameResult, { ok: true }>['reason']
  * profile's metrics file, Escape or the cross leaves it as it was. The id never changes, so alert
  * rules and flow maps that name the metric keep working.
  */
-export function MetricLabel({ row, profileId, className, labelClassName = 'font-medium' }: { row: Pick<MetricRow, 'id' | 'label' | 'link'>; profileId: string; className?: string; /** The name's weight (and size, when it differs from the parent's). */ labelClassName?: string }) {
+export function MetricLabel({ row, profileId, className, labelClassName = 'font-medium', as: Name = 'span', nameRef }: { row: Pick<MetricRow, 'id' | 'label' | 'link'>; profileId: string; className?: string; /** The name's weight (and size, when it differs from the parent's). */ labelClassName?: string; /** The name's element: a heading where the name titles a panel (the metric sheet). */ as?: 'span' | 'h2'; /** The heading, so the panel it titles can move the focus to it (it can take focus, not a Tab stop). */ nameRef?: Ref<HTMLHeadingElement> }) {
   const { t } = useI18n()
   const [draft, setDraft] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -90,9 +90,15 @@ export function MetricLabel({ row, profileId, className, labelClassName = 'font-
   }
   return (
     <span className={cn('group/label flex min-w-0 items-center gap-1.5', className)}>
-      <span className={cn('truncate text-text', labelClassName)} title={row.label} data-testid="metric-label">
+      <Name
+        ref={Name === 'h2' ? nameRef : undefined}
+        {...(Name === 'h2' && nameRef ? { tabIndex: -1 } : {})}
+        className={cn('truncate text-text', Name === 'h2' && nameRef && 'rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40', labelClassName)}
+        title={row.label}
+        data-testid="metric-label"
+      >
         {row.label}
-      </span>
+      </Name>
       <button
         type="button"
         className="shrink-0 rounded text-subtle opacity-60 hover:text-text hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 group-hover/label:opacity-100"

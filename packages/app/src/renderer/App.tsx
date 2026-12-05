@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { appOptions, EMPTY_SESSION_GROUPS, groupOf, nextNeedingYou, notificationTitle, orderAgents, pickAgent, profileDefaultFolder, refreshMembers, sessionIdentity, setGroupCollapsed, statusLevel, stepSession, worktreeDefault, type EffectiveAgent, type GroupMember } from '@workhub/core'
+import { appOptions, EMPTY_SESSION_GROUPS, groupOf, historyId, nextNeedingYou, notificationTitle, orderAgents, pickAgent, profileDefaultFolder, refreshMembers, sessionIdentity, setGroupCollapsed, stepSession, worktreeDefault, type EffectiveAgent, type GroupMember } from '@workhub/core'
 import type { SessionView, WorkspaceFolder } from '@shared/api'
-import { TooltipProvider } from './components/atoms'
+import { Kbd, TooltipProvider } from './components/atoms'
 import { ToastProvider, useToast } from './components/molecules'
 import { NewSessionDialog, Sidebar, Toolbar } from './components/organisms'
 import { CommandPalette, type PaletteEntry } from './components/organisms/CommandPalette'
@@ -26,18 +26,19 @@ import { runIntent, type IntentDeps, type IntentOutcome } from './lib/links'
 import { PrPromptOfferDialog, type PrPromptOffer } from './screens/pullRequests/PrPromptOfferDialog'
 import { keyProviders } from './lib/tickets'
 import type { SessionIntent } from '@shared/links-api'
-import { folderName, usageGroups } from './lib/home'
-import { allNavItems, MONITOR_SHORTCUT, NEW_SESSION_SHORTCUT, SESSIONS_ITEM, SIDEBAR_SHORTCUT, visibleNavItems, type Route } from './lib/nav'
+import { usageGroups } from './lib/home'
+import { MONITOR_SHORTCUT, NEW_SESSION_SHORTCUT, SESSIONS_ITEM, SIDEBAR_SHORTCUT, type Route } from './lib/nav'
+import { barLayout, barNavItems, barPref, barScreens, menuRoute } from './lib/topNav'
 import { usePlatform } from './lib/platform'
-import { attentionDetail, LEVEL_LABEL, NOTIFY_BODY, NOTIFY_OPTION } from './lib/attention'
-import { readPrefs, setPrefs, usePrefs } from './lib/prefs'
+import { attentionDetail, NOTIFY_BODY, NOTIFY_OPTION } from './lib/attention'
+import { readPrefs, rememberHealthTab, rememberTopNav, setPrefs, usePrefs } from './lib/prefs'
 import { useAppearance } from './lib/appearance'
-import { historyLookupKeys, listSessions, lookUpHistory, memberOf, sessionLabel, sessionRows, sidebarSessionOrder, updateGroups, useSessionRows } from './lib/sessionGroups'
+import { toggleMonitorPanel } from './lib/sessionMonitorFold'
+import { historyLookupKeys, listSessions, lookUpHistory, memberOf, sessionLabel, sessionRows, sidebarSessionOrder, stoppedMember, summarize, updateGroups, useSessionRows } from './lib/sessionGroups'
 import { requestAnswerFocus } from './lib/pendingFocus'
 import { requestFind } from './lib/chatReveal'
-import { SETTINGS_INDEX, hitKey } from './screens/settings/settings-index'
-import { SETTINGS_SECTIONS, sectionMeta } from './screens/settings/sections'
-import { ROUTE_LABEL } from './lib/routes'
+import { actionSources, automationSources, flowMapSources, messageSources, pastSessionSources, planSources, pullRequestSources, runPaletteTarget, screenPageSources, screenSources, sessionSources, settingsSources, ticketSources, type PaletteDeps, type PaletteSource } from './lib/paletteSources'
+import { usePaletteData } from './lib/usePaletteData'
 import { matchesShortcut } from './lib/shortcuts'
 import { useAccountUsage, useUsageAlerts } from './lib/usage'
 import { usePrEventNotifications } from './lib/usePrEventNotifications'
@@ -121,8 +122,19 @@ function Shell() {
   const profiles = snap?.config.profiles ?? []
   const activeProfileId = snap?.config.activeProfileId ?? null
   const profile = profiles.find((p) => p.id === activeProfileId)
-  const navItems = visibleNavItems(profile?.modules)
-  const reachable = useMemo(() => allNavItems(profile?.modules), [profile?.modules])
+  const layout = usePrefs()
+  // The top bar as this profile arranged it (prefs.topNav), and the keys that follow its order.
+  const barKey = activeProfileId ?? ''
+  const barDefault = useMemo(() => barScreens(profile?.modules), [profile?.modules])
+  const storedBar = layout.topNav[barKey]
+  const bar = useMemo(() => barLayout(storedBar, barDefault), [storedBar, barDefault])
+  const nav = useMemo(() => barNavItems(bar), [bar])
+  const reachable = nav.reachable
+  const [customizing, setCustomizing] = useState(false)
+  const arrangeBar = useCallback(
+    (rows: Route[], off: ReadonlySet<Route>) => rememberTopNav(barKey, barPref(rows, off, readPrefs().topNav[barKey], barDefault)),
+    [barKey, barDefault]
+  )
 
   // In the profile's order, so the quick picker and New session agree on which agent comes first.
   const agents = useMemo(() => (agentList && agentList.profileId === activeProfileId ? orderAgents(profile?.preferredAgents, agentList.list) : []), [agentList, activeProfileId, profile?.preferredAgents])
@@ -162,6 +174,8 @@ function Shell() {
   const groups = snap?.config.sessionGroups ?? EMPTY_SESSION_GROUPS
   const listed = useMemo(() => listSessions(sessions), [sessions])
   const liveKeys = useMemo(() => listed.map((s) => s.key), [listed])
+  // Sessions that need the user (ready to review, waiting for an answer, failed): the top bar's count.
+  const sessionsNeedYou = useMemo(() => summarize(listed.map((l) => l.data)).count, [listed])
   // Latest values for callbacks that outlive a render (notifications, opening a session).
   const latest = useRef({ groups, snap, t, tn, liveKeys })
   latest.current = { groups, snap, t, tn, liveKeys }
@@ -179,6 +193,17 @@ function Shell() {
     const group = view && groupOf(latest.current.groups, sessionIdentity(view))
     if (group?.collapsed) void updateGroups((g) => setGroupCollapsed(g, group.id, false), latest.current.liveKeys)
   }, [])
+  // A session the user picks (⌘K, Home, Plan, Slack, Automations, a ticket, a notification) opens ready for a
+  // prompt: a stopped one starts again, as a click on its sidebar row does.
+  const reopenRef = useRef<(member: GroupMember) => Promise<void>>(async () => {})
+  const goToSession = useCallback(
+    (id: string) => {
+      const member = stoppedMember(getSessions()[id], latest.current.groups)
+      if (member) void reopenRef.current(member)
+      else openSession(id)
+    },
+    [openSession]
+  )
   // Usage-limit offers, and following a session main moved to another account by itself.
   useContinuity(openSession, selectedSession)
 
@@ -219,7 +244,7 @@ function Shell() {
   const showScreen = useCallback((r: Route) => setRoute(r), [])
   useUsageAlerts(useCallback(() => showScreen('home'), [showScreen]))
   // Slack notices have no session: their click opens the Slack screen.
-  useEffect(() => window.hub.notifications.onOpen((id) => (id ? openSession(id) : showScreen('slack'))), [openSession, showScreen])
+  useEffect(() => window.hub.notifications.onOpen((id) => (id ? goToSession(id) : showScreen('slack'))), [goToSession, showScreen])
 
   // Members remember their title, agent and folder so they can be listed (and reopened) once closed.
   useEffect(() => {
@@ -261,11 +286,11 @@ function Shell() {
     [openPullRequest, activeProfileId, profiles]
   )
   // A ticket window asked to show one of the sessions.
-  useEffect(() => window.hub.tickets.onOpenSession(openSession), [openSession])
+  useEffect(() => window.hub.tickets.onOpenSession(goToSession), [goToSession])
   // Settings opens in a window of its own, which can stay open beside this one. Old tab ids
   // ('trackers', 'accounts', 'profiles'…) open the section that now holds them (the window maps them);
   // `section#anchor` (the menu bar's `general#updates`) also points at one group of it.
-  const openSettings = useCallback((tab?: string) => window.hub.settings.open(tab), [])
+  const openSettings = useCallback((tab?: string, row?: string) => (row ? window.hub.settings.open(tab, row) : window.hub.settings.open(tab)), [])
   // Every way to Settings (sidebar, ⌘,, the menu bar icon, links to a tab) opens the Settings window.
   const navigate = useCallback(
     (r: Route, tab?: string) => {
@@ -342,8 +367,9 @@ function Shell() {
             setPaletteOpen(true)
             return
           case 'navigate': {
-            const item = items.find((i) => i.route === command.route)
-            if (item) navigate(item.route)
+            // A plain route, or `bar:<digit>` (the View menu's ⌘2-⌘9): the screen in that place of this profile's bar.
+            const target = menuRoute(command.route, items)
+            if (target) navigate(target)
             return
           }
           case 'newSession':
@@ -366,30 +392,56 @@ function Shell() {
     [navigate, quickSession, openSession, toast]
   )
 
-  // ⌘K: sessions in sidebar order, the screens, then actions and Settings (its sections, and its search index once typing).
+  // ⌘K: the screens (Home, the bar's in its order, then the switched-off ones), the sessions in sidebar order,
+  // then actions and Settings; once typing, also the tabs of Health and Plan, every Settings row, the messages
+  // of the open sessions and what the screens hold (lib/paletteSources.ts). Read when it opens, not per key.
+  const paletteRoutes = useMemo(() => new Set<Route>(reachable.map((i) => i.route)), [reachable])
+  const paletteData = usePaletteData(paletteOpen, profile, profiles, paletteRoutes, home)
+  const paletteDeps = useMemo(
+    (): PaletteDeps => ({
+      navigate,
+      goToSession,
+      openSettings,
+      openPullRequest,
+      openTicket: (profileId, key) => void window.hub.tickets.openWindow(profileId, key),
+      showInHistory: (query) => {
+        setHistoryFocus({ query })
+        showScreen('history')
+      },
+      showHealthTab: (tab) => activeProfileId && rememberHealthTab(activeProfileId, tab),
+      newSession: () => void quickSession(),
+      customizeBar: () => setCustomizing(true)
+    }),
+    [navigate, goToSession, openSettings, openPullRequest, showScreen, activeProfileId, quickSession]
+  )
   const paletteItems = useMemo((): PaletteEntry[] => {
     if (!paletteOpen) return []
-    const sessionItems = sidebarSessionOrder(groups, listed).map((d): PaletteEntry => {
-      const level = statusLevel({ state: d.view.state, unseen: d.unseen, awaitingAnswer: awaitingAnswer(d) })
-      const detail = [folderName(d.view.cwd), d.view.agentName, level ? t(LEVEL_LABEL[level]) : ''].filter(Boolean).join(' · ')
-      return { id: `session:${d.view.id}`, kind: 'session', label: sessionLabel(d), detail, run: () => openSession(d.view.id) }
-    })
-    const screens = reachable
-      .filter((i) => i.route !== 'settings')
-      .map((i): PaletteEntry => ({ id: `screen:${i.route}`, kind: 'screen', label: t(ROUTE_LABEL[i.route]), run: () => navigate(i.route) }))
-    const sections = SETTINGS_SECTIONS.map((s): PaletteEntry => ({ id: `settings:${s.id}`, kind: 'setting', label: t('palette.settingsSection', { section: t(s.label) }), run: () => openSettings(s.id) }))
-    const seen = new Set<string>()
-    const rows = SETTINGS_INDEX.flatMap((entry): PaletteEntry[] => {
-      const key = hitKey(entry)
-      if (seen.has(key)) return []
-      seen.add(key)
-      const where = [t(sectionMeta(entry.section).label), entry.subgroup && entry.subgroup !== entry.label ? t(entry.subgroup) : ''].filter(Boolean).join(' · ')
-      return [{ id: `setting:${key}`, kind: 'setting', label: t(entry.label), detail: where, searchOnly: true, run: () => openSettings(entry.section) }]
-    })
-    return [...sessionItems, ...screens, { id: 'action:newSession', kind: 'action', label: t('toolbar.newSession'), run: () => void quickSession() }, ...sections, ...rows]
-  }, [paletteOpen, groups, listed, reachable, t, openSession, navigate, openSettings, quickSession])
+    const order = sidebarSessionOrder(groups, listed)
+    // The chats as the store holds them now (the rows the shell renders skip a streaming reply's flushes).
+    const chats = order.map((d) => getSessions()[d.view.id] ?? d)
+    const openHistory = new Set(order.flatMap((d) => (d.view.agentSessionId ? [historyId({ agentId: d.view.agentId, agentSessionId: d.view.agentSessionId })] : [])))
+    const sources: PaletteSource[] = [
+      ...screenSources([nav.home, ...nav.shown, ...nav.hidden], t),
+      ...sessionSources(order, t),
+      ...actionSources(t, NEW_SESSION_SHORTCUT),
+      ...settingsSources(t, profiles),
+      ...screenPageSources(paletteRoutes, t),
+      ...pullRequestSources(paletteData.pullRequests),
+      ...(activeProfileId ? ticketSources(paletteData.tickets, activeProfileId) : []),
+      ...flowMapSources(paletteData.flowMaps),
+      ...planSources(paletteData.planner, t),
+      ...automationSources(paletteData.automations, activeProfileId),
+      ...pastSessionSources(paletteData.pastSessions, openHistory),
+      ...messageSources(chats)
+    ]
+    return sources.map(({ target, shortcut, ...item }) => ({
+      ...item,
+      ...(shortcut ? { hint: <Kbd shortcut={shortcut} /> } : {}),
+      run: (query: string) => runPaletteTarget(target, paletteDeps, query)
+    }))
+  }, [paletteOpen, groups, listed, nav, t, profiles, paletteRoutes, paletteData, activeProfileId, paletteDeps])
 
-  // CmdOrCtrl shortcuts for every nav item, plus CmdOrCtrl+T for a new session (Workhub 1's keys).
+  // CmdOrCtrl shortcuts for every screen (Home ⌘1, the bar's screens ⌘2-⌘9 in its order, Sessions ⌘0, Settings ⌘,), plus CmdOrCtrl+T for a new session.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (matchesShortcut(e, NEW_SESSION_SHORTCUT, platform)) {
@@ -404,7 +456,9 @@ function Shell() {
       }
       if (matchesShortcut(e, MONITOR_SHORTCUT, platform)) {
         e.preventDefault()
-        setPrefs({ monitorHidden: !readPrefs().monitorHidden })
+        // Same rule as the header's button: on a narrow window the panel folds by itself, so the
+        // key opens it by hand there instead of saving it as hidden.
+        toggleMonitorPanel()
         return
       }
       const item = reachable.find((i) => i.shortcut && matchesShortcut(e, i.shortcut, platform))
@@ -433,6 +487,7 @@ function Shell() {
       toast(e instanceof ReopenAgentMissing ? t('groups.reopenNoAgent', { agent: e.agent }) : t('groups.reopenFailed', { message: errorText(e) }), 'danger')
     }
   }
+  reopenRef.current = reopenMember
 
   // Investigate with Claude: a new app-mode session in the repository's folder (the profile's first one when no
   // folder matches) with the draft in the composer, not sent.
@@ -487,7 +542,6 @@ function Shell() {
   )
   useEffect(() => window.hub.links.onIntent(carryOut), [carryOut])
 
-  const layout = usePrefs()
   const selectProfile = async (id: string) => {
     const r = await window.hub.config.setActiveProfile(id)
     if (r.ok) await refreshConfig()
@@ -533,7 +587,24 @@ function Shell() {
       )}
       <div className="flex min-w-0 flex-1 flex-col bg-bg">
         <Toolbar
-          nav={<TopNav items={navItems} route={route} onNavigate={navigate} profileId={activeProfileId} />}
+          nav={
+            <TopNav
+              home={nav.home}
+              items={nav.shown}
+              hidden={nav.hidden}
+              bar={bar}
+              defaultOrder={barDefault}
+              route={route}
+              onNavigate={navigate}
+              profileId={activeProfileId}
+              sessionsNeedYou={sessionsNeedYou}
+              onOpenPalette={() => setPaletteOpen(true)}
+              customizing={customizing}
+              onCustomizingChange={setCustomizing}
+              onArrange={arrangeBar}
+              onResetBar={() => rememberTopNav(barKey, null)}
+            />
+          }
           agents={agents}
           onNewSession={() => void quickSession()}
           onChooseSession={(key) => newSession(null, key)}
@@ -565,7 +636,7 @@ function Shell() {
                 <LiveHomeScreen
                   profile={profile}
                   usage={accountUsage}
-                  onOpenSession={openSession}
+                  onOpenSession={goToSession}
                   onOpenSettings={openSettings}
                   onOpenPullRequest={openPullRequest}
                   onNavigate={navigate}
@@ -573,13 +644,13 @@ function Shell() {
               ) : route === 'health' ? (
                 <HealthScreen profile={profile} projectFolders={projectFolders} onOpenSettings={openSettings} onOpenFlowMap={(id) => (requestFlowMap(id), navigate('flowMaps'))} onInvestigate={investigate} />
               ) : route === 'plan' ? (
-                <PlanScreen profile={profile} onOpenSession={openSession} onOpenSettings={openSettings} />
+                <PlanScreen profile={profile} onOpenSession={goToSession} onOpenSettings={openSettings} />
               ) : route === 'flowMaps' ? (
                 <FlowMapsScreen profile={profile} onOpenSettings={openSettings} onInvestigate={investigate} />
               ) : route === 'tickets' ? (
                 <TicketsScreen profile={profile} sessions={sessions} onOpenSettings={openSettings} />
               ) : route === 'slack' ? (
-                <SlackScreen profile={profile} sessions={sessions} onOpenSession={openSession} onOpenSettings={openSettings} />
+                <SlackScreen profile={profile} sessions={sessions} onOpenSession={goToSession} onOpenSettings={openSettings} />
               ) : route === 'usage' ? (
                 <UsageReportsScreen
                   profileId={activeProfileId}
@@ -588,9 +659,10 @@ function Shell() {
                     setHistoryFocus({ query: id })
                     showScreen('history')
                   }}
+                  onOpenSettings={() => openSettings('profiles')}
                 />
               ) : route === 'automations' ? (
-                <AutomationsScreen profile={profile} profiles={profiles} agents={agents} onOpenSession={openSession} />
+                <AutomationsScreen profile={profile} profiles={profiles} agents={agents} onOpenSession={goToSession} />
               ) : null}
             </div>
           )}

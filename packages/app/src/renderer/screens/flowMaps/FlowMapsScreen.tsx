@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { flowAlertsOf, moduleScreens, type FlowMap, type Profile } from '@workhub/core'
 import type { FlowMapState, FlowMapSummary, HealthEnvironmentView } from '@shared/health-api'
 import { Badge, Button, Spinner, StateDot } from '../../components/atoms'
-import { EmptyState } from '../../components/molecules'
+import { EmptyState, PageFrame, PageHeader, Tabs } from '../../components/molecules'
 import { useHealth } from '../../healthStore'
 import { useI18n } from '../../i18n/I18nProvider'
 import { errorText } from '../../lib/errorText'
@@ -14,8 +14,7 @@ import { HEALTH_LABEL, HEALTH_TONE } from '../../lib/health'
 import { setPrefs, usePrefs } from '../../lib/prefs'
 import { FlowMapList, groupFlowMaps, type FlowMapCardDetail } from './FlowMapList'
 import { FlowMapView, type FlowMenuItem } from './FlowMapView'
-import { Segmented } from './Segmented'
-import { takeFlowMapRequest } from '../../lib/flowMapFocus'
+import { onFlowMapRequest, pendingFlowMapEnvironment, takeFlowMapRequest } from '../../lib/flowMapFocus'
 
 export interface FlowMapsScreenProps {
   profile: Profile | undefined
@@ -25,9 +24,9 @@ export interface FlowMapsScreenProps {
 }
 
 /**
- * Flow maps (⌘7): one header row (title, the environments of the active profile, Reload and
- * Settings), the stored maps for the chosen environment as a column of cards (the starred ones
- * first), and the opened map beside it. Without Health the maps are still listed and drawn,
+ * Flow maps (⌘7): the page header (the title, the favourites filter and the opened map's window,
+ * refresh and menu), the environments of the active profile as tabs under it, and in the chosen one's panel the stored maps for that
+ * environment as a column of cards (the starred ones first), and the opened map beside it. Without Health the maps are still listed and drawn,
  * without numbers.
  */
 export function FlowMapsScreen({ profile, onOpenSettings, onInvestigate }: FlowMapsScreenProps) {
@@ -36,7 +35,8 @@ export function FlowMapsScreen({ profile, onOpenSettings, onInvestigate }: FlowM
   const enabled = modules.includes('flowMaps')
   const healthOn = modules.includes('health')
   const { view, loading, error, refresh } = useHealth(profile?.id, enabled && healthOn)
-  const [selected, setSelected] = useState<string | null>(null)
+  // A map asked for from elsewhere opens on its environment's tab.
+  const [selected, setSelected] = useState<string | null>(pendingFlowMapEnvironment)
   const [reloads, setReloads] = useState(0)
   // Remembered, so the screen comes back as it was left.
   const onlyFavorites = usePrefs().flowMapsFavoritesOnly
@@ -46,45 +46,58 @@ export function FlowMapsScreen({ profile, onOpenSettings, onInvestigate }: FlowM
   const environments = enabled && healthOn ? (view?.environments ?? []) : []
   const current = environments.find((e) => e.id === selected) ?? environments[0]
   useEffect(() => {
-    if (selected && !environments.some((e) => e.id === selected)) setSelected(null)
-  }, [selected, environments])
+    if (selected && view && !environments.some((e) => e.id === selected)) setSelected(null)
+  }, [selected, environments, view])
+  // Asked for while the screen is on view: another environment's map switches the tab (its maps then take the request).
+  const currentId = current?.id
+  useEffect(
+    () =>
+      onFlowMapRequest((request) => {
+        if (request.environmentId && request.environmentId !== currentId) setSelected(request.environmentId)
+      }),
+    [currentId]
+  )
 
   const ready = view?.state === 'ready' || view?.state === 'demo'
   // Health off, or on but not usable yet: the maps are drawn without numbers.
   const healthOff = enabled && (!healthOn || (view !== undefined && view !== null && (!ready || environments.length === 0)))
 
+  const maps = (current || healthOff) && (
+    <MapsForEnvironment key={current?.id ?? ''} env={current ?? null} demo={view?.state === 'demo'} reloads={reloads} onReload={() => setReloads((n) => n + 1)} onlyFavorites={onlyFavorites} toolbar={toolbar} profileId={profile?.id ?? null} onInvestigate={onInvestigate} onOpenSettings={onOpenSettings} />
+  )
+
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-3 px-6 py-5">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h1 className="text-[22px] font-semibold tracking-tight">{t('nav.flowMaps')}</h1>
-        {current && (
-          <Segmented
-            tabs
-            label={t('flowMaps.environments')}
-            value={current.id}
-            onChange={setSelected}
-            options={environments.map((e) => ({ value: e.id, label: e.name, icon: <StateDot tone={HEALTH_TONE[e.snapshot.state]} />, tooltip: t(HEALTH_LABEL[e.snapshot.state]) }))}
-          />
-        )}
-        {healthOff && <Badge tone="warning">{t('flowMaps.healthOff.badge')}</Badge>}
-        {view?.state === 'demo' && <Badge tone="info">{t('health.demo')}</Badge>}
-        <span className="flex-1" />
-        {enabled && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              aria-pressed={onlyFavorites}
-              onClick={() => setOnlyFavorites(!onlyFavorites)}
-              className={cn('inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors', onlyFavorites ? 'border-accent bg-accent-soft text-text' : 'border-border-strong text-muted hover:text-text')}
-              data-testid="flow-only-favorites"
-            >
-              <Star className={cn('size-3', onlyFavorites ? 'fill-current text-warning' : 'fill-current')} aria-hidden />
-              {t('flowMaps.onlyFavorites')}
-            </button>
-            <div ref={setToolbar} className="flex items-center gap-1.5" data-testid="flow-toolbar" />
-          </div>
-        )}
-      </header>
+    <PageFrame width="wide" testId="flow-maps-screen">
+      <PageHeader
+        title={t('nav.flowMaps')}
+        status={
+          (healthOff || view?.state === 'demo') && (
+            <>
+              {healthOff && <Badge tone="warning">{t('flowMaps.healthOff.badge')}</Badge>}
+              {view?.state === 'demo' && <Badge tone="info">{t('health.demo')}</Badge>}
+            </>
+          )
+        }
+        actions={
+          enabled && (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-pressed={onlyFavorites}
+                onClick={() => setOnlyFavorites(!onlyFavorites)}
+                className={cn(onlyFavorites && 'bg-accent-soft text-text hover:bg-accent-soft')}
+                icon={<Star className={cn('size-3.5', onlyFavorites && 'fill-current text-warning')} aria-hidden />}
+                data-testid="flow-only-favorites"
+              >
+                {t('flowMaps.onlyFavorites')}
+              </Button>
+              {/* The opened map puts its window, refresh and menu here. */}
+              <div ref={setToolbar} className="flex items-center gap-1.5" data-testid="flow-toolbar" />
+            </>
+          )
+        }
+      />
 
       {error && healthOn && (
         <div role="alert" className="flex items-center gap-3 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3">
@@ -114,10 +127,18 @@ export function FlowMapsScreen({ profile, onOpenSettings, onInvestigate }: FlowM
         />
       )}
 
-      {(current || healthOff) && (
-        <MapsForEnvironment key={current?.id ?? ''} env={current ?? null} demo={view?.state === 'demo'} reloads={reloads} onReload={() => setReloads((n) => n + 1)} onlyFavorites={onlyFavorites} toolbar={toolbar} profileId={profile?.id ?? null} onInvestigate={onInvestigate} onOpenSettings={onOpenSettings} />
+      {/* The environments switch everything under them, so they are the tabs and the maps are the chosen one's panel. */}
+      {current ? (
+        <Tabs
+          label={t('flowMaps.environments')}
+          value={current.id}
+          onChange={setSelected}
+          items={environments.map((e) => ({ value: e.id, label: e.name, icon: <StateDot tone={HEALTH_TONE[e.snapshot.state]} />, tooltip: t(HEALTH_LABEL[e.snapshot.state]), content: e.id === current.id ? maps : null }))}
+        />
+      ) : (
+        maps
       )}
-    </div>
+    </PageFrame>
   )
 }
 
@@ -156,6 +177,17 @@ function MapsForEnvironment({
   const favorites = usePrefs().favoriteFlowMaps
   const [error, setError] = useState<string>()
   const [open, setOpen] = useState<string | null>(takeFlowMapRequest)
+  // Asked for while these maps are on view (a map of this environment, or any map without Health).
+  const envId = env?.id
+  useEffect(
+    () =>
+      onFlowMapRequest((request) => {
+        if (envId && request.environmentId && request.environmentId !== envId) return false
+        setOpen(request.id)
+        return true
+      }),
+    [envId]
+  )
   const [query, setQuery] = useState('')
   useEffect(() => {
     let alive = true

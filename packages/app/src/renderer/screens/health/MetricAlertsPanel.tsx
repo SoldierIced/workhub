@@ -3,7 +3,7 @@ import { DropdownMenu } from 'radix-ui'
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { availableAlertActions, moduleScreens, SNOOZE_CHOICES, type MetricAlert, type MetricAlertAction, type MetricAlertActionType, type SnoozeChoice } from '@workhub/core'
 import { Button, Select, Spinner } from '../../components/atoms'
-import { EmptyState, RefreshButton, useToast } from '../../components/molecules'
+import { EmptyState, SegmentedControl, useToast } from '../../components/molecules'
 import { Pill, type ChartTone } from '../../components/molecules/charts'
 import { FILTER_ITEM, FILTER_MENU } from '../../components/molecules/FilterChip'
 import { Sparkline } from '../../components/molecules/Sparkline'
@@ -31,7 +31,6 @@ import {
   type AlertFilters
 } from '../../lib/metricAlerts'
 import { readPrefs, setPrefs, usePrefs } from '../../lib/prefs'
-import { relativeTime } from '../../lib/pullRequests'
 import { useMetricAlerts } from '../../metricAlertsStore'
 import { AlertCard, alertWhere, dayDate, SEVERITY_TEXT, SNOOZE_LABEL, snoozedText } from './AlertCard'
 import { BoardHeading } from './ServiceBoard'
@@ -135,7 +134,7 @@ function AlertRow({ alert, profileId, busy, act, inbox, sendToInbox }: { alert: 
 
 /** Health → Alerts: the profile's metric alerts, pinned first, as cards (or the compact list), with filters and the per-alert actions. */
 export function MetricAlertsPanel({ profileId }: { profileId: string }) {
-  const { t, tn, locale } = useI18n()
+  const { t, tn } = useI18n()
   const { view, loading, error, refresh, act } = useMetricAlerts(profileId)
   const toast = useToast()
   const snap = useConfig()
@@ -183,27 +182,17 @@ export function MetricAlertsPanel({ profileId }: { profileId: string }) {
           <Star className="size-3 fill-current" aria-hidden />
           {t('metricAlerts.onlyPinned')}
         </button>
-        <div role="radiogroup" aria-label={t('metricAlerts.layout')} className="inline-flex rounded-[9px] border border-border bg-surface-raised p-0.5">
-          {(['list', 'cards'] as const).map((layout) => (
-            <button
-              key={layout}
-              type="button"
-              role="radio"
-              aria-checked={prefs.alertsLayout === layout}
-              onClick={() => setPrefs({ alertsLayout: layout })}
-              className={cn('inline-flex h-[26px] items-center gap-1.5 rounded-[7px] px-2.5 text-[12.5px] whitespace-nowrap transition-colors', prefs.alertsLayout === layout ? 'bg-accent-soft font-semibold text-text' : 'text-muted hover:text-text')}
-            >
-              {layout === 'list' ? <List className="size-3.5" aria-hidden /> : <LayoutGrid className="size-3.5" aria-hidden />}
-              {t(layout === 'list' ? 'metricAlerts.layout.list' : 'metricAlerts.layout.cards')}
-            </button>
-          ))}
-        </div>
-        <RefreshButton
-          label={t('metricAlerts.refresh')}
-          hint={view?.updatedAt !== undefined ? <span className="text-subtle">{t('metricAlerts.evaluated', { time: relativeTime(view.updatedAt, Date.now(), locale) })}</span> : undefined}
-          loading={loading}
-          onRefresh={refresh}
+        <SegmentedControl<'list' | 'cards'>
+          label={t('metricAlerts.layout')}
+          value={prefs.alertsLayout}
+          onChange={(alertsLayout) => setPrefs({ alertsLayout })}
+          testId="metric-alerts-layout"
+          options={[
+            { value: 'list', label: t('metricAlerts.layout.list'), icon: <List className="size-3.5" aria-hidden /> },
+            { value: 'cards', label: t('metricAlerts.layout.cards'), icon: <LayoutGrid className="size-3.5" aria-hidden /> }
+          ]}
         />
+        {/* When the rules last ran and "Check now" are the header's status and Refresh. */}
       </div>
       {error && (
         <div role="alert" className="flex items-center gap-3 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3">

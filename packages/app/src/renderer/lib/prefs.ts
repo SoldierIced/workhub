@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { ThemePreference } from '@shared/api'
 import type { LanguagePreference } from '../i18n/translate'
 import { funnelChartPref, parseFunnelChartPrefs, type FunnelChart } from './dashboardCharts'
-import { cardChartPref, cardOrderPref, funnelTabPref, healthTabPref, openMetricPref, parseCardChartPrefs, parseCardOrderPrefs, parseFunnelTabPrefs, parseHealthTabPrefs, parseOpenMetricPrefs, type FunnelTab, type HealthTab, type MetricCardChart } from './metricsPrefs'
+import { cardChartPref, cardOrderPref, funnelTabPref, healthTabPref, parseCardChartPrefs, parseCardOrderPrefs, parseFunnelTabPrefs, parseHealthTabPrefs, type FunnelTab, type HealthTab, type MetricCardChart } from './metricsPrefs'
 
 /**
  * Appearance and language preferences of this install. They are UI-only, so they live in the
@@ -82,8 +82,6 @@ export interface Prefs {
   metricsCardChart: Record<string, MetricCardChart>
   /** Health → Metrics: the funnel tab each view opens on (`metricsViewKey`); Daily totals when absent. */
   metricsFunnelTab: Record<string, FunnelTab>
-  /** Health → Metrics: the metric left open in each view (`metricsViewKey`); every cell closed when absent. */
-  metricsOpen: Record<string, string>
   /** Health: the tab last looked at, per profile id; Environments when absent. */
   healthTab: Record<string, HealthTab>
   /** Automations screen: every profile's automations, not only the open profile's. */
@@ -97,13 +95,33 @@ export interface Prefs {
    * drawing on this computer changes; nothing goes back to the tool.
    */
   boardLayouts: Array<{ key: string; boxes: Record<string, { x: number; y: number }> }>
+  /** Top bar: the routes shown, in the person's order, per profile id (absent: the default order). */
+  topNav: Record<string, string[]>
+  /** Home: the cards' order, the pinned ones and the hidden ones, per profile id (absent: the default layout). */
+  homeCards: Record<string, HomeCardsLayout>
+  /** Width of Plan's item sheet (Tasks, Milestones, People) in px. */
+  planSheetWidth: number
+  /** Width of Health → Metrics' metric sheet in px. */
+  metricSheetWidth: number
+  /** Usage: the tab last looked at, the report or the week. */
+  usageTab: UsageTab
 }
+
+/** How a profile's Home lays its cards out. A card is never both pinned and hidden: pinned wins. */
+export interface HomeCardsLayout {
+  /** Card ids in the person's order; cards not listed follow in their default order. */
+  order: string[]
+  pinned: string[]
+  hidden: string[]
+}
+
+export type UsageTab = 'report' | 'week'
 
 /** How many graphs keep their moved boxes; the one moved longest ago is forgotten first. */
 export const BOARD_LAYOUTS_MAX = 40
 
 /** Ranges of the size preferences, as Workhub 1 offered them. */
-export const SIZE_RANGES = { terminalFontSize: [10, 24], terminalScrollback: [1000, 100_000], chatFontSize: [11, 20], textSize: [11, 20], monitorWidth: [240, 560], sidebarWidth: [200, 420], healthDetailWidth: [380, 900], boardPanelWidth: [360, 3000] } as const
+export const SIZE_RANGES = { terminalFontSize: [10, 24], terminalScrollback: [1000, 100_000], chatFontSize: [11, 20], textSize: [11, 20], monitorWidth: [240, 560], sidebarWidth: [200, 420], healthDetailWidth: [380, 900], boardPanelWidth: [360, 3000], planSheetWidth: [380, 900], metricSheetWidth: [480, 900] } as const
 /** The app's base text size (styles.css `--text-base`). */
 export const BASE_TEXT_SIZE = 13
 
@@ -145,12 +163,16 @@ export const DEFAULT_PREFS: Prefs = {
   metricsCardOrder: {},
   metricsCardChart: {},
   metricsFunnelTab: {},
-  metricsOpen: {},
   healthTab: {},
   automationsShowAll: false,
   trayPopoverUsageExpanded: false,
   trayPopoverRecent: {},
-  boardLayouts: []
+  boardLayouts: [],
+  topNav: {},
+  homeCards: {},
+  planSheetWidth: 520,
+  metricSheetWidth: 640,
+  usageTab: 'report'
 }
 
 /** A size clamped into its range, rounded; the default for anything that is not a number. */
@@ -203,12 +225,16 @@ export function parsePrefs(raw: string | null): Prefs {
       metricsCardOrder: parseCardOrderPrefs(v.metricsCardOrder),
       metricsCardChart: parseCardChartPrefs(v.metricsCardChart),
       metricsFunnelTab: parseFunnelTabPrefs(v.metricsFunnelTab),
-      metricsOpen: parseOpenMetricPrefs(v.metricsOpen),
       healthTab: parseHealthTabPrefs(v.healthTab),
       automationsShowAll: v.automationsShowAll === true,
       trayPopoverUsageExpanded: v.trayPopoverUsageExpanded === true,
       trayPopoverRecent: recentMemory(v.trayPopoverRecent),
-      boardLayouts: boardLayouts(v.boardLayouts)
+      boardLayouts: boardLayouts(v.boardLayouts),
+      topNav: idListMap(v.topNav),
+      homeCards: homeCardsMap(v.homeCards),
+      planSheetWidth: clampSize('planSheetWidth', v.planSheetWidth),
+      metricSheetWidth: clampSize('metricSheetWidth', v.metricSheetWidth),
+      usageTab: v.usageTab === 'week' ? 'week' : 'report'
     }
   } catch {
     return DEFAULT_PREFS
@@ -232,6 +258,42 @@ export function idListMap(raw: unknown): Record<string, string[]> {
     if (ids.length > 0) out[k.slice(0, 200)] = ids
   }
   return out
+}
+
+/**
+ * Home card layouts by profile id: three lists of card ids each (strings only, no empty or repeated
+ * ones). A card both pinned and hidden stays pinned; a profile whose lists are all empty is dropped.
+ */
+export function homeCardsMap(raw: unknown): Record<string, HomeCardsLayout> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const out: Record<string, HomeCardsLayout> = {}
+  for (const [k, v] of Object.entries(raw).slice(0, 100)) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) continue
+    const { order, pinned, hidden } = v as Partial<Record<keyof HomeCardsLayout, unknown>>
+    const ids = (list: unknown) => pathList(list, 100).filter((id) => id.length <= 200)
+    const layout = { order: ids(order), pinned: ids(pinned), hidden: ids(hidden) }
+    layout.hidden = layout.hidden.filter((id) => !layout.pinned.includes(id))
+    if (layout.order.length + layout.pinned.length + layout.hidden.length > 0) out[k.slice(0, 200)] = layout
+  }
+  return out
+}
+
+/** The top bar map with a profile's routes set; `null` (or no route) goes back to the default order. */
+export function topNavPref(map: Record<string, string[]>, profileId: string, routes: readonly string[] | null): Record<string, string[]> {
+  const next = { ...map }
+  const kept = routes ? [...new Set(routes.filter((r) => r !== ''))] : []
+  if (kept.length > 0) next[profileId] = kept
+  else delete next[profileId]
+  return next
+}
+
+/** The Home layouts map with a profile's layout set, sanitised as on load; `null` goes back to the default layout. */
+export function homeCardsPref(map: Record<string, HomeCardsLayout>, profileId: string, layout: HomeCardsLayout | null): Record<string, HomeCardsLayout> {
+  const next = { ...map }
+  const clean = layout ? homeCardsMap({ [profileId]: layout })[profileId] : undefined
+  if (clean) next[profileId] = clean
+  else delete next[profileId]
+  return next
 }
 
 /** A list of folder paths or ids: strings only, no empty or repeated ones, each and the list kept short. */
@@ -311,16 +373,20 @@ export function rememberFunnelTab(key: string, tab: FunnelTab): void {
   setPrefs({ metricsFunnelTab: funnelTabPref(prefs.metricsFunnelTab, key, tab) })
 }
 
-/** Remembers the metric left open in a view (`metricsViewKey`); `null` when every cell is closed. */
-export function rememberOpenMetric(key: string, metricId: string | null): void {
-  if ((prefs.metricsOpen[key] ?? null) === metricId) return
-  setPrefs({ metricsOpen: openMetricPref(prefs.metricsOpen, key, metricId) })
-}
-
 /** Remembers the Health tab a profile was last on; Environments, the default, is forgotten. */
 export function rememberHealthTab(profileId: string, tab: HealthTab): void {
   if ((prefs.healthTab[profileId] ?? 'environments') === tab) return
   setPrefs({ healthTab: healthTabPref(prefs.healthTab, profileId, tab) })
+}
+
+/** Remembers the routes a profile shows in the top bar, in order; `null` goes back to the default. */
+export function rememberTopNav(profileId: string, routes: readonly string[] | null): void {
+  setPrefs({ topNav: topNavPref(prefs.topNav, profileId, routes) })
+}
+
+/** Remembers how a profile's Home lays its cards out; `null` goes back to the default layout. */
+export function rememberHomeCards(profileId: string, layout: HomeCardsLayout | null): void {
+  setPrefs({ homeCards: homeCardsPref(prefs.homeCards, profileId, layout) })
 }
 
 export function setPrefs(patch: Partial<Prefs>): void {

@@ -227,7 +227,7 @@ describe('splits are asked for only on demand', () => {
     try {
       const withSplit = { ...signups, breakdowns: ['$os'], status: { status: 'good' as const, day: '2026-03-19', reasons: ['meetsGoal' as const, 'asTypical' as const] } }
       const split = { metric: 'signups', metricLabel: 'Signed up', by: '$os', split: 'By OS' }
-      const html = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(MetricCellDetail, { row: withSplit, profileId: 'p', today: TODAY, rows: [withSplit], split, onCollapse: () => {}, menu: null, now: new Date(`${TODAY}T12:00:00`).getTime() })))
+      const html = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(MetricCellDetail, { row: withSplit, profileId: 'p', today: TODAY, rows: [withSplit], split, now: new Date(`${TODAY}T12:00:00`).getTime() })))
       expect(html).toContain('data-testid="trend-reasons-show"')
       expect(html).not.toContain('data-testid="trend-reasons-chart"')
       // The status and the source stay on the cell above; the detail lists the goal with the numbers.
@@ -243,7 +243,7 @@ describe('splits are asked for only on demand', () => {
     ;(globalThis as { window?: unknown }).window = { hub: { metrics: { breakdownDays } } }
     try {
       const open = (breakdowns: string[], extra: Record<string, unknown> = {}) =>
-        renderToStaticMarkup(createElement(TooltipProvider, null, createElement(MetricCellDetail, { row: { ...signups, breakdowns }, profileId: 'p', today: TODAY, rows: [signups], onCollapse: () => {}, menu: null, now: new Date(`${TODAY}T12:00:00`).getTime(), ...extra })))
+        renderToStaticMarkup(createElement(TooltipProvider, null, createElement(MetricCellDetail, { row: { ...signups, breakdowns }, profileId: 'p', today: TODAY, rows: [signups], now: new Date(`${TODAY}T12:00:00`).getTime(), ...extra })))
       const two = open(['$os', 'country'])
       expect(two).toContain('data-testid="reasons-split"')
       expect(two.match(/role="radio"[^>]*aria-checked="true"/g)!.length).toBeGreaterThanOrEqual(1)
@@ -263,11 +263,11 @@ describe('splits are asked for only on demand', () => {
   it('a marker metric cell has no traffic light; the open cell flags the marker days and shades the goal', () => {
     const now = new Date(`${TODAY}T12:00:00`).getTime()
     const marks = markerDays([promo], ['promo'])
-    const cell = (row: MetricRow, isMarker: boolean) => renderToStaticMarkup(createElement(TooltipProvider, null, createElement(MetricCell, { row, profileId: 'p', today: TODAY, range: 'yesterday', chart: 'bars', open: false, onToggle: () => {}, isMarker, rows: [row], now })))
+    const cell = (row: MetricRow, isMarker: boolean) => renderToStaticMarkup(createElement(TooltipProvider, null, createElement(MetricCell, { row, profileId: 'p', today: TODAY, range: 'yesterday', chart: 'bars', open: false, onToggle: () => {}, isMarker })))
     const marker = cell({ ...promo, status: { status: 'bad', day: '2026-03-19', reasons: ['belowGoal'] } }, true)
     expect(marker).toContain('data-testid="kpi-marker"')
     expect(marker).not.toContain('data-testid="status-light"')
-    const open = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(MetricCellDetail, { row: signups, profileId: 'p', today: TODAY, rows: [signups], markers: marks, onCollapse: () => {}, menu: null, now })))
+    const open = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(MetricCellDetail, { row: signups, profileId: 'p', today: TODAY, rows: [signups], markers: marks, now })))
     expect(open.match(/data-testid="trend-marker"/g)).toHaveLength(2)
     expect(open).toContain('data-testid="trend-goal"')
     expect(open).toContain('Campaign sent')

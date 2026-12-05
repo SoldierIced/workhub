@@ -1,9 +1,8 @@
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, GitPullRequest, Ticket, UserRound } from 'lucide-react'
+import { ArrowDown, ArrowUp, GitPullRequest, Ticket, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { REPORT_FILTER_KEYS, type ReportFilterValues, type ReportGroupBy, type ReportSession, type SpendTotals, type WeeklyReport } from '../../../shared/analytics-api'
-import { AgentIcon, Badge, Button, IconButton, Input, Select, Spinner } from '../../components/atoms'
-import { Card, CardBody, CardHeader, CopyButton } from '../../components/molecules'
-import { CHART_INK, HBar, seriesColor } from '../../components/molecules/charts'
+import { REPORT_FILTER_KEYS, type ReportFilterValues, type ReportGroupBy, type ReportSession, type SpendTotals } from '../../../shared/analytics-api'
+import { AgentIcon, Badge, Button, Input, Select } from '../../components/atoms'
+import { SegmentedControl } from '../../components/molecules'
 import { ActiveFilterChips, FiltersPopover, FiltersPopoverClose, type ActiveFilter } from '../../components/molecules/FiltersPopover'
 import { PAGE_SIZE, Pager, pageRows } from '../../components/molecules/Pager'
 import { TagsEditor } from '../../components/molecules/TagsEditor'
@@ -17,17 +16,13 @@ import {
   canClearReport,
   clearedReport,
   filterLabel,
-  foldSmallProjects,
   formatActive,
   formatUsd,
   freshTokens,
   GROUP_BYS,
   METRICS,
   PERIODS,
-  projectNames,
   sumTotals,
-  WEEKLY_OTHER_MIN_USD,
-  weeklyMarkdown,
   type Names,
   type ReportState,
   type Sort,
@@ -138,19 +133,14 @@ export function ReportFiltersBar({
           <Select aria-label={t('reports.groupBy')} value={state.groupBy} onChange={(v) => onChange({ groupBy: v as ReportState['groupBy'] })} options={GROUP_BYS.map((g) => ({ value: g, label: t(`reports.group.${g}` as MessageKey) }))} />
         </Labeled>
         <Labeled label={t('reports.metric')}>
-          <div role="group" aria-label={t('reports.metric')} className="inline-flex h-8 rounded-md border border-border bg-surface p-0.5 shadow-sm" data-testid="report-metric">
-            {METRICS.map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={state.metric === m}
-                onClick={() => onChange({ metric: m })}
-                className={cn('rounded px-2.5 text-sm transition-colors', state.metric === m ? 'bg-accent-soft font-medium text-text' : 'text-muted hover:text-text')}
-              >
-                {t(`reports.metric.${m}` as MessageKey)}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl<ReportState['metric']>
+            label={t('reports.metric')}
+            value={state.metric}
+            onChange={(metric) => onChange({ metric })}
+            // Equal slots: "Agent time" would make all three as wide as it, so it shows as "Time" with its full name on hover.
+            options={METRICS.map((m) => (m === 'active' ? { value: m, label: t('reports.metric.activeShort'), tooltip: t('reports.metric.active') } : { value: m, label: t(`reports.metric.${m}` as MessageKey) }))}
+            testId="report-metric"
+          />
         </Labeled>
         <FiltersPopover label={t('reports.filters')} count={inUse.length} size="md" width={470} data-testid="report-filters-button">
           <ReportFilterPanel state={state} values={values} names={names} onChange={onChange} overall={overall} />
@@ -446,152 +436,6 @@ export function ReportSessions({
         label={t('reports.sessions.pages')}
         testId="report-sessions-pager"
       />
-    </div>
-  )
-}
-
-/**
- * The weekly summary card: the week's totals, time and cost per project, the pull requests and
- * tickets worked on, a week picker and "Copy summary" (Markdown, self-contained).
- */
-export function WeeklySummaryView({
-  week,
-  loading,
-  error,
-  onRetry,
-  weekStart,
-  isCurrent,
-  onWeek,
-  scope
-}: {
-  week: WeeklyReport | null
-  loading: boolean
-  /** The week could not be read: said as such, never as an empty week. */
-  error?: string
-  onRetry?: () => void
-  weekStart: number
-  isCurrent: boolean
-  onWeek: (delta: number | 0) => void
-  /** Whose work it is: a profile's name, or "All profiles". */
-  scope: string
-}) {
-  const { t, tn, locale, formatDate, formatNumber } = useI18n()
-  const end = new Date(weekStart)
-  end.setDate(end.getDate() + 6)
-  const range = `${formatDate(weekStart, { day: 'numeric', month: 'short' })} – ${formatDate(end, { day: 'numeric', month: 'short', year: 'numeric' })}`
-  const markdown = () => (week ? weeklyMarkdown(week, { t, tn, locale }) : '')
-  const folded = foldSmallProjects(week?.projects ?? [])
-  const maxProject = Math.max(1, ...folded.shown.map((p) => p.activeMs), folded.other?.activeMs ?? 0)
-  const projectName = projectNames(folded.shown.map((p) => p.ref))
-  return (
-    <Card aria-label={t('reports.weekly.title')} data-testid="weekly-summary">
-      <CardHeader
-        title={t('reports.weekly.title')}
-        meta={range}
-        actions={
-          <span className="flex items-center gap-1">
-            <IconButton size="sm" label={t('reports.weekly.prev')} icon={<ChevronLeft className="size-4" />} onClick={() => onWeek(-1)} />
-            {!isCurrent && (
-              <Button size="sm" variant="ghost" onClick={() => onWeek(0)}>
-                {t('reports.weekly.thisWeek')}
-              </Button>
-            )}
-            <IconButton size="sm" label={t('reports.weekly.next')} icon={<ChevronRight className="size-4" />} disabled={isCurrent} onClick={() => onWeek(1)} />
-          </span>
-        }
-      />
-      <CardBody className="flex flex-col gap-3">
-        {error && !loading ? (
-          <div role="alert" className="flex flex-col items-start gap-2 text-sm text-danger" data-testid="weekly-error">
-            <span>{t('reports.weekly.error', { error })}</span>
-            {onRetry && (
-              <Button size="sm" variant="secondary" onClick={onRetry}>
-                {t('reports.retry')}
-              </Button>
-            )}
-          </div>
-        ) : loading && !week ? (
-          <p className="flex items-center gap-2 text-sm text-muted">
-            <Spinner className="size-3.5" /> {t('reports.loading')}
-          </p>
-        ) : !week || week.sessions === 0 ? (
-          <p className="text-sm text-muted">{t('reports.weekly.empty')}</p>
-        ) : (
-          <>
-            <dl className="grid grid-cols-3 gap-2">
-              <Figure label={t('reports.tile.active')} value={formatActive(week.activeMs)} />
-              <Figure label={t('reports.tile.usd')} value={formatUsd(week.usd, locale)} />
-              <Figure label={t('reports.tile.sessions')} value={formatNumber(week.sessions)} />
-            </dl>
-            <section className="flex flex-col gap-1">
-              <h3 className="text-xs font-semibold text-muted">{t('reports.weekly.projects')}</h3>
-              <ul className="flex flex-col gap-1">
-                {folded.shown.map((p) => (
-                  <li key={p.ref} className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-2 text-sm" title={p.ref}>
-                    <span className="truncate">{projectName.get(p.ref) ?? folderName(p.ref)}</span>
-                    <HBar fraction={p.activeMs / maxProject} color={seriesColor(1)} height={6} />
-                    <span className="text-xs whitespace-nowrap text-muted tabular-nums">
-                      {formatActive(p.activeMs)} · {formatUsd(p.usd, locale)}
-                    </span>
-                  </li>
-                ))}
-                {folded.other && (
-                  <li className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-2 text-sm text-muted" data-testid="weekly-other">
-                    <span className="truncate">{t('reports.weekly.smallProjects', { count: folded.other.count, usd: formatUsd(WEEKLY_OTHER_MIN_USD, locale) })}</span>
-                    <HBar fraction={folded.other.activeMs / maxProject} color={CHART_INK.muted} height={6} />
-                    <span className="text-xs whitespace-nowrap tabular-nums">
-                      {formatActive(folded.other.activeMs)} · {formatUsd(folded.other.usd, locale)}
-                    </span>
-                  </li>
-                )}
-              </ul>
-            </section>
-            {week.prs.length > 0 && (
-              <section className="flex flex-col gap-1">
-                <h3 className="text-xs font-semibold text-muted">{t('reports.weekly.prs')}</h3>
-                <ul className="flex flex-wrap gap-1">
-                  {week.prs.map((p) => (
-                    <li key={p.ref}>
-                      <Badge icon={<GitPullRequest className="size-3" aria-hidden />} title={`${p.ref}\n${formatActive(p.activeMs)} · ${formatUsd(p.usd, locale)}`}>
-                        {pullRequestLabel(p.ref)}
-                      </Badge>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            {week.tickets.length > 0 && (
-              <section className="flex flex-col gap-1">
-                <h3 className="text-xs font-semibold text-muted">{t('reports.weekly.tickets')}</h3>
-                <ul className="flex flex-wrap gap-1">
-                  {week.tickets.map((p) => (
-                    <li key={p.ref}>
-                      <Badge icon={<Ticket className="size-3" aria-hidden />} title={`${formatActive(p.activeMs)} · ${formatUsd(p.usd, locale)}`}>
-                        {p.ref}
-                      </Badge>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-          </>
-        )}
-        <div className="flex items-center justify-between gap-2 border-t border-border pt-2">
-          <span className="min-w-0 text-xs text-subtle" title={t('reports.weekly.copyHint')} data-testid="weekly-scope">
-            {t('reports.weekly.scope', { scope })}
-          </span>
-          {week && week.sessions > 0 && !error && <CopyButton text={markdown} label={t('reports.weekly.copy')} className="shrink-0" />}
-        </div>
-      </CardBody>
-    </Card>
-  )
-}
-
-function Figure({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0 rounded-md bg-surface-hover/60 px-2 py-1.5">
-      <dt className="text-2xs leading-tight text-muted">{label}</dt>
-      <dd className="truncate text-md font-semibold tabular-nums">{value}</dd>
     </div>
   )
 }

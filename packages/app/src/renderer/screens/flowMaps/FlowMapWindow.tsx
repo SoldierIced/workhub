@@ -1,12 +1,12 @@
+import { PanelLeft } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { FlowMapSummary, HealthEnvironmentView } from '@shared/health-api'
 import { Spinner, TooltipProvider } from '../../components/atoms'
-import { EmptyState, ToastProvider } from '../../components/molecules'
+import { EmptyState, ToastProvider, useCloseOnEscape, WindowHeader } from '../../components/molecules'
 import { I18nProvider, useI18n } from '../../i18n/I18nProvider'
-import { cn } from '../../lib/cn'
 import { errorText } from '../../lib/errorText'
-import { usePlatform } from '../../lib/platform'
-import { FlowMapView } from './FlowMapView'
+import { HEALTH_TONE } from '../../lib/health'
+import { FlowMapView, type FlowMenuItem } from './FlowMapView'
 
 export interface FlowMapWindowTarget {
   profileId: string | null
@@ -25,37 +25,42 @@ export function parseFlowMapHash(hash: string): FlowMapWindowTarget | null {
   return { profileId: q.get('profile') || null, environmentId, mapId }
 }
 
-/** A flow map in a window of its own: the same view, with "Ask Claude" handed to the main window. */
+/**
+ * A flow map in a window of its own: the Flow maps screen's layout without the list. The bar names
+ * the map and the environment its numbers come from; the map's controls sit in the bar.
+ */
 export function FlowMapWindow(target: FlowMapWindowTarget) {
-  const platform = usePlatform()
   return (
     <I18nProvider>
       <TooltipProvider>
-        <Frame platform={platform} target={target} />
+        <Frame target={target} />
       </TooltipProvider>
     </I18nProvider>
   )
 }
 
-function Frame({ platform, target }: { platform: string; target: FlowMapWindowTarget }) {
+function Frame({ target }: { target: FlowMapWindowTarget }) {
   const { t } = useI18n()
+  useCloseOnEscape(() => window.close())
   return (
     <ToastProvider label={t('common.notifications')}>
       <div className="flex h-full flex-col bg-bg">
-        <div className={cn('drag-region h-10 shrink-0', platform === 'mac' ? 'pl-20' : 'pr-36')} />
-        <main className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
-          <Body target={target} />
-        </main>
+        <Body target={target} />
       </div>
     </ToastProvider>
   )
 }
+
+/** Brings the main window up on Flow maps (the tray's "navigate" action, the one way a window can ask for a screen today). */
+const showFlowMaps = () => window.hub.tray.popover.perform({ kind: 'navigate', route: 'flowMaps' })
 
 function Body({ target }: { target: FlowMapWindowTarget }) {
   const { t } = useI18n()
   const [env, setEnv] = useState<HealthEnvironmentView | null>(null)
   const [summary, setSummary] = useState<FlowMapSummary | null>(null)
   const [error, setError] = useState<string>()
+  // The bar's slot the map's row is drawn into (description, standing, Map/Sequence, the window, refresh and "More").
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
     let alive = true
     Promise.all([window.hub.health.get(target.profileId), window.hub.health.flowMaps(target.profileId)])
@@ -74,7 +79,24 @@ function Body({ target }: { target: FlowMapWindowTarget }) {
   useEffect(() => {
     document.title = summary ? `${summary.name} · ${env?.name ?? ''}` : t('nav.flowMaps')
   }, [summary, env, t])
-  if (error) return <EmptyState compact title={t('flowMaps.status.needsHealth.title')} description={error} />
-  if (!env) return <p className="flex items-center gap-2 py-10 text-sm text-muted"><Spinner /> {t('flowMaps.loading')}</p>
-  return <FlowMapView env={env} profileId={target.profileId} mapId={target.mapId} file={summary?.file} canOpenWindow={false} />
+  const menuExtra: FlowMenuItem[] = [{ key: 'show', label: t('windows.header.showInWorkhub'), icon: <PanelLeft className="size-3.5" aria-hidden />, onSelect: showFlowMaps }]
+  return (
+    <>
+      <WindowHeader title={summary?.name ?? t('nav.flowMaps')} context={env?.name} contextTone={env ? HEALTH_TONE[env.snapshot.state] : undefined} testId="flow-map-window-header">
+        <div ref={setToolbar} className="flex min-w-0 flex-1 items-center gap-2" data-testid="flow-map-window-controls" />
+      </WindowHeader>
+      <main className="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-6">
+        {error ? (
+          <EmptyState compact title={t('flowMaps.status.needsHealth.title')} description={error} />
+        ) : !env ? (
+          <p className="flex items-center gap-2 py-10 text-sm text-muted">
+            <Spinner /> {t('flowMaps.loading')}
+          </p>
+        ) : (
+          // The same layout the Flow maps screen passes, so a map looks the same in both places.
+          <FlowMapView env={env} profileId={target.profileId} mapId={target.mapId} file={summary?.file} canOpenWindow={false} layout="split" toolbar={toolbar} headerInToolbar menuExtra={menuExtra} />
+        )}
+      </main>
+    </>
+  )
 }

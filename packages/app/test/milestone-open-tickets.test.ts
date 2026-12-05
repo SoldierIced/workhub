@@ -1,8 +1,9 @@
 import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderToStaticMarkup as staticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { MilestoneOpenTickets } from '@workhub/core'
 import { openTicketsAt } from '@workhub/core'
+import { TooltipProvider } from '../src/renderer/components/atoms'
 import { translate } from '../src/renderer/i18n/translate'
 import { openTicketsSummary } from '../src/renderer/lib/planner'
 import { OpenTicketsBlock, OpenTicketsList } from '../src/renderer/screens/plan/MilestoneOpenTickets'
@@ -10,11 +11,25 @@ import { OpenTicketsBlock, OpenTicketsList } from '../src/renderer/screens/plan/
 const open = (tickets: MilestoneOpenTickets['tickets']): MilestoneOpenTickets => ({ tickets, total: tickets.length, unassigned: 0, stale: 0, addedLate: 0 })
 const base = { title: 'x', status: 'To Do', category: 'todo' as const }
 const count = (html: string, text: string) => html.split(text).length - 1
+// The list's titles carry a tooltip: render it as the app does, inside the provider.
+const renderToStaticMarkup = (el: ReturnType<typeof createElement>) => staticMarkup(createElement(TooltipProvider, null, el))
 
 describe('open tickets list', () => {
-  it('says "No owner" once for a ticket nobody has, as the badge', () => {
+  it('says "No owner" once for a ticket nobody has, in the warning colour where the owner goes', () => {
     const html = renderToStaticMarkup(createElement(OpenTicketsList, { profileId: 'work', name: 'Beta', open: open([{ ...base, key: 'A-1', assignee: null, flags: ['unassigned'] }]) }))
     expect(count(html, 'No owner')).toBe(1)
+    expect(html).toMatch(/text-warning">No owner</)
+  })
+
+  it('keeps one line per ticket: no flag badges, the other flags and the last update read with the title', () => {
+    const html = renderToStaticMarkup(createElement(OpenTicketsList, { profileId: 'work', name: 'Beta', now: 10 * 86_400_000, open: open([{ ...base, key: 'A-1', title: 'Invite a teammate', url: 'https://tracker.example.com/A-1', assignee: 'Ana Costa', updatedAt: 0, flags: ['stale', 'addedLate'] }]) }))
+    expect(count(html, 'data-testid="milestone-open-ticket"')).toBe(1)
+    expect(html).not.toMatch(/<p[ >]/)
+    expect(html).toMatch(/A-1 · Invite a teammate<span class="sr-only"> · No movement · Added after the start · updated 10 days ago<\/span>/)
+    expect(html).toMatch(/text-subtle">Ana Costa</)
+    // The title gives way first: it truncates, the owner and the status keep their place.
+    expect(html).toMatch(/min-w-0 flex-1 truncate[^"]*"/)
+    expect(html).toMatch(/shrink-0 truncate text-xs text-subtle">Ana Costa/)
   })
 
   it('shows the owner text only when someone has the ticket, and nothing when it is unknown', () => {

@@ -1,9 +1,9 @@
-import { Check, Ear, EarOff, GitPullRequest, Hash, History, Inbox, Link2, MessagesSquare, Play, Plus, Settings, TriangleAlert } from 'lucide-react'
+import { Check, Ear, EarOff, GitPullRequest, Hash, History, Inbox, Link2, MessagesSquare, Plus, Settings, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { hasUnread, MIN_WATCH_INTERVAL_MINUTES, plainText, sessionIdentity, threadArchiveMinutes, type ChatMessage, type Profile, type TrackedThread } from '@workhub/core'
 import type { SlackSnapshot } from '@shared/chat-api'
-import { Avatar, Badge, Button, Input, Spinner } from '../components/atoms'
-import { EmptyState, useToast } from '../components/molecules'
+import { Avatar, Badge, Button, IconButton, Input, Spinner } from '../components/atoms'
+import { EmptyState, PageFrame, PageHeader, RefreshButton, useToast } from '../components/molecules'
 import { useSlack } from '../chatStore'
 import { useI18n } from '../i18n/I18nProvider'
 import { useAsyncAction } from '../lib/useAsyncAction'
@@ -27,9 +27,18 @@ export interface SlackScreenProps {
 /** What the right side shows: the followed threads, one channel's messages, or the read log. */
 type Pane = { kind: 'threads' } | { kind: 'channel'; id: string } | { kind: 'runs' }
 
+/** What keeps the watcher from reading: it is off, it has no channels, or both; null when it can read. */
+export type SlackMissing = 'off' | 'channels' | 'both'
+export function slackMissing(settings: { enabled: boolean; channels: readonly unknown[] }): SlackMissing | null {
+  if (!settings.enabled) return settings.channels.length === 0 ? 'both' : 'off'
+  return settings.channels.length === 0 ? 'channels' : null
+}
+
 /**
- * Slack (⌘4), laid out like Workhub 1's: a status header, a left list (followed threads, then each
- * watched channel with its message count, then the reads) and the selected pane on the right.
+ * Slack (⌘4), in the page column: the page header, the watcher's status, then a list of sections
+ * (followed threads, each watched channel with its message count, the reads) beside the selected
+ * one. While nothing is watched and no thread is followed, only the header and one empty state show,
+ * saying once what is missing, with the screen's one filled button.
  */
 export function SlackScreen({ profile, sessions, onOpenSession, onOpenSettings }: SlackScreenProps) {
   const { t } = useI18n()
@@ -49,9 +58,12 @@ export function SlackScreen({ profile, sessions, onOpenSession, onOpenSettings }
 
   if (!snap) {
     return (
-      <p className="flex items-center gap-2 p-8 text-sm text-muted" role="status">
-        <Spinner /> {t('slack.loading')}
-      </p>
+      <PageFrame testId="slack-screen">
+        <PageHeader title={t('nav.slack')} subtitle={t('slack.subtitle')} />
+        <p className="flex items-center gap-2 text-sm text-muted" role="status">
+          <Spinner /> {t('slack.loading')}
+        </p>
+      </PageFrame>
     )
   }
 
@@ -61,48 +73,49 @@ export function SlackScreen({ profile, sessions, onOpenSession, onOpenSettings }
     else toast(t('slack.ownerMissing'), 'danger')
   }
   const channelName = (id: string) => snap.settings.channels.find((c) => c.id === id)?.name ?? id
-  const configured = snap.settings.enabled && snap.settings.channels.length > 0
+  const missing = slackMissing(snap.settings)
+  const quiet = missing !== null && snap.threads.length === 0
   const openThreads = snap.threads.filter((th) => !th.closed).length
   const channel = pane.kind === 'channel' ? snap.settings.channels.find((c) => c.id === pane.id) : undefined
+  const openSettings = () => onOpenSettings('slack')
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <StatusHeader snap={snap} now={now} onOpenSettings={() => onOpenSettings('slack')} />
-      {!configured && snap.threads.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center p-8">
-          <EmptyState
-            icon={<MessagesSquare className="size-6" aria-hidden />}
-            title={t('slack.empty.title')}
-            description={t('slack.empty.hint')}
-            action={
-              <Button variant="primary" onClick={() => onOpenSettings('slack')}>
-                {t('slack.settings')}
-              </Button>
-            }
-          />
-        </div>
+    <PageFrame testId="slack-screen">
+      <SlackHeader snap={snap} quiet={quiet} onOpenSettings={openSettings} />
+      {quiet ? (
+        <EmptyState
+          icon={<MessagesSquare className="size-6" aria-hidden />}
+          title={t('slack.empty.title')}
+          description={t(`slack.missing.${missing}`)}
+          action={
+            <Button variant="primary" icon={<Settings className="size-4" aria-hidden />} onClick={openSettings} data-testid="slack-open-settings">
+              {t('slack.settings')}
+            </Button>
+          }
+        />
       ) : (
-        <div className="flex min-h-0 flex-1">
-          <nav aria-label={t('slack.sections')} className="flex w-56 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-sidebar/40 p-2" data-testid="slack-nav">
-            <NavItem icon={<MessagesSquare className="size-4" aria-hidden />} label={t('slack.threads')} count={openThreads} active={pane.kind === 'threads'} onClick={() => setPane({ kind: 'threads' })} />
-            <p className="mt-3 mb-1 px-2 text-2xs font-semibold tracking-wider text-subtle uppercase">{t('slack.channels')}</p>
-            {snap.settings.channels.length === 0 && <p className="px-2 text-xs text-subtle">{t('slack.noChannels')}</p>}
-            {snap.settings.channels.map((c) => (
-              <NavItem
-                key={c.id}
-                icon={<Hash className="size-4" aria-hidden />}
-                label={c.name || c.id}
-                count={snap.messages.filter((m) => m.channelId === c.id).length}
-                active={pane.kind === 'channel' && pane.id === c.id}
-                onClick={() => setPane({ kind: 'channel', id: c.id })}
-              />
-            ))}
-            <div className="mt-auto pt-3">
-              <NavItem icon={<History className="size-4" aria-hidden />} label={t('slack.runs')} count={snap.runs.length} active={pane.kind === 'runs'} onClick={() => setPane({ kind: 'runs' })} />
-            </div>
-          </nav>
-          <section className="min-w-0 flex-1 overflow-y-auto" aria-live="polite">
-            <div className="mx-auto flex max-w-4xl flex-col gap-4 px-8 py-6">
+        <>
+          <SlackStatus snap={snap} now={now} />
+          <div className="flex min-w-0 items-start gap-6">
+            <nav aria-label={t('slack.sections')} className="sticky top-0 flex w-52 shrink-0 flex-col gap-0.5" data-testid="slack-nav">
+              <NavItem icon={<MessagesSquare className="size-4" aria-hidden />} label={t('slack.threads')} count={openThreads} active={pane.kind === 'threads'} onClick={() => setPane({ kind: 'threads' })} />
+              <p className="mt-3 mb-1 px-2 text-2xs font-semibold tracking-wider text-subtle uppercase">{t('slack.channels')}</p>
+              {snap.settings.channels.length === 0 && <p className="px-2 text-xs text-subtle">{t('slack.noChannels')}</p>}
+              {snap.settings.channels.map((c) => (
+                <NavItem
+                  key={c.id}
+                  icon={<Hash className="size-4" aria-hidden />}
+                  label={c.name || c.id}
+                  count={snap.messages.filter((m) => m.channelId === c.id).length}
+                  active={pane.kind === 'channel' && pane.id === c.id}
+                  onClick={() => setPane({ kind: 'channel', id: c.id })}
+                />
+              ))}
+              <div className="mt-3 border-t border-border pt-3">
+                <NavItem icon={<History className="size-4" aria-hidden />} label={t('slack.runs')} count={snap.runs.length} active={pane.kind === 'runs'} onClick={() => setPane({ kind: 'runs' })} />
+              </div>
+            </nav>
+            <section className="flex min-w-0 flex-1 flex-col gap-4" aria-live="polite">
               {pane.kind === 'threads' && <ThreadsPane snap={snap} sessions={sessions} archiveMinutes={threadArchiveMinutes(profile)} now={now} channelName={channelName} onOpen={(th) => void openOwner(th)} />}
               {pane.kind === 'channel' && (
                 <ChannelPane
@@ -115,11 +128,11 @@ export function SlackScreen({ profile, sessions, onOpenSession, onOpenSettings }
                 />
               )}
               {pane.kind === 'runs' && <RunsPane snap={snap} now={now} />}
-            </div>
-          </section>
-        </div>
+            </section>
+          </div>
+        </>
       )}
-    </div>
+    </PageFrame>
   )
 }
 
@@ -141,50 +154,84 @@ function NavItem({ icon, label, count, active, onClick }: { icon: ReactNode; lab
   )
 }
 
-/** Title, the watcher's state and schedule, whether sessions' messages are followed on their own, the last error. */
-function StatusHeader({ snap, now, onOpenSettings }: { snap: SlackSnapshot; now: number; onOpenSettings: () => void }) {
-  const { t, tn, locale } = useI18n()
+export interface SlackHeaderProps {
+  snap: SlackSnapshot
+  /** Nothing is watched or followed: the header keeps its title only (the empty state acts). */
+  quiet: boolean
+  onOpenSettings: () => void
+}
+
+/**
+ * The page header: the name, one subtitle line and, at the right, the demo and watcher badges,
+ * "Read now" (the screen's refresh, only while the watcher is on) and Slack settings as an icon.
+ */
+export function SlackHeader({ snap, quiet, onOpenSettings }: SlackHeaderProps) {
+  const { t } = useI18n()
   const runNow = useAsyncAction(() => window.hub.slack.runNow())
+  const demo = snap.demo ? <Badge tone="info">{t('slack.demo')}</Badge> : null
+  return (
+    <PageHeader
+      title={t('nav.slack')}
+      subtitle={t('slack.subtitle')}
+      status={
+        quiet ? (
+          demo ?? undefined
+        ) : (
+          <>
+            {demo}
+            <Badge tone={HEALTH_TONE[snap.health]} data-testid="slack-health">
+              {t(`slack.health.${snap.health}`)}
+            </Badge>
+          </>
+        )
+      }
+      refresh={
+        !quiet && snap.settings.enabled ? (
+          <RefreshButton variant="button" label={t('slack.runNow')} loading={snap.health === 'checking' || runNow.pending} onRefresh={() => runNow.run()} data-testid="slack-run-now" />
+        ) : undefined
+      }
+      actions={quiet ? undefined : <IconButton label={t('slack.settings')} icon={<Settings className="size-4" aria-hidden />} onClick={onOpenSettings} data-testid="slack-settings" />}
+    />
+  )
+}
+
+/**
+ * Under the header, once something is watched or followed: what keeps the watcher from reading (when
+ * a followed thread hides the empty state that would say it), the reads, the tracking hook, what
+ * watching costs, the last error.
+ */
+export function SlackStatus({ snap, now }: { snap: SlackSnapshot; now: number }) {
+  const { t, tn, locale } = useI18n()
   const last = snap.runs[0]
+  const missing = slackMissing(snap.settings)
   const parts: string[] = []
-  if (!snap.settings.enabled) parts.push(t('slack.watcherOff'))
-  else {
+  if (snap.settings.enabled) {
     parts.push(last ? t('slack.lastRun', { time: relativeTime(last.at, now, locale), outcome: last.ok ? t('slack.runOkShort') : t('slack.runFailed') }) : t('slack.noRunsYet'))
     if (snap.skipReason) parts.push(t(`slack.skip.${snap.skipReason}`))
     if (snap.nextRunAt) parts.push(t('slack.nextRun', { time: relativeTime(snap.nextRunAt, now, locale) }))
   }
   const hooked = snap.hooks.filter((h) => h.status.state === 'installed').map((h) => h.name)
   const listening = snap.threads.filter((th) => th.owner && th.wake && !th.closed).length
-  const checking = snap.health === 'checking'
   return (
-    <header className="flex shrink-0 flex-col gap-2 border-b border-border px-8 pt-6 pb-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-2xl font-semibold tracking-tight">{t('nav.slack')}</h1>
-        {snap.demo && <Badge tone="info">{t('slack.demo')}</Badge>}
-        <Button size="sm" variant="ghost" icon={<Settings className="size-3.5" aria-hidden />} onClick={onOpenSettings}>
-          {t('slack.settings')}
-        </Button>
-        <Button size="sm" variant="primary" icon={checking ? <Spinner /> : <Play className="size-3.5" aria-hidden />} disabled={checking || runNow.pending} onClick={() => runNow.run()}>
-          {checking ? t('slack.health.checking') : t('slack.runNow')}
-        </Button>
-      </div>
-      <p className="max-w-3xl text-base text-muted">{t('slack.subtitle')}</p>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <Badge tone={HEALTH_TONE[snap.health]}>{t(`slack.health.${snap.health}`)}</Badge>
-        <span className="text-subtle">{parts.join(' · ')}</span>
-      </div>
-      <p className={cn('flex items-center gap-1.5 text-sm', hooked.length ? 'text-subtle' : 'text-warning')}>
+    <div className="-mt-1 flex flex-col gap-1 text-sm" data-testid="slack-status">
+      {missing && (
+        <p className="text-muted" data-testid="slack-missing">
+          {t(`slack.missing.${missing}`)}
+        </p>
+      )}
+      {parts.length > 0 && <p className="text-subtle">{parts.join(' · ')}</p>}
+      <p className={cn('flex items-center gap-1.5', hooked.length ? 'text-subtle' : 'text-warning')}>
         {hooked.length ? <Ear className="size-3.5 shrink-0" aria-hidden /> : <EarOff className="size-3.5 shrink-0" aria-hidden />}
         {hooked.length ? `${t('slack.autoTrackOn', { accounts: hooked.join(', ') })} · ${tn('slack.listening', listening)}` : t('slack.autoTrackOff')}
       </p>
       {!snap.demo && <WatchCost snap={snap} />}
       {snap.lastError && (
-        <p className="flex items-center gap-1.5 text-sm text-warning" role="alert">
+        <p className="flex items-center gap-1.5 text-warning" role="alert">
           <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
           <span className="select-text">{t('slack.lastError', { error: snap.lastError === 'nothingToWatch' ? t('slack.nothingToWatch') : snap.lastError })}</span>
         </p>
       )}
-    </header>
+    </div>
   )
 }
 

@@ -137,10 +137,14 @@ its permission requests; prefer an agent with a read-only mode for reviewing.
 
 ## Review changes: review it yourself
 
-**Review changes** in the header opens a window with the session's local changes. Its header names
-the chat it belongs to, as the sidebar does (the name you gave it, its agent's title, or what you first
-asked, read again each time the window comes to the front; hover it for the agent and the folder), and **Go to chat** brings that chat up: its own window
-when it has one, otherwise the main window on it. It lists the
+**Review changes** in the header opens a window with the session's local changes. Its bar names the
+chat it belongs to, as the sidebar does (the name you gave it, its agent's title, or what you first
+asked, read again each time the window comes to the front), with its agent and folder beside it, and
+counts the repositories, pull requests, files and lines. **More → Go to chat** brings that chat up:
+its own window when it has one, otherwise the main window on it. The switches that choose what the
+file list holds (**This session** or **Whole repo**, **Branch vs base** or **Uncommitted only**) sit
+above that list. **Esc** closes the window; while a comment box is open, Esc closes the box first,
+and while comments wait to be sent Esc leaves the window open, so they are not lost. It lists the
 repositories of the session's folder that the session changed. For an agent that reports what it
 changed (Claude Code today) those are the repositories where it edited or wrote a file with its file
 tools, ran a git command that writes (commit, push, merge, rebase, cherry-pick, revert, am, apply,
@@ -171,7 +175,10 @@ here too** adds them to the review next to the session's folder.
 Compare **Branch vs base** (everything since the branch left its base) or **Uncommitted
 only**. Pick a file to see its diff, click a line to **Comment on line {n}**, and send all comments
 to the agent as one message (**Send {n} comments to {agent}**, or ⌘/Ctrl+Return). **Looks good**
-closes the review and tells the session so if you want. If the session is busy, the message is
+closes the review and tells the session so if you want. The bar holds one of the two: **Looks good**
+until you write a comment, then **Send {n} comments to {agent}**, with **Looks good…** in its **⋯**
+menu. When there is nothing to review (no repository, no change) neither shows, and the empty
+window offers its own **Read the changes again**. If the session is busy, the message is
 queued until it is idle. A reviewer session cannot receive comments.
 
 ### Revert changes from the diff

@@ -4,8 +4,9 @@ export const metricsCardsEn = {
   'metrics.cell.drag': 'Drag to move {name}. Alt + arrow keys also move it.',
   'metrics.cell.ask': 'Ask Claude about {name}',
   'metrics.cell.menu': 'More actions for {name}',
-  'metrics.cell.collapse': 'Collapse {name}',
   'metrics.cell.expandHint': 'Show the details of {name}',
+  // The side sheet a metric opens in
+  'metrics.sheet.label': 'Metric {name}',
   'metrics.cell.typical': 'typical {value}',
   'metrics.trend.pickHint': 'Click a day to look into it.',
   'metrics.cell.weekBefore': 'week before {value}',

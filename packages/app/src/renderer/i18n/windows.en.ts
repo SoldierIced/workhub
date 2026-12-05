@@ -66,5 +66,8 @@ export const windowsEn = {
   'history.automationRuns.one': '1 session ({today} today)',
   'history.automationRuns.other': '{count} sessions ({today} today)',
   'history.automationLast': 'last {time}',
-  'history.doubleClick': 'Double-click a session to resume it in the app. Sessions in temporary folders are not listed.'
+  'windows.header.showInWorkhub': 'Show in Workhub',
+  'windows.header.showInPlan': 'Show in Plan',
+  'windows.ticket.openSession': 'Open the session on this ticket',
+  'windows.ticket.refresh': 'Refresh'
 } as const

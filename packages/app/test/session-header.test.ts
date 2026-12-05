@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { TooltipProvider } from '../src/renderer/components/atoms'
 import type { SessionView } from '../src/shared/api'
-import { changeCounts, sessionBranch } from '../src/renderer/lib/sessionHeader'
+import { changeCounts, findInline, sessionBranch } from '../src/renderer/lib/sessionHeader'
 import { SessionBar, type SessionBarProps } from '../src/renderer/screens/sessions/SessionHeader'
 import type { SessionData } from '../src/renderer/store'
 
@@ -63,6 +63,15 @@ describe('SessionBar', () => {
     expect(bar(view())).toContain('title="Add retries to the orders client\n/work/acme/orders"')
   })
 
+  it('makes the title the page heading in the main window, and plain text in the session window, whose bar has it', () => {
+    expect(bar(view())).toMatch(/<h1[^>]*>Add retries to the orders client<\/h1>/)
+    const inWindow = bar(view(), { inWindow: true })
+    expect(inWindow).not.toContain('<h1')
+    expect(inWindow).toMatch(/<span[^>]*>Add retries to the orders client<\/span>/)
+    // Still renamed in place.
+    expect(inWindow).toContain('aria-label="Rename…"')
+  })
+
   it('offers Stop in the bar only while the agent works', () => {
     expect(bar(view())).not.toContain('data-testid="session-stop"')
     const working = bar(view({ state: 'busy', stateSince: 8 * 60_000 }))
@@ -117,5 +126,22 @@ describe('header data', () => {
     expect(changeCounts({ files: 2, additions: 5, deletions: 1 })).toEqual({ additions: 5, deletions: 1 })
     expect(changeCounts({ files: 0, additions: 0, deletions: 0 })).toBeUndefined()
     expect(changeCounts(null)).toBeUndefined()
+  })
+})
+
+describe('the session bar\'s search button (find in the conversation)', () => {
+  it('sits on the row while the chat is on screen, named and with ⌘F in its tooltip', () => {
+    const out = bar(view(), { onFind: () => undefined })
+    expect(out).toContain('data-testid="session-find"')
+    expect(out).toContain('aria-label="Find in conversation"')
+  })
+
+  it('is not there while the chat is not the view on screen', () => {
+    expect(bar(view({ mode: 'console' } as Partial<SessionView>))).not.toContain('session-find')
+  })
+
+  it('stays on the row at every density but the narrowest, where it goes to "More"', () => {
+    expect((['full', 'icons', 'compact', 'tight'] as const).every(findInline)).toBe(true)
+    expect(findInline('narrow')).toBe(false)
   })
 })

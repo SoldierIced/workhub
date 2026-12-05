@@ -32,6 +32,8 @@ export interface ProfileScreensTabProps extends SectionProps {
   profileId: string
   /** A screen to open (and point at); a new `at` opens it again. */
   openScreen?: { key: ProfileScreen; at: number } | null
+  /** A screen's row was opened or closed here (the navigation marks the open one). */
+  onScreenOpen?: (key: ProfileScreen, open: boolean) => void
   /** A "Fix" asked for the Health connection's secret. */
   focusHealthSecret?: boolean
   /** The Health page shown while Health is open, and where a page tab or Health's opening and closing report it (null: Health closed; the navigation lists its pages while one is set). */
@@ -42,12 +44,13 @@ export interface ProfileScreensTabProps extends SectionProps {
 }
 
 /**
- * Settings → Profiles › a profile › Screens: one row per screen with its switch and the connection
+ * Settings → Profiles › a profile › Screens (a page of the profile; the navigation lists each screen
+ * with settings under it, and a click there opens that row): one row per screen with its switch and the connection
  * it reads on the same row, and under it that screen's settings, all for this profile. The
  * switches and connections are one form (one save bar entry); each screen's settings save as they
  * always did, with this profile's id.
  */
-export function ProfileScreensTab({ snap, run, profileId, openScreen, focusHealthSecret, trackerId, healthPage = null, onHealthPage }: ProfileScreensTabProps) {
+export function ProfileScreensTab({ snap, run, profileId, openScreen, onScreenOpen, focusHealthSecret, trackerId, healthPage = null, onHealthPage }: ProfileScreensTabProps) {
   const { t } = useI18n()
   const profile = snap.config.profiles.find((p) => p.id === profileId)
   const [form, setForm] = useState<Picks | null>(() => (profile ? picksOf(profile) : null))
@@ -171,7 +174,7 @@ export function ProfileScreensTab({ snap, run, profileId, openScreen, focusHealt
       <p className="px-1 text-sm text-muted">{t('settingsV2.screens.intro')}</p>
       {SCREEN_ROWS.map((row) => (
         // Each screen is a group of its own, so `#health` points at it.
-        <section key={row.key} className="rounded-lg transition-[opacity,filter,box-shadow] duration-500" data-settings-group={row.key} data-testid={`settings-module-${row.key}`}>
+        <section key={row.key} className="scroll-mt-4 rounded-lg transition-[opacity,filter,box-shadow] duration-500" data-settings-group={row.key} data-testid={`settings-module-${row.key}`}>
           <Card className="px-4">
             {row.settings ? (
               <Disclosure
@@ -182,6 +185,7 @@ export function ProfileScreensTab({ snap, run, profileId, openScreen, focusHealt
                 onOpenChange={(on) => {
                   setOpen((s) => (on ? new Set([...s, row.key]) : new Set([...s].filter((k) => k !== row.key))))
                   if (row.key === 'health') onHealthPage?.(on ? (healthPage ?? 'general') : null)
+                  else onScreenOpen?.(row.key, on)
                 }}
                 testId={`screen-${row.key}`}
               >

@@ -129,10 +129,13 @@ export function movedOneStep(ids: readonly string[], id: string, step: -1 | 1): 
 /** Whether `a` and `b` list the same ids in the same order. */
 export const sameOrder = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i])
 
-/** The cell open after a click on `id`: that one, or none when it was the open one. One at a time. */
+/** The metric open in the sheet after a click on the cell `id`: that one (swapping another), or none when it was the open one. One at a time. */
 export const toggledOpen = (open: string | null, id: string): string | null => (open === id ? null : id)
 
-/** What a key does on a cell: collapse it (Escape, when open), or move it one place with Alt + the arrows (when it can move that way). */
+/** The metric the sheet shows: the open one while it is still among the cells, and none while a picture of the section is taken. */
+export const sheetShown = (opened: string | null, has: (id: string) => boolean, capturing: boolean): string | null => (!capturing && opened !== null && has(opened) ? opened : null)
+
+/** What a key does on a cell: close its sheet (Escape, when open), or move it one place with Alt + the arrows (when it can move that way). */
 export type CellKeyAction = 'collapse' | 'earlier' | 'later'
 export function cellKeyAction(key: string, altKey: boolean, state: { open: boolean; canMoveEarlier: boolean; canMoveLater: boolean }): CellKeyAction | null {
   if (key === 'Escape') return state.open ? 'collapse' : null

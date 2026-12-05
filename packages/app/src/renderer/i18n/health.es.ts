@@ -2,7 +2,6 @@ import type { healthEn } from './health.en'
 
 /** Spanish copy of the Health module (neutral). Same keys as `healthEn`. */
 export const healthEs: Record<keyof typeof healthEn, string> = {
-  'health.subtitle': 'Errores, pods y endpoints lentos de cada entorno, leídos de Elasticsearch. Nada se llama saludable si no se pudo leer.',
   'health.refresh': 'Actualizar',
   'health.updated': 'Actualizado {time}',
   'health.demo': 'Datos de demostración',

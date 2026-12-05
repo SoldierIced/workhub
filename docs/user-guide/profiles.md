@@ -5,19 +5,22 @@ work in, the connections it reads from (code host, ticket tracker, chat, Health)
 accounts it may use and the optional modules that are on. Switch profiles from the card at the top
 of the sidebar. **Manage profiles…** and **Create a profile…** are in the same menu.
 
-Edit profiles in the **Profile** group of [Settings](settings.md). The picker at the top of the group
-starts on the active profile and lets you edit any other one (or **New profile…**) without
-switching the app's active profile. Changes are applied with the save bar (**Save**, **Discard**);
-leaving with unsaved changes asks first.
+Edit profiles under **Profiles** in the **Per profile** group of [Settings](settings.md): every
+profile is listed there, and you can edit any of them (or a **New profile**) without switching the
+app's active profile. Changes are applied with the save bar (**Save**, **Discard**); moving between
+the pages of one profile keeps them, and leaving the profile with unsaved changes asks first.
 
 ## What a profile holds
 
-**Settings → Profiles** lists the profiles; **Open** shows one. Its header holds the name, colour,
-symbol and **Delete**; its tabs hold the rest: **Folders** (folders, default folder, folder options,
-worktrees), **Screens** (each screen's switch and connection on one row, and under it that screen's
-settings, AI review included), **Agents** (the agent order, account failover, and the accounts and
-agents offered) and **Sessions and links** (links, "use this profile for folders without one",
-environment variables). Editing a profile never changes the active one. See [Settings](settings.md#a-profile).
+**Settings → Profiles** lists the profiles, and the navigation lists them under **Profiles**. A
+profile opens like a section: its own page holds the id, name, colour and symbol, and **Delete this
+profile** at the end; its pages, listed under it in the navigation, hold the rest: **Folders**
+(folders, default folder, folder options, worktrees), **Screens** (each screen's switch and
+connection on one row, and under it that screen's settings, AI review included; each screen with
+settings is also listed under **Screens** in the navigation), **Agents** (the agent order, account
+failover, and the accounts and agents offered) and **Sessions and links** (links, "use this profile
+for folders without one", environment variables). Editing a profile never changes the active one.
+See [Settings](settings.md#a-profile).
 
 | Setting | What it does |
 |---|---|
@@ -30,8 +33,8 @@ environment variables). Editing a profile never changes the active one. See [Set
 | Accounts | The agent accounts offered when you start a session in this profile. |
 | Agents offered | Which agents appear in the **New session** menu. |
 | Agent order | The first agent is the default, and the one Workhub picks on its own (opening a session from a pull request or ticket, asking Claude to review). |
-| Connections | At most one connection of each kind: code host, ticket tracker, chat, Health. **None** turns that feature off in this profile. Calendars are picked on the **Plan** row of **Screens**, where a profile can read several. Set on the **Screens** tab. |
-| Optional modules | **Health**, **Chat watcher** (the Slack screen), **Automations**, **Flow maps**, **Plan** (meetings, reminders, briefs, people; see [Plan](plan.md)) and **Live boards** (the board panel of a chat; see [Live boards](live-boards.md)). Off hides their screens. Each row of the **Screens** tab has the screen's switch, the connection it reads, and its settings under it. |
+| Connections | At most one connection of each kind: code host, ticket tracker, chat, Health. **None** turns that feature off in this profile. Calendars are picked on the **Plan** row of **Screens**, where a profile can read several. Set on the **Screens** page. |
+| Optional modules | **Health**, **Chat watcher** (the Slack screen), **Automations**, **Flow maps**, **Plan** (meetings, reminders, briefs, people; see [Plan](plan.md)) and **Live boards** (the board panel of a chat; see [Live boards](live-boards.md)). Off hides their screens. Each row of the **Screens** page has the screen's switch, the connection it reads, and its settings under it. |
 | Account failover | **Ask**, **Automatic** or **Off**: what a session does when its Claude account reaches its usage limit or your ceiling. See [Usage and budgets](usage.md). |
 | AI review | Settings for the [review before PR](review-before-pr.md) feature. |
 | Worktrees | Whether new sessions on a git repository start in their own worktree and branch, where the worktrees go, the branch prefix, the branch new ones start from and what closing a session does. See [Worktree per session](#worktree-per-session). |
@@ -108,7 +111,7 @@ The id (made from the name), environment variables, command and session defaults
 |---|---|
 | Agent, Name | The agent the account signs in to, and how it appears in menus and the sidebar. |
 | Config folder | Holds this account's login and settings. A different folder is a different account. |
-| Offer in the profile | Whether new sessions of the profile being edited can use the account. Other profiles turn it on in their **Agents** tab. |
+| Offer in the profile | Whether new sessions of the profile being edited can use the account. Other profiles turn it on on their **Agents** page. |
 | Environment variables | Extra variables for this account's sessions, such as `OPENAI_API_KEY` for Codex. The names are saved in the settings; the values are kept encrypted in the secret store (`secrets.json`), never in `config.json`, and the fields are masked. Values saved in `config.json` by an older version move to the secret store the next time Workhub starts. |
 | Command | A different executable to run instead of the agent's own command. The agent's arguments are kept. |
 | Default model, Default agent or mode | What new sessions of this account start with: a list of what the agent offers, or **Other…** for any id. You can still change them in the session. |
@@ -117,7 +120,7 @@ Agents without an account here (Kiro, Codex and so on) are still offered, with t
 Kiro has one sign-in per computer (`kiro-cli login`); an account for Kiro only runs it with other
 environment variables, another command or other defaults.
 
-The same tab lists **Agents on this computer** (installed or **Not found**, and the engine each
+The same page lists **Agents on this computer** (installed or **Not found**, and the engine each
 runs on) and **Order and failover** for the active profile.
 
 ## Opening links

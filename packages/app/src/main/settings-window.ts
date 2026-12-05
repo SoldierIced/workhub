@@ -21,8 +21,17 @@ export function settingsSectionArg(section: unknown): string | undefined {
   return typeof section === 'string' && SECTION.test(section) ? section : undefined
 }
 
-export function settingsWindowHash(section?: string): string {
-  return section ? `#settings?section=${encodeURIComponent(section)}` : '#settings'
+// A row of the Settings search index (`settingRowId`): section, tab, screen, Health page, profile and label, joined by `~`.
+const ROW = /^[A-Za-z][A-Za-z0-9]{0,39}(~[A-Za-z0-9._-]{0,80}){4}~[A-Za-z][A-Za-z0-9._-]{0,119}$/
+
+/** A Settings row to point at (the command palette's Settings results), or undefined when it is anything else. */
+export function settingsRowArg(row: unknown): string | undefined {
+  return typeof row === 'string' && ROW.test(row) ? row : undefined
+}
+
+export function settingsWindowHash(section?: string, row?: string): string {
+  const params = [section ? `section=${encodeURIComponent(section)}` : '', row ? `row=${encodeURIComponent(row)}` : ''].filter(Boolean)
+  return params.length ? `#settings?${params.join('&')}` : '#settings'
 }
 
 /** Where the window was when it last closed, across launches. */
@@ -53,17 +62,20 @@ export class SettingsWindow {
     this.bounds = isBounds(saved) ? { x: saved.x, y: saved.y, width: saved.width, height: saved.height } : undefined
   }
 
-  /** Opens the window on `section`; an open one comes to the front and moves there (its drafts asked about first). */
-  open(section?: string): void {
+  /**
+   * Opens the window on `section` (and on one of its rows, `row`, scrolled to and marked); an open
+   * one comes to the front and moves there (its drafts asked about first).
+   */
+  open(section?: string, row?: string): void {
     const open = this.current()
     if (open) {
       if (open.isMinimized()) open.restore()
       open.show()
       open.focus()
-      if (section) open.webContents.send('settings:navigate', section)
+      if (section) open.webContents.send('settings:navigate', section, ...(row ? [row] : []))
       return
     }
-    const w = this.deps.create(settingsWindowHash(section), SETTINGS_WINDOW_SIZE, boundsOnScreen(this.bounds, this.deps.screens(), SETTINGS_WINDOW_SIZE))
+    const w = this.deps.create(settingsWindowHash(section, section ? row : undefined), SETTINGS_WINDOW_SIZE, boundsOnScreen(this.bounds, this.deps.screens(), SETTINGS_WINDOW_SIZE))
     this.win = w
     this.dirty = false
     this.closing = false

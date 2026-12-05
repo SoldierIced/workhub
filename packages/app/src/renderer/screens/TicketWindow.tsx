@@ -1,13 +1,11 @@
-import { ExternalLink, GitPullRequest, Link, MessageSquarePlus, SquareTerminal, Sparkles, UserCheck } from 'lucide-react'
+import { ExternalLink, GitPullRequest, Link, MessageSquarePlus, PanelLeft, RefreshCw, SquareTerminal, Sparkles, UserCheck } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { historyForTicket, listedPullRequests, pullRequestsForTicket, sessionsForTicket, type PullRequest, type SessionRef, type TicketDetail, type TicketRef, type TicketTransition } from '@workhub/core'
 import type { SessionView } from '@shared/api'
-import { Badge, Button, IconButton, Select, Spinner, StateDot, STATE_TONE, Textarea, TooltipProvider } from '../components/atoms'
-import { Markdown, PastSessions, ToastProvider, useToast, RefreshButton } from '../components/molecules'
+import { Badge, Button, Select, Spinner, StateDot, STATE_TONE, Textarea, Tooltip, TooltipProvider } from '../components/atoms'
+import { Markdown, MenuItem, MenuSeparator, PastSessions, ToastProvider, useCloseOnEscape, useToast, WindowHeader } from '../components/molecules'
 import { I18nProvider, useI18n } from '../i18n/I18nProvider'
-import { cn } from '../lib/cn'
 import { errorText } from '../lib/errorText'
-import { usePlatform } from '../lib/platform'
 import { CATEGORY_TONE, keyProviders, relativeTime, splitLinks } from '../lib/tickets'
 import type { TicketsStatus } from '@shared/tickets-api'
 import { usePullRequestLists } from '../pullRequestsStore'
@@ -41,11 +39,107 @@ function ThemedToasts({ children }: { children: ReactNode }) {
   return <ToastProvider label={t('common.notifications')}>{children}</ToastProvider>
 }
 
+/** Brings the main window up on Tickets (the tray's "navigate" action, the one way a window can ask for a screen today). */
+const showTickets = () => window.hub.tray.popover.perform({ kind: 'navigate', route: 'tickets' })
+
+/** Whether Esc may close the ticket window: never while a comment is half written, even with the focus elsewhere. */
+export function ticketEscapeCloses(comment: string): boolean {
+  return comment.trim() === ''
+}
+
+/** An entry of the ticket bar's "More" menu. */
+export type TicketMoreItem = 'openSession' | 'newSession' | 'separator' | 'copyLink' | 'openInBrowser' | 'showInWorkhub' | 'refresh'
+
+/**
+ * What the ticket bar's "More" holds, in order: the session work (the live session on the ticket
+ * only when there is one), then the ticket's link and the screen it comes from.
+ */
+export function ticketMoreItems({ liveSession, hasUrl }: { liveSession: boolean; hasUrl: boolean }): TicketMoreItem[] {
+  return [...(liveSession ? (['openSession'] as const) : []), 'newSession', 'separator', ...(hasUrl ? (['copyLink', 'openInBrowser'] as const) : []), 'showInWorkhub', 'refresh']
+}
+
+export interface TicketBarProps {
+  ticketKey: string
+  title: string
+  /** A live session works on the ticket ("Open the session on this ticket"). */
+  liveSession: boolean
+  browseUrl?: string
+  onTalk: () => void
+  onOpenSession: () => void
+  onNewSession: () => void
+  onCopyLink: (url: string) => void
+  onOpenExternal: (url: string) => void
+  onShowInWorkhub: () => void
+  onReload: () => void
+}
+
+/** The ticket window's bar: its key and title, one labelled action, the rest in "More" (decision q12 B). */
+export function TicketBar({ ticketKey, title, liveSession, browseUrl, onTalk, onOpenSession, onNewSession, onCopyLink, onOpenExternal, onShowInWorkhub, onReload }: TicketBarProps) {
+  const { t } = useI18n()
+  const item = (kind: TicketMoreItem): ReactNode => {
+    switch (kind) {
+      case 'separator':
+        return <MenuSeparator key={kind} />
+      case 'openSession':
+        return (
+          <MenuItem key={kind} icon={<SquareTerminal />} onSelect={onOpenSession} testId="ticket-open-session">
+            {t('windows.ticket.openSession')}
+          </MenuItem>
+        )
+      case 'newSession':
+        return (
+          <MenuItem key={kind} icon={<MessageSquarePlus />} onSelect={onNewSession} testId="ticket-new-session">
+            {t('ticket.newSession')}
+          </MenuItem>
+        )
+      case 'copyLink':
+        return (
+          <MenuItem key={kind} icon={<Link />} onSelect={() => browseUrl && onCopyLink(browseUrl)}>
+            {t('ticket.copyLink')}
+          </MenuItem>
+        )
+      case 'openInBrowser':
+        return (
+          <MenuItem key={kind} icon={<ExternalLink />} onSelect={() => browseUrl && onOpenExternal(browseUrl)}>
+            {t('tickets.openInBrowser')}
+          </MenuItem>
+        )
+      case 'showInWorkhub':
+        return (
+          <MenuItem key={kind} icon={<PanelLeft />} onSelect={onShowInWorkhub}>
+            {t('windows.header.showInWorkhub')}
+          </MenuItem>
+        )
+      case 'refresh':
+        return (
+          <MenuItem key={kind} icon={<RefreshCw />} onSelect={onReload} testId="ticket-reload">
+            {t('windows.ticket.refresh')}
+          </MenuItem>
+        )
+    }
+  }
+  return (
+    <WindowHeader
+      identity={ticketKey}
+      identityKind="key"
+      title={title}
+      testId="ticket-window-header"
+      actions={
+        <Tooltip content={t('ticket.talkWithClaudeHint')}>
+          <Button size="sm" variant="primary" icon={<Sparkles className="size-3.5" aria-hidden />} data-testid="ticket-talk-claude" onClick={onTalk}>
+            {t('ticket.talkWithClaude')}
+          </Button>
+        </Tooltip>
+      }
+      menu={<>{ticketMoreItems({ liveSession, hasUrl: Boolean(browseUrl) }).map(item)}</>}
+    />
+  )
+}
+
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'missing' } | { state: 'ready'; detail: TicketDetail }
 
 function TicketWindow({ profileId, ticketKey }: { profileId: string; ticketKey: string }) {
   const { t, locale, formatDate } = useI18n()
-  const platform = usePlatform()
   const notify = useToast()
   const [load, setLoad] = useState<Load>({ state: 'loading' })
   const [transitions, setTransitions] = useState<TicketTransition[]>([])
@@ -53,6 +147,8 @@ function TicketWindow({ profileId, ticketKey }: { profileId: string; ticketKey: 
   const [sessions, setSessions] = useState<SessionView[]>([])
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState(false)
+  // Esc closes the window, unless a menu, a list or the comment box has it, or a comment is half written.
+  useCloseOnEscape(() => window.close(), { enabled: ticketEscapeCloses(comment) })
 
   // reload is an effect dependency: it reads the toast and the language through a ref.
   const say = useRef({ notify, t })
@@ -123,39 +219,21 @@ function TicketWindow({ profileId, ticketKey }: { profileId: string; ticketKey: 
   const ready = load.state === 'ready' ? load.detail : null
   const ticketTarget = { key: ticketKey, title: ready?.title ?? ticketKey, url: ready?.url }
   const browseUrl = ready?.url
+  const copyLink = (url: string) => void navigator.clipboard.writeText(url).then(() => notify(t('ticket.linkCopied')))
   const header = (
-    <header className={cn('drag-region flex h-12 shrink-0 items-center gap-2 border-b border-border px-4', platform === 'mac' && 'pl-20', platform !== 'mac' && 'pr-36')}>
-      <span className="shrink-0 font-mono text-sm font-semibold text-accent">{ticketKey}</span>
-      <span className="min-w-0 truncate text-base font-semibold" title={ready?.title}>
-        {ready?.title ?? ''}
-      </span>
-      <div role="toolbar" aria-label={t('ticket.details')} className="ml-auto flex shrink-0 items-center gap-1">
-        {liveLinked && (
-          <Button size="sm" variant="secondary" icon={<SquareTerminal className="size-3.5" aria-hidden />} title={t('ticket.openLinkedSessionHint')} onClick={() => window.hub.tickets.openSession(liveLinked.id)}>
-            {t('ticket.openLinkedSession')}
-          </Button>
-        )}
-        <Button size="sm" variant="secondary" icon={<MessageSquarePlus className="size-3.5" aria-hidden />} title={t('ticket.newSessionHint')} onClick={() => window.hub.links.request({ kind: 'ticketSession', profileId, ticket: ticketTarget })}>
-          {t('ticket.newSession')}
-        </Button>
-        <Button
-          size="sm"
-          variant={liveLinked ? 'ghost' : 'primary'}
-          icon={<Sparkles className="size-3.5" aria-hidden />}
-          title={t('ticket.talkWithClaudeHint')}
-          onClick={() => window.hub.links.request({ kind: 'ticketSession', profileId, ticket: ticketTarget, agent: 'claude' })}
-        >
-          {t('ticket.talkWithClaude')}
-        </Button>
-        {browseUrl && (
-          <>
-            <IconButton label={t('ticket.copyLink')} icon={<Link className="size-4" aria-hidden />} onClick={() => void navigator.clipboard.writeText(browseUrl).then(() => notify(t('ticket.linkCopied')))} />
-            <IconButton label={t('tickets.openInBrowser')} icon={<ExternalLink className="size-4" aria-hidden />} onClick={() => void window.hub.tickets.openExternal(browseUrl)} />
-          </>
-        )}
-        <RefreshButton size="md" iconClassName="size-4" label={t('ticket.reload')} onRefresh={reload} />
-      </div>
-    </header>
+    <TicketBar
+      ticketKey={ticketKey}
+      title={ready?.title ?? ''}
+      liveSession={Boolean(liveLinked)}
+      browseUrl={browseUrl}
+      onTalk={() => window.hub.links.request({ kind: 'ticketSession', profileId, ticket: ticketTarget, agent: 'claude' })}
+      onOpenSession={() => liveLinked && window.hub.tickets.openSession(liveLinked.id)}
+      onNewSession={() => window.hub.links.request({ kind: 'ticketSession', profileId, ticket: ticketTarget })}
+      onCopyLink={copyLink}
+      onOpenExternal={(url) => void window.hub.tickets.openExternal(url)}
+      onShowInWorkhub={showTickets}
+      onReload={() => void reload()}
+    />
   )
 
   if (load.state !== 'ready') {
@@ -201,8 +279,6 @@ function TicketWindow({ profileId, ticketKey }: { profileId: string; ticketKey: 
               </Badge>
             ))}
           </div>
-          <h1 className="mt-3 text-xl font-semibold tracking-tight">{d.title}</h1>
-
           <Section title={t('ticket.description')}>
             {d.description ? <RichText text={d.description} markdown={markdown} /> : <p className="text-sm text-subtle">{t('ticket.noDescription')}</p>}
           </Section>
@@ -243,7 +319,7 @@ function TicketWindow({ profileId, ticketKey }: { profileId: string; ticketKey: 
             <div className="mt-3 flex flex-col gap-2">
               <Textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={t('ticket.commentPlaceholder')} aria-label={t('ticket.commentPlaceholder')} className="font-sans text-base" />
               <div>
-                <Button variant="primary" disabled={busy || !comment.trim()} onClick={() => void send()}>
+                <Button disabled={busy || !comment.trim()} onClick={() => void send()}>
                   {t('ticket.addComment')}
                 </Button>
               </div>

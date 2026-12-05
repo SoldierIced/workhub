@@ -1,12 +1,15 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Tabs as RTabs } from 'radix-ui'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type WheelEvent } from 'react'
+import { Tooltip } from '../atoms/Tooltip'
 import { cn } from '../../lib/cn'
 
 export interface TabItem {
   value: string
   label: string
   icon?: ReactNode
+  /** Shown on hover and focus of the tab (an environment's health, say), with the `Tooltip` atom. */
+  tooltip?: string
   content: ReactNode
 }
 
@@ -34,7 +37,8 @@ export interface TabsProps {
 export function Tabs({ items, value, onChange, label, className, variant = 'underline', header, listClassName, contentClassName }: TabsProps) {
   const fill = variant === 'fill'
   const scroller = useTabScroller(value, !fill)
-  const triggers = items.map((i) => (
+  const triggers = items.map((i) => {
+    const trigger = (
     <RTabs.Trigger
       key={i.value}
       value={i.value}
@@ -48,7 +52,16 @@ export function Tabs({ items, value, onChange, label, className, variant = 'unde
       {i.icon}
       {i.label}
     </RTabs.Trigger>
-  ))
+    )
+    // The tooltip sits on a wrapper: on the trigger itself its "closed" state would replace the tab's "active".
+    return i.tooltip ? (
+      <Tooltip key={i.value} content={i.tooltip}>
+        <span className={fill ? 'flex min-w-0 flex-auto *:w-full' : 'inline-flex shrink-0'}>{trigger}</span>
+      </Tooltip>
+    ) : (
+      trigger
+    )
+  })
   const list = fill ? (
     <RTabs.List aria-label={label} className={cn('no-scrollbar flex w-full shrink-0 flex-nowrap gap-0.5 overflow-x-auto rounded-lg border border-border bg-surface p-1 shadow-sm', listClassName)}>
       {triggers}

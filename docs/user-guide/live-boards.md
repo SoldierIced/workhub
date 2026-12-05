@@ -21,8 +21,11 @@ resumed it keeps its boards, and its next update replaces them. Two chats may se
 same id: they are two boards.
 
 - **The button.** A chat that sent boards shows a **Board** button in its bar (**Boards (n)** when it
-  sent several; a breathing dot while one is live). It unfolds the board over the right of the chat:
-  the chat keeps its width and is covered, never squeezed; the monitor stays beside it. Drag the
+  sent several; a breathing dot while one is live), first among the bar's controls, so its arrival
+  moves nothing else. It unfolds the board over the right of the chat: the chat keeps its width and
+  is covered, never squeezed; the monitor stays beside it. The board stops above the message box
+  (and above any question waiting for an answer there), so you can answer the agent with the board
+  open. Over the Terminal or Shell view it takes the whole height. Drag the
   panel's left edge to widen it, up to the whole chat (double-click puts it back); the width is kept, the
   panel starts closed each time Workhub opens and folds away when the chat has no board left (or
   Live boards is turned off).

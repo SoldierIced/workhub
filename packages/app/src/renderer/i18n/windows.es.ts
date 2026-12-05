@@ -68,5 +68,8 @@ export const windowsEs: Record<keyof typeof windowsEn, string> = {
   'history.automationRuns.one': '1 sesión ({today} hoy)',
   'history.automationRuns.other': '{count} sesiones ({today} hoy)',
   'history.automationLast': 'última {time}',
-  'history.doubleClick': 'Doble clic en una sesión para retomarla en la app. Las sesiones en carpetas temporales no se listan.'
+  'windows.header.showInWorkhub': 'Mostrar en Workhub',
+  'windows.header.showInPlan': 'Mostrar en Plan',
+  'windows.ticket.openSession': 'Abrir la sesión de este ticket',
+  'windows.ticket.refresh': 'Actualizar'
 }

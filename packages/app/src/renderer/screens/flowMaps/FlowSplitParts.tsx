@@ -1,15 +1,16 @@
-import { ListOrdered, Sparkles } from 'lucide-react'
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { ListOrdered, Sparkles, X } from 'lucide-react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { breaches, flowMeasures, flowThresholds, formatMs, worstHour, type FlowMap, type FlowMapReading, type FlowPartRank, type FlowPartRef, type FlowTiming, type FlowTrace } from '@workhub/core'
-import { Badge, Button } from '../../components/atoms'
+import { Badge, Button, IconButton } from '../../components/atoms'
 import type { Tone } from '../../components/atoms/Badge'
 import { AreaGradient, AXIS_TEXT, bands, chartClass, CHART_INK, Column, EndDot, GridY, placeLabel, SegmentedBar, seriesColor, smoothArea, smoothPath, sparseLine, stagger, Swatch, TONE_COLOR, useChartTip, type Box, type ChartTone } from '../../components/molecules/charts'
 import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
-import { flowMetricShown } from '../../lib/metricsUi'
+import { escapeCloses } from '../../lib/closeOnEscape'
+import { FLOW_METRIC_ERROR_KEY, flowMetricShown, flowMetricValues } from '../../lib/metricsUi'
 import { MetricPartDetail } from './FlowMetricParts'
 import { EDGE, WAIT } from './FlowMapSvg'
-import { flowEntryNode, flowEntryTiming, flowPartStanding, type FlowStanding, type FlowTone } from '../../lib/flowMapCards'
+import { flowEntryNode, flowEntryTiming, flowPartHeading, flowPartKey, flowPartStanding, type FlowStanding, type FlowTone } from '../../lib/flowMapCards'
 
 const BADGE_TONE: Record<FlowTone, Tone> = { ok: 'success', warn: 'warning', bad: 'danger' }
 const TEXT_TONE: Record<FlowTone, string> = { ok: '', warn: 'text-warning', bad: 'text-danger' }
@@ -28,61 +29,235 @@ const pct = (r: number) => `${(r * 100).toFixed(1)} %`
 const perMinute = (n: number) => (n >= 10 ? Math.round(n).toString() : n.toFixed(1))
 const ratio = (timing: FlowTiming): number | undefined => (timing.weekly && timing.weekly.count > 0 && timing.weekly.p95Ms > 0 ? timing.p95Ms / timing.weekly.p95Ms : undefined)
 
-function Tile({ label, value, caption, tone = 'ok', testId }: { label: string; value: React.ReactNode; caption?: React.ReactNode; tone?: FlowTone; testId: string }) {
+/** One number of the band: its name, the value, and a line that puts the value in context. */
+function BandStat({ label, value, caption, tone = 'ok', testId }: { label: string; value: React.ReactNode; caption?: React.ReactNode; tone?: FlowTone; testId: string }) {
   return (
-    <section aria-label={label} className="flex min-w-0 flex-col rounded-lg border border-border bg-surface px-3 py-2" data-testid={testId}>
+    <div className="flex min-w-0 flex-col pr-4 @3xl:border-l @3xl:border-border @3xl:px-4" data-testid={testId}>
       <span className="truncate text-xs text-muted">{label}</span>
-      <span className={cn('truncate text-[17px] font-semibold leading-tight tabular-nums', TEXT_TONE[tone])}>{value}</span>
-      <span className="truncate text-xs text-subtle">{caption}</span>
-    </section>
+      <span className={cn('truncate text-lg font-semibold leading-tight tabular-nums', TEXT_TONE[tone])}>{value}</span>
+      {/* A no-break space keeps the line when there is nothing to say, so every state of the band is as tall. */}
+      <span className="truncate text-xs text-subtle">{caption || '\u00a0'}</span>
+    </div>
   )
 }
 
+/** The lines that name what the band shows: stacked, except on a medium band, where they share one line over the numbers. */
+const HEAD_LINES = 'flex min-w-0 flex-col @xl:flex-row @xl:items-baseline @xl:gap-3 @3xl:flex-col @3xl:items-stretch @3xl:gap-0'
+
+const PART_DOT: Record<FlowTone, string> = { ok: 'bg-success', warn: 'bg-warning', bad: 'bg-danger' }
+
+export interface FlowBandProps {
+  map: FlowMap
+  reading?: FlowMapReading
+  ranks: readonly FlowPartRank[]
+  standing: FlowStanding | null
+  /** How each measured part stands, keyed `<of>:<key>`: the dot before a picked part's name. */
+  tones: ReadonlyMap<string, FlowTone>
+  /** The part picked in the diagram (or the table); the band shows the whole flow without one. */
+  picked: FlowPartRef | null
+  /** Picks a part (the slowest one, from the flow's numbers) or, with null, goes back to the whole flow. */
+  onPick: (p: FlowPartRef | null) => void
+  /** Health is off: no numbers, and a link to turn it on when this is set. */
+  healthOff?: boolean
+  onTurnOnHealth?: () => void
+}
+
 /**
- * The flow's own numbers over the window, as four tiles: the entry's p95 (against its seven-day
- * usual), its calls, its failure share (against its limit) and the part where the time goes.
+ * The band under the diagram: the numbers of the whole flow (the entry's p95 against its usual, its
+ * calls, its failure share against its limit, and where the time goes) or, with a part picked, that
+ * part's in the same place (p95 and p50, calls, failures against its limit, its share of the flow's
+ * time), with a cross that goes back to the flow. Its height does not change between the two, so
+ * picking a part moves nothing on screen.
  */
-export function FlowSummaryTiles({ map, reading, ranks, standing, onPick }: { map: FlowMap; reading: FlowMapReading; ranks: readonly FlowPartRank[]; standing: FlowStanding | null; onPick: (p: FlowPartRef) => void }) {
-  const { t, formatNumber } = useI18n()
-  const timing = flowEntryTiming(map, reading)
-  const entry = flowEntryNode(map)
-  const limits = entry ? flowThresholds(map, { key: entry.id }) : {}
-  const over = timing ? breaches(timing, limits) : []
-  const r = timing ? ratio(timing) : undefined
-  const slowest = ranks[0]
+export function FlowBand({ map, reading, ranks, standing, tones, picked, onPick, healthOff = false, onTurnOnHealth }: FlowBandProps) {
+  const { t, locale, formatNumber } = useI18n()
+  const section = useRef<HTMLElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const slowestLink = useRef<HTMLButtonElement>(null)
+  // The control that had the focus goes away when the band swaps: the focus then moves to the one in its place.
+  const refocus = useRef(false)
+  const go = (p: FlowPartRef | null) => {
+    refocus.current = section.current?.contains(document.activeElement) ?? false
+    onPick(p)
+  }
+  useLayoutEffect(() => {
+    if (!refocus.current) return
+    refocus.current = false
+    ;(picked ? closeButton.current : (slowestLink.current ?? section.current))?.focus()
+  }, [picked])
+  // Escape goes back to the whole flow, unless something over the page (a menu, the legend) takes it first.
+  useEffect(() => {
+    if (!picked) return
+    const onKey = (e: KeyboardEvent) => {
+      if (!escapeCloses(e, document)) return
+      e.preventDefault()
+      go(null)
+    }
+    // Capture, so a window's own Escape (which closes it) sees the key handled.
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [picked]) // eslint-disable-line react-hooks/exhaustive-deps
   const none = <span className="font-normal text-muted">–</span>
-  return (
-    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="flow-summary">
-      <Tile
-        testId="flow-summary-p95"
-        label={t('flowMaps.flow.p95')}
-        value={timing ? formatMs(timing.p95Ms) : none}
-        tone={over.some((b) => b.kind !== 'flowErrors') ? 'bad' : r !== undefined && r > 1.2 ? 'warn' : 'ok'}
-        caption={!timing ? t('flowMaps.summary.noNumbers') : r !== undefined ? t('flowMaps.flow.vsWeek', { ratio: `×${r.toFixed(1)}` }) : t('flowMaps.flow.noUsual')}
-      />
-      <Tile testId="flow-summary-calls" label={t('flowMaps.calls')} value={timing ? formatNumber(timing.count) : none} caption={timing?.perMinute !== undefined ? t('flowMaps.flow.perMinute', { value: perMinute(timing.perMinute) }) : ''} />
-      <Tile
-        testId="flow-summary-errors"
-        label={t('flowMaps.errors')}
-        value={timing?.errorRate !== undefined ? pct(timing.errorRate) : none}
-        tone={over.some((b) => b.kind === 'flowErrors') ? 'bad' : standing?.label === 'errors' ? standing.tone : 'ok'}
-        caption={limits.errorRate !== undefined ? t('flowMaps.flow.errorLimit', { value: pct(limits.errorRate) }) : t('flowMaps.flow.noErrorLimit')}
-      />
-      <Tile
-        testId="flow-summary-slowest"
-        label={t('flowMaps.flow.slowest')}
-        value={
-          slowest ? (
-            <button type="button" className="max-w-full truncate text-left underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => onPick({ of: slowest.of, key: slowest.key })}>
-              {slowest.label}
-            </button>
-          ) : (
-            none
-          )
-        }
-        caption={slowest ? t('flowMaps.flow.shareOfTime', { share: `${Math.round(slowest.share * 100)} %` }) : t('flowMaps.summary.noNumbers')}
-      />
+  const turnOn = onTurnOnHealth && (
+    <>
+      {' · '}
+      <button type="button" className="text-accent underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none" onClick={onTurnOnHealth}>{t('flowMaps.tile.turnOnHealth')}</button>
+    </>
+  )
+  // A line in place of the numbers, when there are none to show. It lies over empty numbers (two rows of them in the
+  // narrow layout, one row wider), so the band keeps its height.
+  const note = (text: React.ReactNode, tone: 'muted' | 'warning' | 'danger' = 'muted', testId = 'flow-band-note') => (
+    <div className="col-span-2 grid min-w-0 @xl:col-span-4 @3xl:border-l @3xl:border-border">
+      <div className="invisible col-start-1 row-start-1 flex flex-col gap-y-3 @xl:gap-y-0" aria-hidden>
+        <BandStat label={' '} value={' '} testId="flow-band-spacer" />
+        <div className="@xl:hidden">
+          <BandStat label={' '} value={' '} testId="flow-band-spacer" />
+        </div>
+      </div>
+      <p className={cn('col-start-1 row-start-1 min-w-0 self-center pr-4 text-sm @3xl:px-4', tone === 'danger' ? 'text-danger' : tone === 'warning' ? 'text-warning' : 'text-muted')} data-testid={testId}>
+        {text}
+      </p>
     </div>
+  )
+
+  let head: React.ReactNode
+  let stats: React.ReactNode
+  if (!picked) {
+    const timing = flowEntryTiming(map, reading)
+    const entry = flowEntryNode(map)
+    const limits = entry ? flowThresholds(map, { key: entry.id }) : {}
+    const over = timing ? breaches(timing, limits) : []
+    const r = timing ? ratio(timing) : undefined
+    const slowest = ranks[0]
+    head = (
+      <div className={cn(HEAD_LINES, 'justify-center pr-4')}>
+        <span className="shrink-0 truncate text-base font-semibold text-text">{t('flowMaps.numbers.flow')}</span>
+        {/* Narrow: always two lines high, like the subtitle and the rank under a picked part's name, so the band keeps its height. */}
+        <span className="line-clamp-2 min-h-[2lh] min-w-0 text-xs text-subtle @xl:line-clamp-1 @xl:min-h-0 @3xl:line-clamp-2">{t('flowMaps.numbers.flowHint')}</span>
+      </div>
+    )
+    stats =
+      healthOff || !reading ? (
+        note(healthOff ? <>{t('flowMaps.numbers.healthOff')}{turnOn}</> : t('flowMaps.summary.noNumbers'))
+      ) : (
+        <>
+          <BandStat
+            testId="flow-band-p95"
+            label={t('flowMaps.flow.p95')}
+            value={timing ? formatMs(timing.p95Ms) : none}
+            tone={over.some((b) => b.kind !== 'flowErrors') ? 'bad' : r !== undefined && r > 1.2 ? 'warn' : 'ok'}
+            caption={!timing ? t('flowMaps.summary.noNumbers') : r !== undefined ? t('flowMaps.flow.vsWeek', { ratio: `×${r.toFixed(1)}` }) : t('flowMaps.flow.noUsual')}
+          />
+          <BandStat testId="flow-band-calls" label={t('flowMaps.calls')} value={timing ? formatNumber(timing.count) : none} caption={timing?.perMinute !== undefined ? t('flowMaps.flow.perMinute', { value: perMinute(timing.perMinute) }) : ''} />
+          <BandStat
+            testId="flow-band-errors"
+            label={t('flowMaps.errors')}
+            value={timing?.errorRate !== undefined ? pct(timing.errorRate) : none}
+            tone={over.some((b) => b.kind === 'flowErrors') ? 'bad' : standing?.label === 'errors' ? standing.tone : 'ok'}
+            caption={limits.errorRate !== undefined ? t('flowMaps.flow.errorLimit', { value: pct(limits.errorRate) }) : t('flowMaps.flow.noErrorLimit')}
+          />
+          <BandStat
+            testId="flow-band-slowest"
+            label={t('flowMaps.flow.slowest')}
+            value={
+              slowest ? (
+                <button type="button" className="max-w-full truncate text-left underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none" ref={slowestLink} onClick={() => go({ of: slowest.of, key: slowest.key })} data-testid="flow-band-slowest-link">
+                  {slowest.label}
+                </button>
+              ) : (
+                none
+              )
+            }
+            caption={slowest ? t('flowMaps.numbers.slowestShare', { share: `${Math.round(slowest.share * 100)} %` }) : t('flowMaps.summary.noNumbers')}
+          />
+        </>
+      )
+  } else {
+    const key = flowPartKey(picked)
+    const heading = flowPartHeading(map, picked)
+    const tone = tones.get(key)
+    const rankIndex = ranks.findIndex((x) => x.of === picked.of && x.key === picked.key)
+    const rank = rankIndex >= 0 ? ranks[rankIndex] : undefined
+    const kind = heading.kind === 'node' ? t(`flowMaps.legend.kind.${map.nodes.find((n) => n.id === picked.key)?.kind ?? 'service'}`) : heading.kind === 'stage' ? t('flowMaps.drawer.kind.stage') : t('flowMaps.drawer.kind.edge')
+    const metric = flowMetricShown(map, reading, picked)
+    head = (
+      <div className="flex min-w-0 flex-1 items-start gap-2 pr-3">
+        <div className={cn(HEAD_LINES, 'flex-1')}>
+          <span className="flex min-w-0 shrink-0 items-center gap-1.5 text-base font-semibold text-text @xl:max-w-1/2 @3xl:max-w-none">
+            <span className={cn('inline-block size-2 shrink-0 rounded-full', tone ? PART_DOT[tone] : 'bg-border-strong')} aria-hidden />
+            <span className="truncate" data-testid="flow-band-name">{heading.name}</span>
+          </span>
+          <span className="truncate text-xs text-muted">{heading.subtitle ?? kind}</span>
+          <span className="truncate text-xs text-subtle">
+            {metric ? t('flowMaps.metric.badge') : rank ? t('flowMaps.numbers.rank', { rank: rankIndex + 1, total: ranks.length }) : heading.subtitle ? kind : '\u00a0'}
+          </span>
+        </div>
+        <IconButton ref={closeButton} size="sm" className="size-6" label={t('flowMaps.numbers.back')} icon={<X className="size-3.5" aria-hidden />} onClick={() => go(null)} data-testid="flow-band-close" />
+      </div>
+    )
+    const timing = reading ? reading[picked.of][picked.key] : undefined
+    const error = reading ? reading.errors[picked.key] : undefined
+    const measured = flowMeasures(map).some((m) => m.of === picked.of && m.key === picked.key)
+    if (metric) {
+      const values = metric.state === 'reading' ? flowMetricValues(metric.reading, locale) : null
+      stats =
+        metric.state === 'reading' && values ? (
+          <>
+            <BandStat testId="flow-band-today" label={t('flowMaps.metric.today')} value={values.today} caption={metric.reading.label} />
+            <BandStat testId="flow-band-yesterday" label={t('flowMaps.metric.yesterday')} value={values.yesterday} />
+            {/* Narrow: the second row of numbers stays, empty, so the band is as tall as with four. */}
+            <div className="invisible col-span-2 @xl:hidden" aria-hidden>
+              <BandStat label={' '} value={' '} testId="flow-band-spacer" />
+            </div>
+          </>
+        ) : metric.state === 'error' ? (
+          note(t(FLOW_METRIC_ERROR_KEY[metric.code]), 'warning')
+        ) : (
+          note(t('flowMaps.metric.noReading'))
+        )
+    } else if (!reading) {
+      stats = note(measured ? <>{t('flowMaps.tile.noNumbers')}{healthOff && turnOn}</> : t('flowMaps.noMeasure'))
+    } else if (error) {
+      stats = note(t('flowMaps.measureFailed', { error }), 'danger')
+    } else if (!measured) {
+      stats = note(t('flowMaps.noMeasure'))
+    } else if (!timing || timing.count === 0) {
+      stats = note(t('flowMaps.coverage.noData.hint'), 'warning')
+    } else {
+      const limits = flowThresholds(map, picked)
+      const over = breaches(timing, limits)
+      const r = ratio(timing)
+      stats = (
+        <>
+          <BandStat testId="flow-band-p95" label="p95" value={formatMs(timing.p95Ms)} tone={over.some((b) => b.kind !== 'flowErrors') ? 'bad' : r !== undefined && r > 1.2 ? 'warn' : 'ok'} caption={`p50 ${formatMs(timing.p50Ms)}`} />
+          <BandStat testId="flow-band-calls" label={t('flowMaps.calls')} value={formatNumber(timing.count)} caption={timing.perMinute !== undefined ? t('flowMaps.flow.perMinute', { value: perMinute(timing.perMinute) }) : ''} />
+          <BandStat
+            testId="flow-band-errors"
+            label={t('flowMaps.errors')}
+            value={timing.errorRate !== undefined ? pct(timing.errorRate) : timing.failed !== undefined ? formatNumber(timing.failed) : '–'}
+            tone={over.some((b) => b.kind === 'flowErrors') ? 'bad' : 'ok'}
+            caption={[timing.failed !== undefined && timing.errorRate !== undefined ? formatNumber(timing.failed) : '', limits.errorRate !== undefined ? t('flowMaps.flow.errorLimit', { value: pct(limits.errorRate) }) : t('flowMaps.flow.noErrorLimit')].filter(Boolean).join(' · ')}
+          />
+          <BandStat testId="flow-band-share" label={t('flowMaps.numbers.share')} value={rank ? `${Math.round(rank.share * 100)} %` : '–'} caption={t('flowMaps.numbers.shareCaption')} />
+        </>
+      )
+    }
+  }
+  return (
+    <section
+      ref={section}
+      tabIndex={-1}
+      aria-label={picked ? flowPartHeading(map, picked).name : t('flowMaps.numbers.flow')}
+      className={cn('@container rounded-lg border bg-surface transition-colors duration-150', picked ? 'border-accent' : 'border-border')}
+      data-testid="flow-band"
+      data-picked={picked ? flowPartKey(picked) : undefined}
+    >
+      {/* Narrow: the name over two rows of two numbers. Medium: the name on one line over the four numbers. Wide: one row. */}
+      <div className="grid min-h-14 grid-cols-2 items-stretch gap-y-3 py-2.5 pl-4 @xl:grid-cols-4 @xl:gap-y-2 @3xl:grid-cols-[200px_repeat(4,minmax(0,1fr))] @3xl:gap-y-0">
+        <div className="col-span-2 flex min-w-0 @xl:col-span-4 @xl:min-h-6 @3xl:col-span-1">{head}</div>
+        {stats}
+      </div>
+    </section>
   )
 }
 

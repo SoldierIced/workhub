@@ -69,3 +69,20 @@ export function focusSettingGroup(container: HTMLElement | null, anchor: string)
   highlight(container, group, GROUP_HIGHLIGHT_MS, true)
   return true
 }
+
+/**
+ * Brings the group named `anchor` to the top of the section (unless it already shows in its upper
+ * half), without the highlight: a page picked
+ * in the navigation (a screen under Screens) is where the user asked to be, not something to find.
+ * Returns false when the section on screen has no such group (yet).
+ */
+export function scrollToSettingGroup(container: HTMLElement | null, anchor: string): boolean {
+  if (!container || !anchor) return false
+  const group = container.querySelector<HTMLElement>(`[data-settings-group="${CSS.escape(anchor)}"]`)
+  if (!group) return false
+  // Already in the upper half of the view: the page stays where it is, its title in sight.
+  const top = group.getBoundingClientRect().top - container.getBoundingClientRect().top
+  if (top >= 0 && top <= container.clientHeight / 2) return true
+  group.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  return true
+}

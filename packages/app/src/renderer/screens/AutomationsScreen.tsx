@@ -1,21 +1,23 @@
 import { Bot, Pencil, Play, Plus, Square, SquareArrowOutUpRight, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { automationsForProfile, newAutomation, prReviewsPreset, type AutomationDefinition, type AutomationRun, type EffectiveAgent, type Profile } from '@workhub/core'
 import type { AutomationStatus } from '@shared/chat-api'
 import { Badge, Button, IconButton, Spinner, Switch } from '../components/atoms'
-import { Card, CardBody, CardHeader, ConfirmDeleteDialog, EmptyState, useToast } from '../components/molecules'
+import { Card, CardBody, CardHeader, ConfirmDeleteDialog, EmptyState, PageFrame, PageHeader, SegmentedControl, useToast } from '../components/molecules'
 import { useAgentChanges, useAutomations, useSlack } from '../chatStore'
 import { changesOf } from '../lib/agentChanges'
 import { refreshConfig } from '../configStore'
 import { useI18n } from '../i18n/I18nProvider'
 import { useAsyncAction } from '../lib/useAsyncAction'
+import { onAutomationRequest } from '../lib/automationFocus'
 import { readPrefs, setPrefs } from '../lib/prefs'
 import { relativeTime } from '../lib/pullRequests'
 import { PR_KIND_LABEL } from '../lib/prEvents'
 import { formatTokens } from '../lib/home'
 import { runUsageLabel } from '../lib/runUsage'
 import { shortDuration } from '../lib/subagentView'
-import { AutomationEditor } from './automations/AutomationEditor'
+import { AutomationEditor, type AutomationPreset } from './automations/AutomationEditor'
+import type { TriggerKind } from './automations/triggers'
 
 const HEALTH_TONE = { off: 'neutral', idle: 'success', waiting: 'info', paused: 'warning', failing: 'danger', running: 'accent' } as const
 const OUTCOME_TONE = { ok: 'success', error: 'danger', rateLimited: 'warning', timeout: 'danger', skipped: 'neutral', coalesced: 'neutral', stopped: 'neutral' } as const
@@ -30,11 +32,11 @@ export interface AutomationsScreenProps {
 
 /** Automations (⌘5): prompts sent to a dedicated session on a Slack message or a schedule, with their run log. */
 export function AutomationsScreen({ profile, profiles = [], agents, onOpenSession }: AutomationsScreenProps) {
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const toast = useToast()
   const snap = useAutomations()
   const slack = useSlack()
-  const [editing, setEditing] = useState<AutomationDefinition | null>(null)
+  const [editing, setEditing] = useState<{ automation: AutomationDefinition; kinds?: TriggerKind[] } | null>(null)
   const [removing, setRemoving] = useState<AutomationDefinition | null>(null)
   const [now, setNow] = useState(Date.now())
   const [showAll, setShowAll] = useState(() => readPrefs().automationsShowAll)
@@ -42,11 +44,25 @@ export function AutomationsScreen({ profile, profiles = [], agents, onOpenSessio
     const timer = setInterval(() => setNow(Date.now()), 15_000)
     return () => clearInterval(timer)
   }, [])
+  // An automation asked for from elsewhere (the command palette) opens in the editor, once the list is here.
+  const known = snap?.automations
+  useEffect(() => {
+    if (!known) return
+    return onAutomationRequest((id) => {
+      const found = known.find((s) => s.definition.id === id)
+      if (found) setEditing({ automation: found.definition })
+      return Boolean(found)
+    })
+  }, [known])
+  const header = (primary?: ReactNode) => <PageHeader title={t('nav.automations')} subtitle={t('automations.subtitle')} primary={primary} />
   if (!snap) {
     return (
-      <p className="flex items-center gap-2 p-8 text-sm text-muted" role="status">
-        <Spinner />
-      </p>
+      <PageFrame>
+        {header()}
+        <p className="flex items-center gap-2 py-8 text-sm text-muted" role="status">
+          <Spinner />
+        </p>
+      </PageFrame>
     )
   }
   const channels = slack?.settings.channels ?? []
@@ -77,73 +93,112 @@ export function AutomationsScreen({ profile, profiles = [], agents, onOpenSessio
   const runs = showAll ? snap.runs : snap.runs.filter((r) => visibleIds.has(r.automationId) || !snap.automations.some((s) => s.definition.id === r.automationId))
   const profileName = (id: string | null) => (id ? (profiles.find((p) => p.id === id)?.name ?? id) : null)
   const reviewsPreset = () => prReviewsPreset(fresh(), { profileId: profile?.id ?? null, agentKey: defaultAgent, folder, channels })
+  const presets: AutomationPreset[] = [{ id: 'prReviews', label: t('automations.preset.prReviews'), build: reviewsPreset, kinds: ['chat'] }]
+  const startBlank = () => setEditing({ automation: newAutomation(fresh(), { name: t('automations.newName'), profileId: profile?.id ?? null, agentKey: defaultAgent, folder }) })
+  const startFromPreset = () => setEditing({ automation: reviewsPreset(), kinds: ['chat'] })
+  const scope = (all: boolean) => {
+    setShowAll(all)
+    setPrefs({ automationsShowAll: all })
+  }
+  const none = snap.automations.length === 0
+  const newButton = (
+    <Button variant="primary" icon={<Plus className="size-3.5" aria-hidden />} onClick={startBlank} data-testid="automation-new">
+      {t('automations.new')}
+    </Button>
+  )
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4 px-8 py-7">
-      <header className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{t('nav.automations')}</h1>
-          <p className="mt-0.5 max-w-2xl text-base text-muted">{t('automations.subtitle')}</p>
-        </div>
-        <label className="flex items-center gap-2 self-center text-sm text-muted" title={t('automations.showAllHint')}>
-          <Switch
-            aria-label={t('automations.showAll')}
-            checked={showAll}
-            onChange={(on) => {
-              setShowAll(on)
-              setPrefs({ automationsShowAll: on })
-            }}
-          />
-          {t('automations.showAll')}
-        </label>
-        <Button size="sm" variant="secondary" onClick={() => setEditing(reviewsPreset())}>
-          {t('automations.preset.prReviews')}
-        </Button>
-        <Button size="sm" variant="primary" icon={<Plus className="size-3.5" aria-hidden />} onClick={() => setEditing(newAutomation(fresh(), { name: t('automations.newName'), profileId: profile?.id ?? null, agentKey: defaultAgent, folder }))}>
-          {t('automations.new')}
-        </Button>
-      </header>
+    <PageFrame>
+      {/* One filled button on the page: in the header, or in the empty state while there is nothing yet. */}
+      {header(none ? undefined : newButton)}
 
-      {visible.length === 0 && hidden === 0 ? (
-        <EmptyState icon={<Bot className="size-6" aria-hidden />} title={t('automations.empty.title')} description={t('automations.empty.hint')} />
+      {none ? (
+        <EmptyState
+          icon={<Bot className="size-6" aria-hidden />}
+          title={t('automations.empty.title')}
+          description={t('automations.empty.hint')}
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {newButton}
+              <Button variant="secondary" onClick={startFromPreset} data-testid="automation-start-preset">
+                {t('automations.empty.preset')}
+              </Button>
+            </div>
+          }
+        />
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
-          {visible.map((s) => (
-            <AutomationCard
-              key={s.definition.id}
-              status={s}
-              profileName={showAll ? profileName(s.definition.profileId) : null}
-              now={now}
-              lastRun={snap.runs.find((r) => r.automationId === s.definition.id)}
-              channelName={(id) => channels.find((c) => c.id === id)?.name ?? id}
-              onEdit={() => setEditing(structuredClone(s.definition))}
-              onRemove={() => setRemoving(s.definition)}
-              onOpen={() => void open(s.definition.id)}
-            />
-          ))}
-          {hidden > 0 && (
-            <button type="button" className="self-start text-left text-sm text-accent hover:underline lg:col-span-2" onClick={() => { setShowAll(true); setPrefs({ automationsShowAll: true }) }}>
-              {t('automations.hiddenCount', { count: hidden })}
-            </button>
+        <>
+          <AutomationsScope showAll={showAll} hidden={hidden} onScope={scope} />
+          {visible.length > 0 && (
+            <div className="grid gap-3 lg:grid-cols-2">
+              {visible.map((s) => (
+                <AutomationCard
+                  key={s.definition.id}
+                  status={s}
+                  profileName={showAll ? profileName(s.definition.profileId) : null}
+                  now={now}
+                  lastRun={snap.runs.find((r) => r.automationId === s.definition.id)}
+                  channelName={(id) => channels.find((c) => c.id === id)?.name ?? id}
+                  onEdit={() => setEditing({ automation: structuredClone(s.definition) })}
+                  onRemove={() => setRemoving(s.definition)}
+                  onOpen={() => void open(s.definition.id)}
+                />
+              ))}
+            </div>
           )}
-        </div>
+        </>
       )}
 
-      <Card>
-        <CardHeader title={t('automations.runs')} meta={String(runs.length)} />
-        <CardBody>
-          {runs.length === 0 && <p className="text-sm text-subtle">{t('automations.noRuns')}</p>}
-          <ul className="flex flex-col gap-1 text-sm" data-testid="automation-runs">
-            {runs.slice(0, 30).map((r) => (
-              <RunRow key={r.id} run={r} now={now} locale={locale} removed={!snap.automations.some((s) => s.definition.id === r.automationId)} onOpen={() => void open(r.automationId)} />
-            ))}
-          </ul>
-        </CardBody>
-      </Card>
+      {/* The run log waits for a first run: an empty card under an empty state said "nothing" twice. */}
+      {snap.runs.length > 0 && <RunLog runs={runs} now={now} isRemoved={(id) => !snap.automations.some((s) => s.definition.id === id)} onOpen={(id) => void open(id)} />}
 
       <ConfirmDeleteDialog name={removing?.name ?? ''} open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)} onConfirm={() => removing && void remove(removing.id)} />
-      <AutomationEditor automation={editing} agents={agents} channels={channels} presets={[{ id: 'prReviews', label: t('automations.preset.prReviews'), build: reviewsPreset }]} onClose={() => setEditing(null)} onSave={save} />
+      <AutomationEditor automation={editing?.automation ?? null} startKinds={editing?.kinds} agents={agents} channels={channels} presets={presets} onClose={() => setEditing(null)} onSave={save} />
+    </PageFrame>
+  )
+}
+
+/**
+ * Which automations the list shows: this profile's (and those without one) or every profile's. A
+ * segmented control says the scope in words; the switch it replaces read as missing when off.
+ */
+export function AutomationsScope({ showAll, hidden, onScope }: { showAll: boolean; hidden: number; onScope: (all: boolean) => void }) {
+  const { t } = useI18n()
+  return (
+    <div className="flex flex-wrap items-center gap-3" data-testid="automations-scope">
+      <SegmentedControl<'profile' | 'all'>
+        label={t('automations.scope.label')}
+        size="sm"
+        value={showAll ? 'all' : 'profile'}
+        onChange={(v) => onScope(v === 'all')}
+        options={[
+          { value: 'profile', label: t('automations.scope.profile'), tooltip: t('automations.scope.profileHint') },
+          { value: 'all', label: t('automations.showAll') }
+        ]}
+      />
+      {hidden > 0 && (
+        <Button size="sm" variant="ghost" onClick={() => onScope(true)} data-testid="automations-hidden">
+          {t('automations.hiddenCount', { count: hidden })}
+        </Button>
+      )}
     </div>
+  )
+}
+
+function RunLog({ runs, now, isRemoved, onOpen }: { runs: AutomationRun[]; now: number; isRemoved: (automationId: string) => boolean; onOpen: (automationId: string) => void }) {
+  const { t, locale } = useI18n()
+  return (
+    <Card>
+      <CardHeader title={t('automations.runs')} meta={String(runs.length)} />
+      <CardBody>
+        {runs.length === 0 && <p className="text-sm text-subtle">{t('automations.noRuns')}</p>}
+        <ul className="flex flex-col gap-1 text-sm" data-testid="automation-runs">
+          {runs.slice(0, 30).map((r) => (
+            <RunRow key={r.id} run={r} now={now} locale={locale} removed={isRemoved(r.automationId)} onOpen={() => onOpen(r.automationId)} />
+          ))}
+        </ul>
+      </CardBody>
+    </Card>
   )
 }
 

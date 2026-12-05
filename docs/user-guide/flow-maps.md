@@ -67,15 +67,21 @@ of showing numbers.
 
 ## The screen
 
-**Flow maps (⌘7)** has one header row: the title, the Health environments as a segmented control
-(a dot for each one's state; hover it for the label) and, at the right, **Favorites only** (lists
-only the starred maps; remembered), the window of the opened map (6 h, 1 d, 3 d, 7 d), a button that reads its
+**Flow maps (⌘7)** opens with the page header: the title and, at the right, **Favorites only**
+(lists only the starred maps; remembered), the window of the opened map (6 h, 1 d, 3 d, 7 d), a button that reads its
 numbers again (never more than every 30 s) and a **⋯** menu with everything else: **Ask Claude**
 (a session with the map, its numbers and what is missing already written, and not sent), the
 animation (a comet runs along every hop in order), **Fit to width**, zoom in and out, **Copy as
 image** (the diagram on the clipboard as a PNG), **Open in a window** (the map in a window of its
 own), **Reload** (reads the stored maps and the opened map again) and **Settings** (Settings →
-Profiles → (profile) → Screens → Flow maps).
+Profiles → (profile) → Screens → Flow maps). Under the title, the Health environments as tabs (a dot
+for each one's state; pointing at a tab names it).
+
+The map's window uses the same layout as the screen, without the list of maps. Its bar names the
+map and the environment its numbers come from (a pill with a dot coloured by the environment's
+health) and holds the map's row: its description, how it stands, **Map** / **Sequence**, the time
+window, the refresh button and the **⋯** menu, which there also has **Show in Workhub**. **Esc**
+closes the window.
 
 The left column lists the stored maps that name the chosen environment (or name none), one card
 per map, with a search box that matches name, heading and description (accents and case ignored).
@@ -103,12 +109,8 @@ The map picked opens next to the column with:
   description, how the flow stands in a word, and **Map** or **Sequence** (the same flow as a
   sequence diagram: one lifeline per service, one arrow per hop in order, or in the order of the
   chosen execution).
-- **Four tiles with the flow's own numbers.** **Flow p95**: the p95 of the node that starts the
-  flow, and how it compares with its seven-day usual (×1.3: a third slower). **Calls**, and calls
-  per minute. **Errors**: its failure share, and its limit when the map sets one. **Slowest
-  part**: its name (click to pick it) and its share of the flow's time. Without Health the tiles
-  say what turning it on brings instead.
-- **The diagram.** Fitted to the width of its box, with the stage chips in a row under the last
+- **The diagram**, right under the map header. Fitted to the width of its box (and to the height
+  the window leaves, so the diagram and the band under it fit together in a 900 px window), with the stage chips in a row under the last
   lane so the picture stays narrow and is drawn larger. A node shows what it does on the left, its
   p95 on the right and its share of the flow's time as a bar. Its dot, border and bar say how the
   part stands: green and a quiet border when it is within its limits and close to its usual,
@@ -119,6 +121,19 @@ The map picked opens next to the column with:
   with Tab and press Enter) to light it up; the rest steps back; click the background to clear.
   The Sequence view fits its lifelines to the width too, and scrolls sideways only past eight
   services.
+- **The band under the diagram.** With nothing picked it holds the numbers of the whole flow:
+  **Flow p95**, the p95 of the node that starts the flow, and how it compares with its seven-day
+  usual (×1.3: a third slower); **Calls**, and calls per minute; **Errors**, its failure share,
+  and its limit when the map sets one; **Slowest part**, its name (click to pick it) and its share
+  of the time. Pick a part and the same band shows that part's numbers in the same place: its
+  name, what it does and its rank among the parts, then its p95 (and p50), calls (and per
+  minute), failures (count, share and limit) and its share of the flow's time; a number over its
+  limit is red. The **×** (or Escape) goes back to the whole flow; from the keyboard, the
+  focus moves to the **×** when you pick the slowest part, and back to that link when you leave. Picking a part never moves the
+  page: the band is as tall either way, and its row in the Parts table is only highlighted. A part
+  without numbers says why in the band (no measure, no data in the window, a failed read); a part
+  that shows a metric shows today so far and yesterday. Without Health the band says what turning
+  it on brings instead.
 - **Parts.** The one place a part is read (with **Executions**, the only two tabs). Every part
   with numbers, slowest first, with calls, p50, p95, failures (count and share), how it compares
   with its seven-day usual, its limits and its share of the flow's time as a bar; its p99, calls
@@ -126,8 +141,8 @@ The map picked opens next to the column with:
   heading to sort by it (again to reverse). A p95 is amber when the part is slower than its usual
   and red when it is over a limit; failures are red when over the failure limit and amber when
   they grew. The parts without a measure fold into one row at the end; click it to list them.
-- **A row opens.** Click a row (or pick the part in the diagram, which opens its row and brings it
-  into view) and its detail shows under it; click it again to close it. One row is open at a time,
+- **A row opens.** Click a row and its detail shows under it; click it again to close it. A part
+  picked in the diagram or the band only highlights its row; click the row to open it. One row is open at a time,
   and the row you clicked stays where it was on screen. The detail has the part's kind, how it
   stands in a word (**Normal**, **Slow**, **Errors**, **Over limit**) and why in a sentence with
   the numbers compared ("Failing more than usual: 4.0 % of its calls fail now, against 2.0 % over
@@ -139,8 +154,8 @@ The map picked opens next to the column with:
   with the hours on one axis (hover an hour for its numbers); how its calls ended, as a bar
   split by result (`transaction.result`: "HTTP 2xx", "HTTP 4xx"…); and its limits, the one broken
   in red (**adjust** opens Settings → Profiles → (profile) → Screens → Flow maps). In a map's own
-  window the header carries every control, the tiles are the verdicts (coverage, slowest part,
-  alerts, against the usual), border colour is the kind of part, rows do not open, and the detail
+  window the header carries every control, four tiles over the diagram give the verdicts (coverage,
+  slowest part, alerts, against the usual), border colour is the kind of part, rows do not open, and the detail
   is a drawer beside the diagram that starts folded when the window is narrower than 1200 px.
 - **Executions.** The real executions of the flow: the APM traces of its entry transaction, as
   one table (latest, slowest or failed only). Each row shows when it ran, how long it took as a
@@ -183,7 +198,7 @@ The map picked opens next to the column with:
   **Legend** tab.
 
 Without Health (the module off, or not set up yet) the maps are still listed and drawn, without
-numbers: a badge in the header says so, and the tiles and the part detail say "no numbers" with a link
+numbers: a badge in the header says so, and the band and the part detail say "no numbers" with a link
 to turn Health on. Without the Flow maps module the screen only says how to turn it on.
 
 ### Editing the limits in Settings

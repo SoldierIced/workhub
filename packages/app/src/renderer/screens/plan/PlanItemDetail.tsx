@@ -11,7 +11,7 @@ import { useI18n } from '../../i18n/I18nProvider'
 import type { MessageKey } from '../../i18n/translate'
 import { errorText } from '../../lib/errorText'
 import { isDirty } from '../../lib/unsavedChanges'
-import { explainsBehind, openTicketsSummary, formToMilestone, INBOX_KIND_LABEL, INBOX_SOURCE_LABEL, INBOX_STATUS_LABEL, linksToRows, MILESTONE_STATUS_LABEL, MILESTONE_STATUS_TONE, milestoneToForm, PIECE_STATE_LABEL, PIECE_STATE_TONE, rowsToLinks, type LinkRow, type MilestoneForm } from '../../lib/planner'
+import { explainsBehind, FORM_DIRTY_ATTR, openTicketsSummary, formToMilestone, INBOX_KIND_LABEL, INBOX_SOURCE_LABEL, INBOX_STATUS_LABEL, linksToRows, MILESTONE_STATUS_LABEL, MILESTONE_STATUS_TONE, milestoneToForm, PIECE_STATE_LABEL, PIECE_STATE_TONE, rowsToLinks, type LinkRow, type MilestoneForm } from '../../lib/planner'
 import { relativeTime } from '../../lib/pullRequests'
 import { usePlanner } from '../../plannerStore'
 import { PeoplePicker } from './PeoplePicker'
@@ -20,6 +20,7 @@ import { PiecesList } from './MilestonePieces'
 import { OpenTicketsList } from './MilestoneOpenTickets'
 import { MilestoneBar, MilestoneEditor } from './MilestonesTab'
 import { MoveMilestoneButton } from './MoveMilestone'
+import { sheetFormAnswered, useSheetFormGone } from './PlanSheet'
 
 export interface PlanItemDetailProps {
   profile: Profile
@@ -30,10 +31,15 @@ export interface PlanItemDetailProps {
    * item, or asked to again); the form goes back to the details once saved or cancelled.
    */
   editRequest?: number
+  /**
+   * Shown in the item's own window: its bar already names the item and holds Edit (and Move, in its
+   * menu), so the body starts with the badges, without a second title or the same buttons again.
+   */
+  inWindow?: boolean
 }
 
 /** A local `YYYY-MM-DD` as a date. */
-const dayDate = (day: string) => {
+export const dayDate = (day: string) => {
   const [y, m, d] = day.split('-').map(Number)
   return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1)
 }
@@ -53,7 +59,7 @@ const UPDATED_BY: Record<PlanEditor, MessageKey> = { user: 'planner.detail.updat
  * history, with an edit form for what the user owns. The item's own window shows this; it reads
  * the shared planner store, so a change from the Plan screen or an agent shows up at once.
  */
-export function PlanItemDetail({ profile, kind, id, editRequest = 0 }: PlanItemDetailProps) {
+export function PlanItemDetail({ profile, kind, id, editRequest = 0, inWindow = false }: PlanItemDetailProps) {
   const { t } = useI18n()
   const { view } = usePlanner(profile.id, true)
   if (!view)
@@ -70,11 +76,15 @@ export function PlanItemDetail({ profile, kind, id, editRequest = 0 }: PlanItemD
         <EmptyState compact icon={kind === 'inbox' ? <Inbox className="size-5" aria-hidden /> : <Flag className="size-5" aria-hidden />} title={t('planner.detail.missing')} description={t('planner.detail.missingHint')} />
       </div>
     )
-  return item ? <InboxDetail key={item.id} profile={profile} item={item} ticketState={view.itemTickets[item.id]} editRequest={editRequest} /> : <MilestoneDetail key={row!.milestone.id} profile={profile} row={row!} view={view} editRequest={editRequest} />
+  return item ? (
+    <InboxDetail key={item.id} profile={profile} item={item} ticketState={view.itemTickets[item.id]} editRequest={editRequest} inWindow={inWindow} />
+  ) : (
+    <MilestoneDetail key={row!.milestone.id} profile={profile} row={row!} view={view} editRequest={editRequest} inWindow={inWindow} />
+  )
 }
 
 /** Opens the form on mount when asked to, and again on each later request, unless it is open already. */
-function useEditRequest(editRequest: number, open: () => void, editing: boolean) {
+export function useEditRequest(editRequest: number, open: () => void, editing: boolean) {
   useEffect(() => {
     if (editRequest > 0 && !editing) open()
     // Only a new request opens the form; closing it must not reopen it.
@@ -133,7 +143,7 @@ export function LinksList({ link, links, profileId }: { link?: string; links?: P
 }
 
 /** Created, last changed (by whom) and closed. */
-function History({ createdAt, updatedAt, updatedBy, closedAt }: { createdAt?: number; updatedAt?: number; updatedBy?: PlanEditor; closedAt?: number }) {
+export function History({ createdAt, updatedAt, updatedBy, closedAt }: { createdAt?: number; updatedAt?: number; updatedBy?: PlanEditor; closedAt?: number }) {
   const { t, locale, formatDate } = useI18n()
   const when = (ms: number) => ({ time: relativeTime(ms, Date.now(), locale) })
   const full = (ms: number) => formatDate(ms, { dateStyle: 'medium', timeStyle: 'short' })
@@ -158,7 +168,14 @@ function History({ createdAt, updatedAt, updatedBy, closedAt }: { createdAt?: nu
   )
 }
 
-function Header({ badges, title, actions }: { badges: ReactNode; title: string; actions: ReactNode }) {
+/** The item's badges, its title and its buttons; in the item's window only the badges (the bar has the rest). */
+export function DetailHeader({ badges, title, actions, inWindow = false }: { badges: ReactNode; title: string; actions: ReactNode; inWindow?: boolean }) {
+  if (inWindow)
+    return (
+      <header>
+        <p className="flex flex-wrap items-center gap-1.5">{badges}</p>
+      </header>
+    )
   return (
     <header className="flex items-start gap-2">
       <div className="min-w-0 flex-1">
@@ -173,7 +190,7 @@ function Header({ badges, title, actions }: { badges: ReactNode; title: string; 
 }
 
 /** A notice that the item changed (an agent, another window) while the user was editing it. */
-function ChangedNotice({ since, now }: { since: number | undefined; now: number | undefined }) {
+export function ChangedNotice({ since, now }: { since: number | undefined; now: number | undefined }) {
   const { t } = useI18n()
   if (since === now) return null
   return (
@@ -185,7 +202,7 @@ function ChangedNotice({ since, now }: { since: number | undefined; now: number 
 
 // Inbox item
 
-interface InboxForm {
+export interface InboxForm {
   kind: InboxKind
   title: string
   detail: string
@@ -196,10 +213,10 @@ interface InboxForm {
   links: LinkRow[]
 }
 
-const toInboxForm = (item: InboxItem): InboxForm => ({ kind: item.kind, title: item.title, detail: item.detail, area: item.area ?? '', criticality: item.criticality ?? '', due: item.due ?? '', people: item.people ?? [], links: linksToRows(item.links) })
+export const toInboxForm = (item: InboxItem): InboxForm => ({ kind: item.kind, title: item.title, detail: item.detail, area: item.area ?? '', criticality: item.criticality ?? '', due: item.due ?? '', people: item.people ?? [], links: linksToRows(item.links) })
 
 /** An item's ticket: its key (opens it), its live state, and Unlink; or, on a local task or bug without one, "Link ticket" with a key field. */
-function TicketFact({ profile, item, state }: { profile: Profile; item: InboxItem; state: TrackedTicket | undefined }) {
+export function TicketFact({ profile, item, state }: { profile: Profile; item: InboxItem; state: TrackedTicket | undefined }) {
   const { t, locale } = useI18n()
   const toast = useToast()
   const [linking, setLinking] = useState<string | null>(null)
@@ -299,7 +316,7 @@ function TicketFact({ profile, item, state }: { profile: Profile; item: InboxIte
   )
 }
 
-function InboxDetail({ profile, item, ticketState, editRequest }: { profile: Profile; item: InboxItem; ticketState: TrackedTicket | undefined; editRequest: number }) {
+function InboxDetail({ profile, item, ticketState, editRequest, inWindow }: { profile: Profile; item: InboxItem; ticketState: TrackedTicket | undefined; editRequest: number; inWindow: boolean }) {
   const { t, formatDate } = useI18n()
   const [editing, setEditing] = useState<{ form: InboxForm; since: number | undefined } | null>(null)
   useEditRequest(editRequest, () => setEditing({ form: toInboxForm(item), since: item.updatedAt }), editing !== null)
@@ -318,7 +335,8 @@ function InboxDetail({ profile, item, ticketState, editRequest }: { profile: Pro
   const editButton = !editing && <Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" aria-hidden />} onClick={() => setEditing({ form: toInboxForm(item), since: item.updatedAt })}>{t('planner.detail.edit')}</Button>
   return (
     <div className="flex flex-col gap-4 p-4" data-testid="plan-item-detail">
-      <Header
+      <DetailHeader
+        inWindow={inWindow}
         title={item.title}
         actions={editButton}
         badges={
@@ -347,7 +365,7 @@ function InboxDetail({ profile, item, ticketState, editRequest }: { profile: Pro
   )
 }
 
-function InboxEditor({ profile, item, initial, onDone }: { profile: Profile; item: InboxItem; initial: InboxForm; onDone: () => void }) {
+export function InboxEditor({ profile, item, initial, onDone }: { profile: Profile; item: InboxItem; initial: InboxForm; onDone: () => void }) {
   const { t } = useI18n()
   const toast = useToast()
   const [form, setForm] = useState(initial)
@@ -356,6 +374,8 @@ function InboxEditor({ profile, item, initial, onDone }: { profile: Profile; ite
   // Esc with edits asks first ("Save your changes?"), like the other editors.
   const [asking, setAsking] = useState(false)
   const dirty = isDirty(initial, form)
+  // In the Plan's sheet: a move to another row that waited for "Discard" goes on once the form is gone.
+  useSheetFormGone()
   const settings = inboxSettings(plannerSettings(profile))
   const people = plannerSettings(profile).people
   const set = (patch: Partial<InboxForm>) => setForm((f) => ({ ...f, ...patch }))
@@ -383,6 +403,7 @@ function InboxEditor({ profile, item, initial, onDone }: { profile: Profile; ite
     <div
       className="flex flex-col gap-3"
       data-testid="plan-item-editor"
+      {...{ [FORM_DIRTY_ATTR]: dirty || undefined }}
       onKeyDown={(e) => {
         // Esc leaves the form and goes back to the details; with edits it asks first.
         if (e.key !== 'Escape' || e.defaultPrevented || asking) return
@@ -438,6 +459,7 @@ function InboxEditor({ profile, item, initial, onDone }: { profile: Profile; ite
         saving={saving}
         onAnswer={(choice) => {
           setAsking(false)
+          sheetFormAnswered(choice)
           if (choice === 'discard') onDone()
           else if (choice === 'save') void save()
         }}
@@ -448,7 +470,7 @@ function InboxEditor({ profile, item, initial, onDone }: { profile: Profile; ite
 
 // Milestone
 
-function MilestoneDetail({ profile, row, view, editRequest }: { profile: Profile; row: MilestoneView; view: PlannerView; editRequest: number }) {
+function MilestoneDetail({ profile, row, view, editRequest, inWindow }: { profile: Profile; row: MilestoneView; view: PlannerView; editRequest: number; inWindow: boolean }) {
   const { t, tn, locale, formatDate } = useI18n()
   const toast = useToast()
   const snap = useConfig()
@@ -514,7 +536,7 @@ function MilestoneDetail({ profile, row, view, editRequest }: { profile: Profile
   )
   return (
     <div className="flex flex-col gap-4 p-4" data-testid="plan-item-detail">
-      <Header title={m.name} actions={editButton} badges={<Badge tone={MILESTONE_STATUS_TONE[row.status]}>{t(MILESTONE_STATUS_LABEL[row.status])}</Badge>} />
+      <DetailHeader inWindow={inWindow} title={m.name} actions={editButton} badges={<Badge tone={MILESTONE_STATUS_TONE[row.status]}>{t(MILESTONE_STATUS_LABEL[row.status])}</Badge>} />
       {proposed && (
         <p role="status" className="rounded-md bg-info-soft px-3 py-2 text-sm text-info">
           {t('planner.detail.proposalPending')}

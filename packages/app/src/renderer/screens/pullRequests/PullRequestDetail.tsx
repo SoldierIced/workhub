@@ -10,7 +10,6 @@ import {
   GitPullRequestClosed,
   Link,
   MessageSquare,
-  PanelLeft,
   SquareTerminal,
   Sparkles,
   Timer,
@@ -53,6 +52,7 @@ import { MergePullRequestDialog } from './MergePullRequestDialog'
 import { DiffView, ThreadBox } from './DiffView'
 import { PrActionsToolbar, type PrToolbarAction } from './PrActionsToolbar'
 import { PrStateBadges } from './PrBadges'
+import { PrWindowBar } from './PrWindowBar'
 import { prFeedbackToolbarActions } from './PrFeedbackActions'
 import { PrSlackTab } from './PrSlackTab'
 import { ReviewDialog } from './ReviewDialog'
@@ -89,6 +89,16 @@ const REVIEWER_ICON: Record<ReviewerState['state'], { icon: typeof Check; classN
   requested: { icon: Timer, className: 'text-muted' }
 }
 const CHECK_TONE: Record<CiStatus, 'success' | 'danger' | 'info' | 'neutral'> = { success: 'success', failure: 'danger', pending: 'info', none: 'neutral' }
+
+/**
+ * The review buttons of the toolbar. None is filled: the one filled button of a pull request is
+ * Merge, the step that finishes it; Approve is bordered like Comment.
+ */
+export const REVIEW_ACTIONS: readonly { action: ReviewAction; label: MessageKey; icon: typeof Check; variant: 'secondary' | 'danger' }[] = [
+  { action: 'comment', label: 'pr.action.comment', icon: MessageSquare, variant: 'secondary' },
+  { action: 'requestChanges', label: 'pr.action.requestChanges', icon: X, variant: 'danger' },
+  { action: 'approve', label: 'pr.action.approve', icon: Check, variant: 'secondary' }
+]
 
 function SideSection({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -173,7 +183,7 @@ interface ConversationProps {
  * The description and the timeline (comments, reviews, code threads in time order) with the
  * composer; in a wide window an "About" column beside it holds reviewers, labels, tickets and checks.
  */
-function Conversation({ detail, profileId, tickets, canComment, canReply, onComment, onReply, onShowChecks }: ConversationProps) {
+export function Conversation({ detail, profileId, tickets, canComment, canReply, onComment, onReply, onShowChecks }: ConversationProps) {
   const { t, locale } = useI18n()
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
@@ -209,7 +219,7 @@ function Conversation({ detail, profileId, tickets, canComment, canReply, onComm
               </p>
             )}
             <div className="flex justify-end">
-              <Button variant="primary" icon={<MessageSquare className="size-4" aria-hidden />} disabled={busy || body.trim() === ''} onClick={() => void send()}>
+              <Button variant="secondary" icon={<MessageSquare className="size-4" aria-hidden />} disabled={busy || body.trim() === ''} onClick={() => void send()} data-testid="pr-composer-send">
                 {busy ? t('pr.action.submitting') : t('pr.composer.send')}
               </Button>
             </div>
@@ -348,13 +358,27 @@ export function PullRequestDetail({ profileId, url, seed, onOpenWindow, standalo
   }
   const copyLink = () => void navigator.clipboard.writeText(head?.url ?? url).then(() => notify(t('pr.detail.linkCopied')))
 
-  // In its own window the first header row is the title bar: room for the traffic lights or the overlay controls.
-  const titleBar = cn('flex min-h-12 shrink-0 items-center gap-2 px-5 py-2', standalone && 'drag-region', standalone && platform === 'mac' && 'pl-20', standalone && platform !== 'mac' && 'pr-36')
+  const openBrowser = () => void window.hub.codeHost.openExternal(profileId, url)
+  // In its own window the title bar is the shared window header: `repo#N`, the title, "More".
+  const windowBar = (name?: string, title?: string) => (
+    <PrWindowBar
+      name={name}
+      title={title ?? t('pr.window.title')}
+      refreshing={loading}
+      onCopyLink={copyLink}
+      onOpenBrowser={openBrowser}
+      onShowInWorkhub={() => void window.hub.codeHost.showInWorkhub(profileId, url)}
+      onRefresh={() => void slot.reload()}
+      platform={platform}
+    >
+      {head && <SlackBadge summary={slack.summary} onOpen={() => setTab('slack')} />}
+    </PrWindowBar>
+  )
 
   if (!head) {
     return (
       <div className="flex h-full flex-col">
-        <div className={titleBar} />
+        {standalone && windowBar()}
         {slot.error ? (
           <EmptyState title={t('pr.detail.error')} description={slot.error} action={<Button onClick={() => void slot.reload()}>{t('pr.retry')}</Button>} />
         ) : (
@@ -371,11 +395,6 @@ export function PullRequestDetail({ profileId, url, seed, onOpenWindow, standalo
   const open = head.state === 'open'
   const reviewers = detail ? reviewerStates(detail) : []
   const target: PullRequestTarget = { provider: head.provider, owner: head.owner, repo: head.repo, number: head.number, url: head.url, title: head.title, branch: head.branch, base: head.base, author: head.author }
-  const actions: { action: ReviewAction; label: MessageKey; icon: typeof Check; variant: 'primary' | 'secondary' | 'danger' }[] = [
-    { action: 'comment', label: 'pr.action.comment', icon: MessageSquare, variant: 'secondary' },
-    { action: 'requestChanges', label: 'pr.action.requestChanges', icon: X, variant: 'danger' },
-    { action: 'approve', label: 'pr.action.approve', icon: Check, variant: 'primary' }
-  ]
   const timelineCount = detail ? conversationTimeline(detail).length : 0
   const count = (label: string, n: number | null) => (n === null ? label : `${label} · ${formatNumber(n)}`)
   const scroll = 'h-full overflow-y-auto px-5 py-4'
@@ -385,7 +404,7 @@ export function PullRequestDetail({ profileId, url, seed, onOpenWindow, standalo
     { key: 'session', side: 'start', fold: 2, variant: 'secondary', icon: <SquareTerminal className="size-3.5" aria-hidden />, label: t('links.pr.openSession'), title: t('links.pr.openSessionHint'), onSelect: () => window.hub.links.request({ kind: 'pullRequestSession', profileId, pr: target }) },
     { key: 'aiReview', side: 'start', fold: 1, variant: 'secondary', icon: <Sparkles className="size-3.5" aria-hidden />, label: t('links.pr.review'), title: t('links.pr.reviewHint'), onSelect: () => window.hub.links.request({ kind: 'reviewPullRequest', profileId, pr: target }) },
     ...(capabilities && open
-      ? actions
+      ? REVIEW_ACTIONS
           .filter((a) => capabilities.reviewActions.includes(a.action))
           .filter((a) => !isMine || a.action === 'comment')
           .map((a): PrToolbarAction => {
@@ -404,28 +423,32 @@ export function PullRequestDetail({ profileId, url, seed, onOpenWindow, standalo
 
   return (
     <div className="@container flex h-full min-h-0 flex-col">
+      {standalone && windowBar(prName(head, head.provider), head.title)}
       <header className="shrink-0 border-b border-border">
-        {/* The name and the quick links share the first row (the title bar in its own window); the title gets the full width below. */}
-        <div className={titleBar}>
-          {onBack && (
-            <Button size="sm" variant="ghost" icon={<ArrowLeft className="size-4" aria-hidden />} onClick={onBack} data-testid="merged-back">
-              {t('pr.merged.back')}
-            </Button>
-          )}
-          <span className="min-w-0 truncate font-mono text-sm font-semibold text-accent">{prName(head, head.provider)}</span>
-          <SlackBadge summary={slack.summary} onOpen={() => setTab('slack')} />
-          <div className="ml-auto flex shrink-0 items-center gap-0.5">
-            <IconButton size="sm" label={t('pr.detail.copyLink')} icon={<Link className="size-4" aria-hidden />} onClick={copyLink} />
-            <IconButton size="sm" label={t('pr.detail.openBrowser')} icon={<ExternalLink className="size-4" aria-hidden />} onClick={() => void window.hub.codeHost.openExternal(profileId, url)} />
-            {standalone && <IconButton size="sm" label={t('pr.detail.showInWorkhub')} icon={<PanelLeft className="size-4" aria-hidden />} onClick={() => void window.hub.codeHost.showInWorkhub(profileId, url)} />}
-            {onOpenWindow && <IconButton size="sm" label={t('pr.detail.openWindow')} icon={<AppWindow className="size-4" aria-hidden />} onClick={onOpenWindow} />}
-            <RefreshButton label={t('pr.refresh')} iconClassName="size-4" loading={loading} onRefresh={slot.reload} />
+        {/* In the screen: the name and the quick links share the first row, the title gets the full width below. In its own window both are in the window bar. */}
+        {!standalone && (
+          <div className="flex min-h-12 shrink-0 items-center gap-2 px-5 py-2">
+            {onBack && (
+              <Button size="sm" variant="ghost" icon={<ArrowLeft className="size-4" aria-hidden />} onClick={onBack} data-testid="merged-back">
+                {t('pr.merged.back')}
+              </Button>
+            )}
+            <span className="min-w-0 truncate font-mono text-sm font-semibold text-accent">{prName(head, head.provider)}</span>
+            <SlackBadge summary={slack.summary} onOpen={() => setTab('slack')} />
+            <div className="ml-auto flex shrink-0 items-center gap-0.5">
+              <IconButton size="sm" label={t('pr.detail.copyLink')} icon={<Link className="size-4" aria-hidden />} onClick={copyLink} />
+              <IconButton size="sm" label={t('pr.detail.openBrowser')} icon={<ExternalLink className="size-4" aria-hidden />} onClick={openBrowser} />
+              {onOpenWindow && <IconButton size="sm" label={t('pr.detail.openWindow')} icon={<AppWindow className="size-4" aria-hidden />} onClick={onOpenWindow} />}
+              <RefreshButton label={t('pr.refresh')} iconClassName="size-4" loading={loading} onRefresh={slot.reload} />
+            </div>
           </div>
-        </div>
-        <div className="flex flex-col gap-2 px-5 pb-3">
-          <h1 className="line-clamp-2 text-md leading-snug font-semibold tracking-tight break-words select-text" title={head.title}>
-            {head.title}
-          </h1>
+        )}
+        <div className={cn('flex flex-col gap-2 px-5 pb-3', standalone && 'pt-3')}>
+          {!standalone && (
+            <h1 className="line-clamp-2 text-md leading-snug font-semibold tracking-tight break-words select-text" title={head.title}>
+              {head.title}
+            </h1>
+          )}
           {/* Running text, the separators glued to the word before them: a wrapped line never starts with "·". */}
           <p className="text-sm text-muted select-text">
             <span>{t('pr.detail.wantsToMerge', { author: head.author, head: head.branch, base: head.base })}</span>

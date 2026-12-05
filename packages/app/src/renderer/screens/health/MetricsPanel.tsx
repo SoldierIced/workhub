@@ -2,8 +2,8 @@ import { BarChart3, ExternalLink, LayoutGrid, List, Route, RotateCcw, Star } fro
 import { useCallback, useMemo, useState } from 'react'
 import { metricDefinitionId, type MetricAlert } from '@workhub/core'
 import type { MetricRow, MetricsView } from '@shared/metrics-api'
-import { Badge, Button, Spinner } from '../../components/atoms'
-import { EmptyState, RefreshButton } from '../../components/molecules'
+import { Button, Spinner, Tooltip } from '../../components/atoms'
+import { EmptyState, SegmentedControl } from '../../components/molecules'
 import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
 import { openAlerts } from '../../lib/metricAlerts'
@@ -12,10 +12,9 @@ import { metricsViewKey } from '../../lib/metricsPrefs'
 import { metricToday } from '../../lib/metricsUi'
 import { hasViews, linkHost, metricsOfView, pickMetricView, toggleViewFavorite, viewFavoritesPref } from '../../lib/metricsViews'
 import { rememberCardOrder, setPrefs, usePrefs } from '../../lib/prefs'
-import { relativeTime } from '../../lib/pullRequests'
 import { localDay } from '@workhub/core'
 import { useMetricAlerts } from '../../metricAlertsStore'
-import { useMetrics } from '../../metricsStore'
+import type { useMetrics } from '../../metricsStore'
 import { MetricDayPanel } from './MetricDayPanel'
 import { MetricGrid } from './MetricGrid'
 import { MetricList } from './MetricList'
@@ -24,10 +23,14 @@ import { ViewDashboard } from './ViewDashboard'
 
 export type MetricsLayout = 'cards' | 'list'
 
-/** Health → Metrics: the profile's metrics file read from its sources, as cells with a small chart each (a click opens one in place) or as a table; each says when it was read and why it could not be. */
-export function MetricsPanel({ profileId, onOpenSettings, onOpenAlerts, onInvestigate, onLookupPerson, onOpenFlowMap }: { profileId: string; onOpenSettings?: (tab?: string) => void; onOpenAlerts?: () => void; onInvestigate?: (draft: string) => void; onLookupPerson?: (id: string) => void; onOpenFlowMap?: (id: string) => void }) {
+/**
+ * Health → Metrics: the profile's metrics file read from its sources, as cells with a small chart each
+ * (a click opens one in a side sheet) or as a table; each says when it was read and why it could not
+ * be. The read itself (`metrics`) belongs to the screen, whose header shows its age and refreshes it.
+ */
+export function MetricsPanel({ profileId, metrics, onOpenSettings, onOpenAlerts, onInvestigate, onLookupPerson, onOpenFlowMap }: { profileId: string; metrics: ReturnType<typeof useMetrics>; onOpenSettings?: (tab?: string) => void; onOpenAlerts?: () => void; onInvestigate?: (draft: string) => void; onLookupPerson?: (id: string) => void; onOpenFlowMap?: (id: string) => void }) {
   const { t } = useI18n()
-  const { view, loading, error, refresh } = useMetrics(profileId)
+  const { view, loading, error, refresh } = metrics
   const prefs = usePrefs()
   // The day looked into: one metric of the file and a calendar day. The panel closes when its metric leaves the file.
   const [looking, setLooking] = useState<{ id: string; day: string } | null>(null)
@@ -58,8 +61,6 @@ export function MetricsPanel({ profileId, onOpenSettings, onOpenAlerts, onInvest
         <MetricsTable
           view={view}
           profileId={profileId}
-          loading={loading}
-          onRefresh={refresh}
           onOpenSettings={onOpenSettings}
           layout={prefs.metricsLayout}
           onLayout={(metricsLayout) => setPrefs({ metricsLayout })}
@@ -104,8 +105,6 @@ export function viewPref(all: Record<string, string>, profileId: string, id: str
 export interface MetricsTableProps {
   view: MetricsView
   profileId: string
-  loading?: boolean
-  onRefresh?: () => unknown
   onOpenSettings?: (tab?: string) => void
   /** Cells with a small chart each, or one table. A table when not given. */
   layout?: MetricsLayout
@@ -131,12 +130,12 @@ export interface MetricsTableProps {
 }
 
 /** The view as cards or a table, or the empty state that points to Settings when the profile has no file. */
-export function MetricsTable({ view, profileId, loading = false, onRefresh, onOpenSettings, layout = 'list', onLayout, alertsOf, onOpenAlerts, onLook, onInvestigate, selectedView, onView, onOpenFlowMap, favoriteViews = [], onFavoriteView }: MetricsTableProps) {
-  const { t, tn, locale } = useI18n()
+export function MetricsTable({ view, profileId, onOpenSettings, layout = 'list', onLayout, alertsOf, onOpenAlerts, onLook, onInvestigate, selectedView, onView, onOpenFlowMap, favoriteViews = [], onFavoriteView }: MetricsTableProps) {
+  const { t, tn } = useI18n()
   const prefs = usePrefs()
   const chosen = pickMetricView(view.views, selectedView)
   const metrics = metricsOfView(view.metrics, chosen)
-    if (!view.hasDocument) {
+  if (!view.hasDocument) {
     return (
       <EmptyState
         compact
@@ -175,7 +174,7 @@ export function MetricsTable({ view, profileId, loading = false, onRefresh, onOp
         </button>
       )}
       <h2 className={listed ? 'sr-only' : 'min-w-0 truncate text-base font-semibold'}>{chosen.label}</h2>
-      {!listed && chosen.group && <span className="shrink-0 rounded-full border border-border px-1.5 text-[11px] text-muted">{chosen.group}</span>}
+      {!listed && chosen.group && <span className="shrink-0 rounded-full border border-border px-1.5 text-xs text-muted">{chosen.group}</span>}
       {chosen.description && <p className="min-w-0 flex-1 basis-[320px] text-muted">{chosen.description}</p>}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {chosen.link && (
@@ -209,35 +208,34 @@ export function MetricsTable({ view, profileId, loading = false, onRefresh, onOp
   )
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2" data-testid="metrics-toolbar">
-        <p className="min-w-0 flex-1 text-sm text-muted">{t('metrics.panel.intro')}</p>
-        {view.demo && <Badge tone="info">{t('health.demo')}</Badge>}
-        <span className="text-xs text-subtle" data-testid="metrics-count">
-          {tn('metrics.panel.count', metrics.length)}
-        </span>
-        {view.updatedAt !== undefined && (
-          <span className="text-xs text-subtle" data-testid="metrics-updated">
-            {t('metrics.panel.updated', { time: relativeTime(view.updatedAt, Date.now(), locale) })}
+      {/* One row: what the numbers are, then their count and how to show them. The age, the demo
+          badge and Refresh are in the screen's header. The words take their own line when narrow. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="metrics-toolbar">
+        <p className="min-w-0 flex-1 basis-80 text-sm text-muted">{t('metrics.panel.intro')}</p>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <span className="text-xs text-subtle" data-testid="metrics-count">
+            {tn('metrics.panel.count', metrics.length)}
           </span>
-        )}
-        {layout === 'cards' && storedOrder && (
-          <Button size="sm" variant="ghost" icon={<RotateCcw className="size-3.5" aria-hidden />} title={t('metrics.cell.resetOrderHint')} onClick={() => rememberCardOrder(orderKey, null)} data-testid="metrics-reset-order">
-            {t('metrics.cell.resetOrder')}
-          </Button>
-        )}
-        {onLayout && (
-          <Switch
-            label={t('metrics.panel.layout')}
-            value={layout}
-            options={[
-              { value: 'cards' as const, text: t('metrics.panel.layout.cards'), icon: <LayoutGrid className="size-3.5" aria-hidden /> },
-              { value: 'list' as const, text: t('metrics.panel.layout.list'), icon: <List className="size-3.5" aria-hidden /> }
-            ]}
-            onChange={onLayout}
-            testId="metrics-layout"
-          />
-        )}
-        <RefreshButton variant="button" label={t('metrics.panel.refresh')} loading={loading} onRefresh={onRefresh} />
+          {layout === 'cards' && storedOrder && (
+            <Tooltip content={t('metrics.cell.resetOrderHint')} className="max-w-xs">
+              <Button size="sm" variant="ghost" icon={<RotateCcw className="size-3.5" aria-hidden />} onClick={() => rememberCardOrder(orderKey, null)} data-testid="metrics-reset-order">
+                {t('metrics.cell.resetOrder')}
+              </Button>
+            </Tooltip>
+          )}
+          {onLayout && (
+            <SegmentedControl<MetricsLayout>
+              label={t('metrics.panel.layout')}
+              value={layout}
+              options={[
+                { value: 'cards', label: t('metrics.panel.layout.cards'), icon: <LayoutGrid className="size-3.5" aria-hidden /> },
+                { value: 'list', label: t('metrics.panel.layout.list'), icon: <List className="size-3.5" aria-hidden /> }
+              ]}
+              onChange={onLayout}
+              testId="metrics-layout"
+            />
+          )}
+        </div>
       </div>
       {view.documentErrors && view.documentErrors.length > 0 && (
         <div role="alert" className="rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning" data-testid="metrics-document-errors">
@@ -273,27 +271,6 @@ export function MetricsTable({ view, profileId, loading = false, onRefresh, onOp
   )
 }
 
-/** A small segmented switch, as the Alerts tab has for its layout. */
-export function Switch<V extends string | number>({ label, value, options, onChange, testId }: { label: string; value: V; options: { value: V; text: string; icon?: React.ReactNode }[]; onChange: (value: V) => void; testId: string }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-[9px] border border-border bg-surface-raised p-0.5" data-testid={testId}>
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={value === o.value}
-          onClick={() => onChange(o.value)}
-          className={cn('inline-flex h-[26px] items-center gap-1.5 whitespace-nowrap rounded-[7px] px-2.5 text-[12.5px] transition-colors', value === o.value ? 'bg-accent-soft font-semibold text-text' : 'text-muted hover:text-text')}
-        >
-          {o.icon}
-          {o.text}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 /** "All metrics" (no view chosen): the same cells, or the table, in one bordered section. Its numbers are the last complete day. */
 function AllMetrics({ view, profileId, metrics, layout, alertsOf, onOpenAlerts, onLook, onInvestigate }: { view: MetricsView; profileId: string; metrics: readonly MetricRow[]; layout: MetricsLayout; alertsOf?: (id: string) => readonly MetricAlert[]; onOpenAlerts?: () => void; onLook?: (row: MetricRow, day: string) => void; onInvestigate?: (draft: string) => void }) {
   const { t, locale } = useI18n()
@@ -302,8 +279,8 @@ function AllMetrics({ view, profileId, metrics, layout, alertsOf, onOpenAlerts, 
   const today = metrics.reduce((max, r) => (metricToday(r, now) > max ? metricToday(r, now) : max), localDay(now))
   const ask = onInvestigate && ((row: MetricRow) => onInvestigate(askDraftFor({ locale, row, rows: view.metrics, alerts: alertsOf?.(row.id).length ?? 0, today })))
   return (
-    <section className="flex min-w-0 flex-col gap-3 rounded-[12px] border border-border bg-surface px-5 py-4" aria-labelledby="metrics-all-title" data-testid="metrics-all">
-      <h3 id="metrics-all-title" className="text-[15px] font-semibold text-text">
+    <section className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-surface px-5 py-4" aria-labelledby="metrics-all-title" data-testid="metrics-all">
+      <h3 id="metrics-all-title" className="text-md font-semibold text-text">
         {t('metrics.views.all')}
       </h3>
       {layout === 'cards' ? (

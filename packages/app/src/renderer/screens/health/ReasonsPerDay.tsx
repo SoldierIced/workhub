@@ -8,7 +8,7 @@ import { breakdownLoader, type BreakdownDaysState } from '../../lib/breakdownLoa
 import { breakdownTitle } from '../../lib/metricsInsight'
 import { METRIC_ERROR_KEY, formatMetricValue } from '../../lib/metricsUi'
 import type { StackBucket } from '../../lib/usageReports'
-import { Switch } from './MetricsPanel'
+import { SegmentedControl } from '../../components/molecules'
 
 /**
  * A split per day, asked for only while `enabled` (never on mount for every card: each ask is one
@@ -96,7 +96,7 @@ export function ReasonsPerDay({ profileId, row, splits, range }: { profileId: st
     <section className="flex min-w-0 flex-col gap-2 border-t border-border pt-3" data-testid="reasons-per-day" aria-label={t('metrics.reasons.title', { name: row.label })}>
       <div className="flex flex-wrap items-center gap-2">
         <h4 className="text-xs font-semibold text-text">{t('metrics.reasons.heading')}</h4>
-        {splits.length > 1 && by && <Switch label={t('metrics.reasons.split')} value={by} options={splits.map((s) => ({ value: s, text: title(s) }))} onChange={setBy} testId="reasons-split" />}
+        {splits.length > 1 && by && <SegmentedControl label={t('metrics.reasons.split')} value={by} options={splits.map((s) => ({ value: s, label: title(s) }))} onChange={setBy} testId="reasons-split" />}
         {splits.length === 1 && by && <span className="text-xs text-muted">{title(by)}</span>}
       </div>
       {state.status === 'loading' && (

@@ -24,6 +24,9 @@ export const ticketsEn = {
   'tickets.sessions.other': '{count} sessions',
   'tickets.openTicket': 'Open {key}',
   'tickets.openInBrowser': 'Open in the browser',
+  'tickets.menu.newSession': 'New session about {key}',
+  'tickets.moreFor': 'More actions for {key}',
+  'tickets.copyFailed': 'The link could not be copied',
   'tickets.scope': 'Which tickets',
   'tickets.scope.mine': 'Assigned to me',
   'tickets.scope.backlog': 'Team backlog',
@@ -79,9 +82,6 @@ export const ticketsEn = {
   'ticket.openSession': 'Show session',
 
   'home.ticketsEmpty': 'No tickets assigned to you',
-  'home.ticketsAssigned.one': '{count} assigned to you',
-  'home.ticketsAssigned.other': '{count} assigned to you',
-  'home.ticketsViewAll': 'View all tickets',
   'home.ticketsError': 'Could not load the tickets',
 
   'trackers.tab': 'Trackers',

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { moduleScreens, type Profile } from '@workhub/core'
 import type { BriefResult } from '@shared/plan-api'
 import { Badge, Button, Spinner } from '../../components/atoms'
-import { EmptyState, RefreshButton, Tabs, useToast } from '../../components/molecules'
+import { EmptyState, PageFrame, PageHeader, RefreshButton, Tabs, useToast } from '../../components/molecules'
 import { useI18n } from '../../i18n/I18nProvider'
 import { errorText } from '../../lib/errorText'
 import { CALENDAR_FAILURE_KEY, PLAN_STATE_COPY } from '../../lib/plan'
@@ -19,7 +19,11 @@ export interface PlanScreenProps {
   onOpenSettings: (tab?: string) => void
 }
 
-/** Plan (⌘9): the active profile's agenda, its meeting briefs and the people it meets, one tab each (`PLAN_TABS`). */
+/**
+ * Plan (⌘9): the active profile's agenda, its meeting briefs, the inbox, tasks and milestones, and
+ * the people it meets, one tab each (`PLAN_TABS`). The page header is the screen's name, one line,
+ * and at the right the demo badge, when it was read and Refresh; the tabs sit under it.
+ */
 export function PlanScreen({ profile, onOpenSession, onOpenSettings }: PlanScreenProps) {
   const { t, locale } = useI18n()
   const toast = useToast()
@@ -67,18 +71,23 @@ export function PlanScreen({ profile, onOpenSession, onOpenSettings }: PlanScree
     : null
 
   return (
+    // A container: the Inbox's two panes follow the width of the page, not of the window.
     <div className="@container">
-      <div className="mx-auto flex max-w-6xl flex-col gap-4 px-8 py-7">
-        <header className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-semibold tracking-tight">{profile?.name ? `${profile.name} · ${t('nav.plan')}` : t('nav.plan')}</h1>
-            <p className="mt-0.5 max-w-2xl text-base text-muted">{t('plan.subtitle')}</p>
-          </div>
-          {view?.state === 'demo' && <Badge tone="info">{t('plan.demo')}</Badge>}
-          {live && view.updatedAt !== undefined && <span className="mt-1.5 text-sm text-subtle">{t('plan.updated', { time: relativeTime(view.updatedAt, Date.now(), locale) })}</span>}
-          {/* Always there: an agent may have added to the inbox or the milestones, which need no calendar. */}
-          {context && <RefreshButton variant="button" label={t('plan.refresh')} loading={loading || workLoading} onRefresh={() => Promise.all([refresh(), reloadWork()])} />}
-        </header>
+      <PageFrame>
+        <PageHeader
+          title={t('nav.plan')}
+          subtitle={t('plan.subtitle')}
+          status={
+            (view?.state === 'demo' || (live && view.updatedAt !== undefined)) && (
+              <>
+                {view?.state === 'demo' && <Badge tone="info">{t('plan.demo')}</Badge>}
+                {live && view.updatedAt !== undefined && <span>{t('plan.updated', { time: relativeTime(view.updatedAt, Date.now(), locale) })}</span>}
+              </>
+            )
+          }
+          // Always there: an agent may have added to the inbox or the milestones, which need no calendar.
+          refresh={context && <RefreshButton variant="button" label={t('plan.refresh')} loading={loading || workLoading} onRefresh={() => Promise.all([refresh(), reloadWork()])} />}
+        />
 
         {error && (
           <div role="alert" className="flex items-center gap-3 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3">
@@ -152,7 +161,7 @@ export function PlanScreen({ profile, onOpenSession, onOpenSettings }: PlanScree
             }))}
           />
         )}
-      </div>
+      </PageFrame>
     </div>
   )
 }

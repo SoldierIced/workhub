@@ -1,4 +1,5 @@
 import {
+  availableInboxActions,
   cleanCriticalities,
   DEFAULT_INBOX_SETTINGS,
   inboxSettings,
@@ -7,6 +8,7 @@ import {
   parsePlanLinks,
   type InboxAction,
   type InboxBulkPatch,
+  type InboxGroups,
   type InboxItem,
   type InboxKind,
   type InboxProposal,
@@ -27,6 +29,7 @@ import {
 import type { MilestoneView } from '@shared/planner-api'
 import type { Tone } from '../components/atoms'
 import type { MessageKey, Params, PluralKey } from '../i18n/translate'
+import { SIDE_SHEET_ATTR } from './closeOnEscape'
 import { slugify } from './tickets'
 import { listToText, textToList } from './plan'
 
@@ -347,3 +350,84 @@ export const explainsBehind = (status: MilestoneStatusKind): boolean => status =
 
 /** How many open tickets the list leaves out (it holds at most 50). */
 export const openTicketsHidden = (open: MilestoneOpenTickets): number => Math.max(0, open.total - open.tickets.length)
+
+/**
+ * What the checkbox of a task row means: always "done". Unticked, it marks the item done; ticked
+ * (a done item), it reopens it. Null when the row has none: a decision, an item still to review,
+ * or one discarded (those are reopened from the row's menu).
+ */
+export function doneCheck(item: Pick<InboxItem, 'status' | 'kind'>): { checked: boolean; action: 'done' | 'reopen' } | null {
+  if (availableInboxActions(item).includes('done')) return { checked: false, action: 'done' }
+  if (item.status === 'done') return { checked: true, action: 'reopen' }
+  return null
+}
+
+/** How much of a milestone's progress an item weighs (its task piece, or its ticket's piece), 0 to 100; undefined when it is not one of its pieces. */
+export function itemShare(row: Pick<MilestoneView, 'pieces'>, item: Pick<InboxItem, 'id' | 'ticket'>): number | undefined {
+  const key = item.ticket?.key
+  return row.pieces?.find((p) => (p.piece.kind === 'task' && p.piece.itemId === item.id) || (key !== undefined && p.piece.kind === 'ticket' && p.piece.key === key))?.share
+}
+
+/** The parts of a key event `sheetStep` reads. */
+export interface StepKey {
+  key: string
+  defaultPrevented: boolean
+  metaKey: boolean
+  ctrlKey: boolean
+  altKey: boolean
+}
+
+/** The parts of the document `sheetStep` reads. */
+export interface StepDocument {
+  activeElement: Element | null
+  querySelector: (selectors: string) => Element | null
+}
+
+/** Controls that use the arrow keys themselves: a field, a list, a group of radios or tabs, a slider, a menu's button. */
+const OWN_ARROWS = 'input, textarea, select, [contenteditable="true"], [role="combobox"], [role="listbox"], [role="radiogroup"], [role="radio"], [role="tablist"], [role="tab"], [role="slider"], [role="menu"], [role="menuitem"], [aria-haspopup="menu"]'
+
+/** The edit forms the Plan's sheet can hold (an item's, a milestone's), by their test ids. */
+const SHEET_FORMS = ['plan-item-editor', 'milestone-editor']
+
+/** The attribute an edit form carries while it holds changes that are not saved. */
+export const FORM_DIRTY_ATTR = 'data-dirty'
+
+/** An edit form, in a side sheet. */
+export const SHEET_FORM = SHEET_FORMS.map((id) => `[${SIDE_SHEET_ATTR}] [data-testid="${id}"]`).join(', ')
+
+/** An edit form with changes not saved, in a side sheet. */
+export const SHEET_DIRTY_FORM = SHEET_FORMS.map((id) => `[${SIDE_SHEET_ATTR}] [data-testid="${id}"][${FORM_DIRTY_ATTR}]`).join(', ')
+
+/**
+ * Whether ↑ or ↓ moves an open sheet to the item above (-1) or below (1) in the list: only with no
+ * modifier, while no dialog, menu or open list is on screen, while the sheet holds no edit form,
+ * and while the focus is not in a control that uses the arrows itself. Null otherwise.
+ */
+export function sheetStep(event: StepKey, doc: StepDocument): -1 | 1 | null {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return null
+  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return null
+  if (doc.activeElement?.closest?.(OWN_ARROWS)) return null
+  if (doc.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return null
+  if (doc.querySelector(SHEET_FORM)) return null
+  return event.key === 'ArrowDown' ? 1 : -1
+}
+
+/**
+ * Whether the sheet may show another item (or close): not while its edit form holds changes. The
+ * form then asks first (save, discard or keep editing) and the sheet stays where it is.
+ */
+export function sheetCanLeave(doc: Pick<StepDocument, 'querySelector'>): boolean {
+  return !doc.querySelector(SHEET_DIRTY_FORM)
+}
+
+/** A request to open one item's sheet in its edit form; `n` grows with each request. */
+export interface EditRequest {
+  id: string
+  n: number
+}
+
+/** What the sheet of `id` is handed: the request made for that item, 0 (none) for any other. */
+export const editRequestFor = (request: EditRequest | null, id: string): number => (request?.id === id ? request.n : 0)
+
+/** The tasks in progress (local tasks and bugs, and those that follow a ticket), in work order: what the Tasks tab counts, and the Inbox's "N tasks in progress". Decisions are not tasks. */
+export const tasksInProgress = (groups: Pick<InboxGroups, 'tasks'>): InboxItem[] => [...groups.tasks.due, ...groups.tasks.urgent, ...groups.tasks.rest, ...groups.tasks.tracker]

@@ -4,7 +4,6 @@ export const plannerEs: Record<keyof typeof plannerEn, string> = {
   'planner.tab.inbox': 'Bandeja',
   'planner.tab.tasks': 'Tareas',
   'planner.inbox.noMatch': 'Ningún elemento coincide con los filtros.',
-  'planner.tasks.intro': 'El trabajo que tomaste, agrupado por el hito que hace avanzar. Marcar una tarea como hecha mueve su hito. Lo que todavía espera revisión está en la Bandeja.',
   'planner.tasks.empty': 'No hay tareas en curso',
   'planner.tasks.emptyHint': 'Guarda un elemento de la Bandeja como tarea local, o crea su ticket, y aparece aquí.',
   'planner.tasks.noMilestone': 'Sin hito',
@@ -28,7 +27,6 @@ export const plannerEs: Record<keyof typeof plannerEn, string> = {
   'metricAlerts.action.sendToInboxHint': 'Agrega un bug pendiente con los datos de esta alerta a la bandeja de Plan. Nada llega al gestor de tickets hasta que elijas Crear ticket.',
   'metricAlerts.sentToInbox': 'Enviada a la bandeja, para revisar',
 
-  'planner.milestones.intro': 'Períodos de trabajo con su avance frente al tiempo transcurrido. El avance se escribe a mano, se cuenta desde una consulta del gestor de tickets o se pesa desde las piezas que lo forman.',
   'planner.milestones.add': 'Agregar hito',
   'planner.milestones.refresh': 'Contar de nuevo',
   'planner.milestones.empty': 'Todavía no hay hitos',
@@ -49,7 +47,6 @@ export const plannerEs: Record<keyof typeof plannerEn, string> = {
   'planner.milestone.link': 'Enlace (opcional)',
   'planner.milestone.notes': 'Notas (opcional)',
   'planner.milestone.save': 'Guardar hito',
-  'planner.milestone.edit': 'Editar {name}',
   'planner.milestone.remove': 'Quitar {name}',
   'planner.milestone.confirmDelete': '¿Eliminar el hito “{name}”?',
   'planner.milestone.openLink': 'Abrir enlace',
@@ -162,7 +159,6 @@ export const plannerEs: Record<keyof typeof plannerEn, string> = {
   'planner.home.pending.one': '{count} por revisar',
   'planner.home.pending.other': '{count} por revisar',
   'planner.home.inboxNone': 'Nada por revisar',
-  'planner.home.open': 'Abrir',
 
   'planner.settings.inbox': 'Bandeja',
   'planner.settings.inboxHelp': 'Cómo se clasifican los elementos de la bandeja y dónde se crean los issues de las tareas y bugs cuando eliges Crear ticket. Las decisiones se registran en Workhub y nunca van al gestor.',
@@ -204,7 +200,6 @@ export const plannerEs: Record<keyof typeof plannerEn, string> = {
   'planner.proposal.progress': '{progress}% hecho',
   'planner.proposal.query': 'contado desde {query}',
 
-  'planner.detail.open': 'Abrir los detalles en una ventana',
   'planner.detail.edit': 'Editar',
   'planner.move.button': 'Mover a perfil',
   'planner.move.title': 'Mover "{name}" a otro perfil',
@@ -341,5 +336,20 @@ export const plannerEs: Record<keyof typeof plannerEn, string> = {
   'planner.triage.window': 'Abrir en su propia ventana',
   'planner.triage.milestone': 'Hito',
   'planner.triage.working.one': '{count} tarea en curso está en Tareas',
-  'planner.triage.working.other': '{count} tareas en curso están en Tareas'
+  'planner.triage.working.other': '{count} tareas en curso están en Tareas',
+  'planner.toolbar.tasksHint': 'agrupadas por el hito que hacen avanzar',
+  'planner.toolbar.milestonesHint': 'su avance frente al tiempo transcurrido',
+  'planner.select.toggle': 'Seleccionar',
+  'planner.select.none': 'Marca los elementos que quieres editar juntos',
+  'planner.row.more': 'Más acciones de {title}',
+  'planner.check.done': 'Marcar “{title}” como hecho',
+  'planner.check.reopen': 'Reabrir “{title}”',
+  'planner.sheet.label': 'Detalles de {title}',
+  'planner.sheet.actions': 'Acciones',
+  'planner.sheet.markDone': 'Marcar como hecha',
+  'planner.sheet.progress': 'hecho',
+  'planner.sheet.elapsed': 'del tiempo transcurrido',
+  'planner.sheet.weighs': 'pesa {share}% de su avance',
+  'planner.milestone.more': 'Más acciones de {name}',
+  'planner.milestone.delete': 'Eliminar'
 }

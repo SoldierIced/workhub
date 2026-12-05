@@ -41,5 +41,8 @@ export const sessionsUxEn = {
   'backgroundTasks.kind.task': 'Task',
   'backgroundTasks.untitled': 'No description',
   'backgroundTasks.more.one': 'and {count} more',
-  'backgroundTasks.more.other': 'and {count} more'
+  'backgroundTasks.more.other': 'and {count} more',
+  'sessions.pickHint': 'Pick one to carry on where it left off.',
+  'sessions.pickList': 'Open sessions',
+  'sessions.emptyStart': 'Start a session with any agent.'
 } as const

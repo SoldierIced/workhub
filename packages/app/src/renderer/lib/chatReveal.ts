@@ -31,14 +31,57 @@ export function revealItem(sessionId: string, itemId: number): void {
   reveal(sessionId, itemId)
 }
 
-const findListeners = new Set<(sessionId: string) => void>()
-
-/** The menu's Find (⌘F) asked for a session's find bar: its chat opens it. */
-export function requestFind(sessionId: string): void {
-  for (const l of findListeners) l(sessionId)
+/** What a find request searches: the text, and the match to make current (an item and its occurrence, or the item's text when its id changed, as in a reopened session's replay). */
+export interface FindSearch {
+  query: string
+  itemId?: number
+  occurrence?: number
+  /** The item's whole text, to find it again when its id is not in the chat (a stopped session reopened replays its history under new ids). */
+  itemText?: string
 }
 
-export function onFindRequest(cb: (sessionId: string) => void): () => void {
-  findListeners.add(cb)
-  return () => findListeners.delete(cb)
+/** A find request: the session (by id, or by its identity once reopened under a new id) and what to search, if anything. */
+export interface FindRequest {
+  sessionId: string
+  identity?: string
+  search?: FindSearch
+  at: number
+}
+
+/** A request no chat on screen took yet (the session is opening, or reopening): its chat takes it once it shows. */
+let pendingFind: FindRequest | null = null
+/** A reopened session can take a while to start and replay its history. */
+const PENDING_FIND_MS = 60_000
+
+const findListeners = new Set<(sessionId: string, search?: FindSearch) => boolean>()
+
+/**
+ * Opens a session's find bar: the menu's Find (⌘F), the session bar's search button, or a message
+ * picked in the command palette (with the text to search and the match to show). When no chat on
+ * screen takes it (the session is still opening), it waits for that session's chat.
+ */
+export function requestFind(sessionId: string, search?: FindSearch, identity?: string): void {
+  let taken = false
+  for (const l of findListeners) taken = l(sessionId, search) || taken
+  pendingFind = taken ? null : { sessionId, at: Date.now(), ...(identity ? { identity } : {}), ...(search ? { search } : {}) }
+}
+
+/** A chat on screen listens; it returns true when the request was its own and it opened. */
+export function onFindRequest(cb: (sessionId: string, search?: FindSearch) => boolean | void): () => void {
+  const listener = (sessionId: string, search?: FindSearch) => cb(sessionId, search) === true
+  findListeners.add(listener)
+  return () => findListeners.delete(listener)
+}
+
+/** The waiting request for this session (by its id or identity), once; null when there is none or it is too old. */
+export function takeFindRequest(sessionId: string, identity: string | undefined, now = Date.now()): FindRequest | null {
+  const r = pendingFind
+  if (!r) return null
+  if (now - r.at > PENDING_FIND_MS) {
+    pendingFind = null
+    return null
+  }
+  if (r.sessionId !== sessionId && !(identity && r.identity === identity)) return null
+  pendingFind = null
+  return r
 }

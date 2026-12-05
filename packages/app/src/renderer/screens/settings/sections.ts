@@ -29,10 +29,14 @@ export const SETTINGS_GROUPS: readonly SettingsNavGroup[] = ['app', 'profile', '
 
 export const sectionMeta = (id: SettingsSectionId): SettingsSectionMeta => SETTINGS_SECTIONS.find((s) => s.id === id)!
 
-/** The tabs of an open profile. */
-export type ProfileTab = 'folders' | 'screens' | 'agents' | 'sessions'
+/**
+ * The pages of an open profile, listed under it in the navigation: its own page (name, colour,
+ * symbol, delete; the profile's entry opens it), then Folders, Screens, Agents, Sessions and links.
+ */
+export type ProfileTab = 'identity' | 'folders' | 'screens' | 'agents' | 'sessions'
 
 export const PROFILE_TABS: readonly { id: ProfileTab; label: MessageKey }[] = [
+  { id: 'identity', label: 'settingsV2.tab.identity' },
   { id: 'folders', label: 'settingsV2.tab.folders' },
   { id: 'screens', label: 'settingsV2.tab.screens' },
   { id: 'agents', label: 'settingsV2.tab.agents' },
@@ -40,6 +44,12 @@ export const PROFILE_TABS: readonly { id: ProfileTab; label: MessageKey }[] = [
 ]
 
 export const isProfileTab = (tab: string | undefined): tab is ProfileTab => PROFILE_TABS.some((x) => x.id === tab)
+
+/** The pages listed as children of a profile in the navigation (its own page is the profile's entry). */
+export const PROFILE_CHILD_PAGES: readonly ProfileTab[] = ['folders', 'screens', 'agents', 'sessions']
+
+/** A new profile has only its own form until it is saved: these pages wait for the save. */
+export const needsSavedProfile = (tab: ProfileTab) => tab === 'screens' || tab === 'agents'
 
 /** The rows of a profile's Screens tab, by the key their row (and a `#anchor` pointing at it) uses. */
 export const PROFILE_SCREENS = ['pullRequests', 'tickets', 'slack', 'automations', 'health', 'flowMaps', 'plan', 'boards', 'aiReview'] as const
@@ -94,7 +104,7 @@ export function healthPageOfGroup(group: string | undefined): HealthPage | undef
 
 /**
  * Where Settings opens: a section and, inside Profiles, a profile (`id` absent: the active one) and
- * one of its tabs; `group` points at one group (in the Screens tab, one screen's row, opened).
+ * one of its pages; `group` points at one group (on the Screens page, one screen's row, opened).
  */
 export interface SettingsTarget {
   section: SettingsSectionId
@@ -113,8 +123,9 @@ export const LEGACY_TABS: Readonly<Record<string, SettingsTarget>> = {
   accounts: { section: 'agents' },
   usage: { section: 'agents' },
   trackers: { section: 'connections', group: 'tickets' },
-  profile: { section: 'profiles', profile: { tab: 'folders' } },
+  profile: { section: 'profiles', profile: { tab: 'identity' } },
   modules: { section: 'profiles', profile: { tab: 'screens' } },
+  pullRequests: { section: 'profiles', profile: { tab: 'screens' }, group: 'pullRequests' },
   tickets: { section: 'profiles', profile: { tab: 'screens' }, group: 'tickets' },
   health: { section: 'profiles', profile: { tab: 'screens' }, group: 'health' },
   healthElastic: { section: 'profiles', profile: { tab: 'screens' }, group: 'health-elastic' },
@@ -149,8 +160,9 @@ export function settingsSection(tab: string | undefined | null): SettingsSection
 
 /**
  * A target as callers name it: a section (or old tab) id, optionally with `#anchor` for one of its
- * groups (`general#updates`), or `profiles/<profileId>[/<tab>][#<anchor>]` for one profile
- * (`profiles/acme/screens#health`; `profiles/acme#agents` also opens a tab).
+ * groups (`general#updates`), or `profiles/<profileId>[/<page>][#<anchor>]` for one profile
+ * (`profiles/acme/screens#health`; `profiles/acme#agents` also opens a page; `profiles/acme`
+ * opens the profile's own page). `screenSettingsTarget` builds the one of a screen's settings.
  */
 export function settingsTarget(target: string | undefined | null): SettingsTarget {
   const { tab, group, path } = parseSettingsTarget(target ?? undefined)
@@ -160,7 +172,7 @@ export function settingsTarget(target: string | undefined | null): SettingsTarge
     if (isProfileTab(maybeTab)) return { section: 'profiles', profile: { id, tab: maybeTab }, ...(group ? { group } : {}) }
     // `profiles/acme#agents`: an anchor that names a tab opens that tab.
     if (isProfileTab(group)) return { section: 'profiles', profile: { id, tab: group } }
-    return { section: 'profiles', profile: { id, tab: isProfileScreen(group) || healthPageOfGroup(group) ? 'screens' : 'folders' }, ...(group ? { group } : {}) }
+    return { section: 'profiles', profile: { id, tab: isProfileScreen(group) || healthPageOfGroup(group) ? 'screens' : 'identity' }, ...(group ? { group } : {}) }
   }
   return group ? { ...base, group } : base
 }
@@ -170,7 +182,8 @@ export function issueTarget(target: IssueTarget): SettingsTarget {
   const id = target.id ? { id: target.id } : {}
   switch (target.tab) {
     case 'profiles':
-      return { section: 'profiles', profile: { ...id, tab: target.profileTab ?? 'folders' } }
+      // A profile's own problem (its id or name) is fixed on its own page.
+      return { section: 'profiles', profile: { ...id, tab: target.profileTab ?? 'identity' } }
     case 'modules':
       return { section: 'profiles', profile: { ...id, tab: target.profileTab ?? 'screens' } }
     case 'health':

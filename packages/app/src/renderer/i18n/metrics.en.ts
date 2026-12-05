@@ -90,8 +90,6 @@ export const metricsEn = {
   'metrics.panel.intro': 'Daily numbers read from your metric sources. Today is still counting, so it is partial.',
   'metrics.panel.count.one': '{count} metric',
   'metrics.panel.count.other': '{count} metrics',
-  'metrics.panel.refresh': 'Refresh',
-  'metrics.panel.updated': 'Updated {time}',
   'metrics.panel.loading': 'Reading the metrics…',
   'metrics.panel.loadFailed': 'The metrics could not be read: {message}',
   'metrics.panel.emptyTitle': 'No metrics file',

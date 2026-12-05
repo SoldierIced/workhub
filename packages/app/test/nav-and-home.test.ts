@@ -16,9 +16,9 @@ describe('navigation', () => {
     expect(visibleNavItems({ ...NO_MODULES, flows: true }).map((i) => i.route)).toEqual(['home', 'pullRequests', 'tickets', 'history', 'usage'])
   })
 
-  it('keeps Workhub 1 keys and adds Sessions and Settings', () => {
+  it('keeps Home on ⌘1, Sessions on ⌘0 and Settings on ⌘,; the other keys follow the top bar (topNav.ts)', () => {
     const all = allNavItems({ flows: true, health: true, chatWatcher: true, automations: true, flowMaps: false, planner: false, boards: false })
-    expect(all.map((i) => i.shortcut?.key)).toEqual(['1', '2', '3', '4', '5', '6', '8', undefined, '0', ','])
+    expect(all.map((i) => i.shortcut?.key)).toEqual(['1', undefined, undefined, undefined, undefined, undefined, undefined, undefined, '0', ','])
   })
 
   it('lists Usage and reports last among the screens, with no key (⌘1-⌘9 are taken)', () => {
@@ -26,13 +26,13 @@ describe('navigation', () => {
     expect(all.find((i) => i.route === 'usage')).toEqual({ route: 'usage' })
   })
 
-  it('shows Flow maps on ⌘7, next to Health, only while its module is on', () => {
-    expect(visibleNavItems({ ...NO_MODULES, flowMaps: true, planner: false, boards: false }).map((i) => [i.route, i.shortcut?.key])).toEqual([['home', '1'], ['pullRequests', '2'], ['tickets', '3'], ['history', '6'], ['flowMaps', '7'], ['usage', undefined]])
+  it('shows Flow maps next to Health, only while its module is on', () => {
+    expect(visibleNavItems({ ...NO_MODULES, flowMaps: true, planner: false, boards: false }).map((i) => i.route)).toEqual(['home', 'pullRequests', 'tickets', 'history', 'flowMaps', 'usage'])
     expect(visibleNavItems({ ...NO_MODULES, flowMaps: true, health: true }).map((i) => i.route).slice(-3)).toEqual(['flowMaps', 'health', 'usage'])
   })
 
   it('lists no Live boards screen, even with its module on: boards show in their chat', () => {
-    expect(visibleNavItems({ ...NO_MODULES, planner: true, boards: true }).map((i) => [i.route, i.shortcut?.key]).slice(-2)).toEqual([['plan', '9'], ['usage', undefined]])
+    expect(visibleNavItems({ ...NO_MODULES, planner: true, boards: true }).map((i) => i.route).slice(-2)).toEqual(['plan', 'usage'])
   })
 })
 

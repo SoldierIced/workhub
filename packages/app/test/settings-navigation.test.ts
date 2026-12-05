@@ -15,7 +15,7 @@ describe('Settings sections', () => {
   })
 
   it('opens the place that now holds what each old tab or section held', () => {
-    const old = ['general', 'appearance', 'notifications', 'alerts', 'agents', 'accounts', 'usage', 'connections', 'trackers', 'profiles', 'profile', 'modules', 'tickets', 'health', 'flowMaps', 'plan', 'boards', 'slack', 'aiReview', 'storage', 'import']
+    const old = ['general', 'appearance', 'notifications', 'alerts', 'agents', 'accounts', 'usage', 'connections', 'trackers', 'profiles', 'profile', 'modules', 'pullRequests', 'tickets', 'health', 'flowMaps', 'plan', 'boards', 'slack', 'aiReview', 'storage', 'import']
     expect(Object.fromEntries(old.map((tab) => [tab, settingsTarget(tab)]))).toEqual({
       general: { section: 'general' },
       appearance: { section: 'general', group: 'appearance' },
@@ -27,8 +27,9 @@ describe('Settings sections', () => {
       connections: { section: 'connections' },
       trackers: { section: 'connections', group: 'tickets' },
       profiles: { section: 'profiles' },
-      profile: { section: 'profiles', profile: { tab: 'folders' } },
+      profile: { section: 'profiles', profile: { tab: 'identity' } },
       modules: { section: 'profiles', profile: { tab: 'screens' } },
+      pullRequests: { section: 'profiles', profile: { tab: 'screens' }, group: 'pullRequests' },
       tickets: { section: 'profiles', profile: { tab: 'screens' }, group: 'tickets' },
       health: { section: 'profiles', profile: { tab: 'screens' }, group: 'health' },
       flowMaps: { section: 'profiles', profile: { tab: 'screens' }, group: 'flowMaps' },
@@ -59,14 +60,15 @@ describe('Settings sections', () => {
     expect(LEGACY_TABS.health!.profile!.tab).toBe('screens')
   })
 
-  it('opens a given profile on a given tab', () => {
-    expect(settingsTarget('profiles/acme')).toEqual({ section: 'profiles', profile: { id: 'acme', tab: 'folders' } })
+  it('opens a given profile on a given page, its own page by default', () => {
+    expect(settingsTarget('profiles/acme')).toEqual({ section: 'profiles', profile: { id: 'acme', tab: 'identity' } })
+    expect(settingsTarget('profiles/acme/folders')).toEqual({ section: 'profiles', profile: { id: 'acme', tab: 'folders' } })
     expect(settingsTarget('profiles/acme/agents')).toEqual({ section: 'profiles', profile: { id: 'acme', tab: 'agents' } })
     expect(settingsTarget('profiles/acme#sessions')).toEqual({ section: 'profiles', profile: { id: 'acme', tab: 'sessions' } })
     expect(settingsTarget('profiles/acme/screens#health')).toEqual({ section: 'profiles', profile: { id: 'acme', tab: 'screens' }, group: 'health' })
     // An anchor naming a screen opens the Screens tab on it.
     expect(settingsTarget('profiles/acme#plan')).toEqual({ section: 'profiles', profile: { id: 'acme', tab: 'screens' }, group: 'plan' })
-    expect(settingsTarget('profiles/acme/nonsense')).toEqual({ section: 'profiles', profile: { id: 'acme', tab: 'folders' } })
+    expect(settingsTarget('profiles/acme/nonsense')).toEqual({ section: 'profiles', profile: { id: 'acme', tab: 'identity' } })
     // A path on another section is ignored.
     expect(settingsTarget('general/acme#updates')).toEqual({ section: 'general', group: 'updates' })
   })
@@ -76,7 +78,7 @@ describe('Settings sections', () => {
     expect(issueSection({ tab: 'accounts', id: 'work' })).toBe('agents')
     expect(issueTarget({ tab: 'modules', id: 'acme' })).toEqual({ section: 'profiles', profile: { id: 'acme', tab: 'screens' } })
     expect(issueTarget({ tab: 'modules', id: 'acme', profileTab: 'agents' })).toEqual({ section: 'profiles', profile: { id: 'acme', tab: 'agents' } })
-    expect(issueTarget({ tab: 'profiles', id: 'acme' })).toEqual({ section: 'profiles', profile: { id: 'acme', tab: 'folders' } })
+    expect(issueTarget({ tab: 'profiles', id: 'acme' })).toEqual({ section: 'profiles', profile: { id: 'acme', tab: 'identity' } })
     // An Elasticsearch connection problem opens the Elastic page of Health.
     expect(issueTarget({ tab: 'health', id: 'es-acme' })).toEqual({ section: 'profiles', profile: { tab: 'screens' }, group: 'health-elastic' })
     expect(issueTarget({ tab: 'plan', id: 'cal' })).toEqual({ section: 'profiles', profile: { tab: 'screens' }, group: 'plan' })
@@ -155,6 +157,12 @@ describe('searchSettings', () => {
   })
 
   it('finds rows inside a profile tab, naming the tab and the screen', () => {
+    const color = searchSettings(SETTINGS_INDEX, 'colour', options('en')).find((h) => h.entry.label === 'sidebar.profileColor')
+    expect(color?.entry.tab).toBe('identity')
+    expect(searchSettings(SETTINGS_INDEX, 'eliminar este perfil', options('es'))[0]?.entry).toMatchObject({ section: 'profiles', tab: 'identity' })
+    // The profile's own page has no name of its own in the navigation: its rows sit under Profiles.
+    const deleting = searchSettings(SETTINGS_INDEX, 'delete this', options('en')).find((h) => h.entry.label === 'settingsV2.profiles.deleteTitle')
+    expect(deleting?.breadcrumb).toEqual(['profile', en['settingsV2.nav.profiles']])
     const worktree = searchSettings(SETTINGS_INDEX, 'worktree', options('en'))[0]
     expect(worktree?.entry).toMatchObject({ section: 'profiles', tab: 'folders' })
     expect(worktree?.breadcrumb.slice(0, 3)).toEqual(['profile', en['settingsV2.nav.profiles'], en['settingsV2.tab.folders']])
@@ -212,7 +220,9 @@ describe('profiles in the search', () => {
     const index = [...SETTINGS_INDEX, ...profileEntries([{ id: 'p2', name: 'Second' }])]
     const hits = searchSettings(index, 'second', { t: (key: MessageKey) => translate('en', key), groupLabel: (g: string) => g })
     expect(hits[0]?.entry.profileId).toBe('p2')
-    expect(hits[0]?.entry.tab).toBe('folders')
+    expect(hits[0]?.entry.tab).toBe('identity')
     expect(hits[0]?.label).toBe('Second')
+    // The profile is the place: no page named after it.
+    expect(hits[0]?.breadcrumb).toEqual(['profile', en['settingsV2.nav.profiles']])
   })
 })

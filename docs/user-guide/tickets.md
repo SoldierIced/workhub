@@ -45,7 +45,8 @@ the view is open, at the connection's **Refresh every**.
 
 ## Filters
 
-Next to **Assigned to me** and **Team backlog** (each with its count) is a search by words in the
+Next to the **Assigned to me** / **Team backlog** switch (each with its count; switching never moves
+the search box, and the arrow keys move between the two) is a search by words in the
 key or title. Under them, **Project**, **Status** and, in **Team backlog**, **Assignee** (including
 **Unassigned**) open a menu with how many tickets have each value. Each filter takes several
 values: tick as many as you want (the menu stays open) and the list keeps tickets with any of them;
@@ -59,16 +60,24 @@ profile, also after you quit and reopen Workhub.
 
 ## Using it
 
-- Each row shows the ticket, its status and how many pull requests and sessions mention it.
+- Each row shows the ticket, its status and how many pull requests and sessions mention it. A click
+  anywhere on the row opens the ticket.
+- At rest a row has no buttons. With the pointer or the focus on it, a **⋯** holds **New session
+  about KEY** (starts one with your preferred agent and a prompt about the ticket), **Open in the
+  browser** and **Copy link**; a right click on the row opens the same menu.
 - Open a ticket to read it in Workhub or in its own window. From there you can change the status
   (**Move to…**), **Assign to me**, read the description, subtasks and comments, and **Add
   comment**. The ticket lists its **Pull requests** and **Sessions**, with **Show session**.
-- **Talk with Claude** opens a Claude session about the ticket with a prompt for you to finish.
-  **New session about this ticket** starts one with your preferred agent. **Open session** goes to
-  the latest open session on it. **Open in the browser** and **Copy link** are there too.
+- In the ticket's window, **Talk with Claude** in the bar opens a Claude session about the ticket
+  with a prompt for you to finish. The bar's **⋯** menu holds the rest: **Open the session on this
+  ticket** (the latest open session on it, when there is one), **New session about this ticket**
+  (with your preferred agent), **Copy link**, **Open in the browser**, **Show in Workhub** (brings
+  the main window up on Tickets) and **Refresh**. **Esc** closes the window, unless a comment is
+  half written.
 - Ticket keys in sessions, pull requests and Slack messages show as chips; click **Open ticket** to
   see them without leaving the app.
 - Home shows **Tickets in progress**.
+- The page header shows **Demo data** in demo mode, when the list was last read and **Refresh**.
 
 ## Notifications
 

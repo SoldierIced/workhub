@@ -163,15 +163,19 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
     ["settingsV2.profiles.duplicateHint"],
   ]),
 
-  // A profile › Folders (with the header, on every tab)
-  ...profileRows("folders", undefined, [
+  // A profile › its own page (name, colour, symbol, delete)
+  ...profileRows("identity", undefined, [
     ["settings.name"],
     ["sidebar.profileColor"],
+    ["settingsV2.profiles.deleteTitle", "settingsV2.profiles.deleteHint"],
+  ]),
+  ...profileRows("identity", "profileExtra.symbol", [
+    ["profileExtra.symbol", undefined, "profileExtra.symbolHelp"],
+  ]),
+  // A profile › Folders
+  ...profileRows("folders", undefined, [
     ["settings.folders", "settings.foldersHint", "help.profile.folders"],
     ["settings.defaultFolder", "settings.defaultFolderHint"],
-  ]),
-  ...profileRows("folders", "profileExtra.symbol", [
-    ["profileExtra.symbol", undefined, "profileExtra.symbolHelp"],
   ]),
   ...profileRows("folders", "profileExtra.folderFlags", [
     ["profileExtra.onlyGitRepos", undefined, "profileExtra.folderFlagsHelp"],
@@ -550,7 +554,8 @@ export function entryBreadcrumb(
 ): string[] | null {
   const meta = SETTINGS_SECTIONS.find((s) => s.id === entry.section);
   if (!meta) return null;
-  const tab = entry.tab
+  // A profile's own page is the profile itself (titled by its name): no page under it to name.
+  const tab = entry.tab && !entry.profileId && entry.tab !== "identity"
     ? PROFILE_TABS.find((x) => x.id === entry.tab)
     : undefined;
   const screen = entry.screen ? PROFILE_SCREEN_LABEL[entry.screen] : undefined;
@@ -630,14 +635,36 @@ export const hitKey = (entry: SettingsIndexEntry) =>
     entry.label,
   ].join("\u0000");
 
-/** One entry per profile, so a profile is found by its name and opens on its first tab. */
+/** One entry per profile, so a profile is found by its name and opens on its own page. */
 export const profileEntries = (
   profiles: readonly { id: string; name: string }[],
 ): SettingsIndexEntry[] =>
   profiles.map((p) => ({
     section: "profiles",
-    tab: "folders",
+    tab: "identity",
     profileId: p.id,
     label: "settingsV2.nav.profiles",
     text: p.name || p.id,
   }));
+
+/**
+ * A row's place as plain text, to open it from another window (`settings.open(section, row)`):
+ * section, tab, screen, Health page, profile and label, joined by `~`. Main checks its characters.
+ */
+export const settingRowId = (entry: SettingsIndexEntry): string =>
+  [
+    entry.section,
+    entry.tab ?? "",
+    entry.screen ?? "",
+    entry.healthPage ?? "",
+    entry.profileId ?? "",
+    entry.label,
+  ].join("~");
+
+/** The row a `settingRowId` names, among the static index and the profiles' own entries; undefined when it is gone. */
+export function findSettingRow(
+  id: string,
+  index: readonly SettingsIndexEntry[],
+): SettingsIndexEntry | undefined {
+  return index.find((entry) => settingRowId(entry) === id);
+}

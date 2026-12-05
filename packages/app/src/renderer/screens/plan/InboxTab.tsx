@@ -1,112 +1,29 @@
-import { ChevronRight, ExternalLink, Inbox, Plus, Search, X } from 'lucide-react'
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { availableInboxActions, filterInbox, inboxSettings, INBOX_KINDS, plannerSettings, trackedState, type CriticalityLevel, type InboxAction, type InboxItem, type InboxKind, type Person, type TrackedTicket } from '@workhub/core'
-import { Badge, Button, IconButton, Input, Select, Spinner } from '../../components/atoms'
+import { ChevronRight, Inbox, Plus } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { availableInboxActions, groupInbox, inboxSettings, plannerSettings, type CriticalityLevel, type InboxAction, type InboxItem } from '@workhub/core'
+import { Button, Input, Select, Spinner } from '../../components/atoms'
 import { ConfirmDeleteDialog, Dialog, EmptyState, Field, useToast } from '../../components/molecules'
 import { useI18n } from '../../i18n/I18nProvider'
 import { isEditable } from '../../lib/composer-focus'
 import { errorText } from '../../lib/errorText'
-import { BULK_CLEAR, BULK_KEEP, bulkChangeCount, createsTicket, bulkFormToPatch, EMPTY_BULK_FORM, EMPTY_ITEM_FORM, inboxActionLabel, INBOX_DECISION_KEYS, INBOX_KIND_LABEL, INBOX_SOURCE_LABEL, INBOX_STATUS_LABEL, PIECE_STATE_LABEL, PIECE_STATE_TONE, plainPreview, selectedShown, stepSelection, triageSelection, type BulkForm, type InboxItemForm } from '../../lib/planner'
+import { BULK_CLEAR, BULK_KEEP, bulkChangeCount, createsTicket, bulkFormToPatch, EMPTY_BULK_FORM, EMPTY_ITEM_FORM, INBOX_DECISION_KEYS, selectedShown, stepSelection, tasksInProgress, triageSelection, type BulkForm, type InboxItemForm } from '../../lib/planner'
 import { useNow } from '../../lib/usage'
 import { AddItemDialog } from './AddItemDialog'
 import { DecisionBar, TriageDetail, TriageRow } from './InboxTriage'
+import { applyFilters, NO_FILTERS, PlanFilters, PlanToolbar, type InboxFilters } from './PlanToolbar'
 import { requestPlanTab, usePlanner } from '../../plannerStore'
 import type { PlanTabContext } from './planTabs'
 
-export type InboxFilters = { kind: InboxKind | 'all'; area: string; text: string }
-export const NO_FILTERS: InboxFilters = { kind: 'all', area: 'all', text: '' }
-const hasFilters = (f: InboxFilters) => f.kind !== 'all' || f.area !== 'all' || f.text !== ''
-
-/** The items that pass the filters (kind, area and words in the title or detail). */
-export function applyFilters(items: readonly InboxItem[], f: InboxFilters): InboxItem[] {
-  return filterInbox(items, { ...f, status: 'all' })
-}
-
+export { applyFilters, NO_FILTERS, type InboxFilters } from './PlanToolbar'
 export { PeoplePicker } from './PeoplePicker'
-
-/** One inbox item with its facts and the actions it offers. */
-export function InboxRow({ item, people, selected, onSelect, busy, canCreate, onAction, profileId, onOpen, ticketState, milestones }: { item: InboxItem; people: Person[]; selected?: boolean; onSelect?: (on: boolean) => void; busy: boolean; canCreate: boolean; onAction?: (action: InboxAction) => void; profileId: string; onOpen?: () => void; ticketState?: TrackedTicket; milestones?: ReactNode }) {
-  const { t, tn, formatDate } = useI18n()
-  const names = (item.people ?? []).map((id) => people.find((p) => p.id === id)?.name).filter(Boolean)
-  const due = item.due ? formatDate(new Date(`${item.due}T00:00:00`), { day: 'numeric', month: 'short' }) : null
-  const ticketUrl = item.ticket?.url ?? ticketState?.url
-  return (
-    <li className="flex flex-col gap-1 border-b border-border px-4 py-2.5 last:border-b-0" data-testid="inbox-item">
-      {/* Header: selection, kind and title on the left, the actions on the right (they wrap under the title when the row is narrow). */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        {onSelect && <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={selected ?? false} onChange={(e) => onSelect(e.target.checked)} aria-label={t('planner.inbox.select', { title: item.title })} />}
-        <p className="flex min-w-0 flex-1 basis-64 flex-wrap items-center gap-2">
-          <Badge tone={item.kind === 'bug' ? 'danger' : item.kind === 'decision' ? 'info' : 'neutral'}>{t(INBOX_KIND_LABEL[item.kind])}</Badge>
-          {onOpen ? (
-            <button type="button" className="min-w-0 break-words rounded-sm text-left font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40" title={t('planner.detail.open')} onClick={onOpen}>
-              {item.title}
-            </button>
-          ) : (
-            <span className="min-w-0 break-words font-semibold">{item.title}</span>
-          )}
-        </p>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
-          {item.link && <Button size="sm" variant="ghost" icon={<ExternalLink className="size-3.5" aria-hidden />} aria-label={t('planner.inbox.openLink')} title={t('planner.inbox.openLink')} onClick={() => window.hub.openExternal(item.link!, profileId)} />}
-          {item.ticket && (
-            <Button size="sm" variant="ghost" onClick={() => ticketUrl && window.hub.openExternal(ticketUrl, profileId)} disabled={!ticketUrl}>
-              {item.ticket.key}
-            </Button>
-          )}
-          {item.ticket && (item.status === 'local' || item.status === 'ticket') && (
-            <Badge tone={PIECE_STATE_TONE[trackedState(ticketState)]} title={ticketState?.status}>
-              {ticketState?.status && trackedState(ticketState) !== 'unknown' ? ticketState.status : t(PIECE_STATE_LABEL[trackedState(ticketState)])}
-            </Badge>
-          )}
-          {onAction &&
-            availableInboxActions(item).map((action) => {
-              const needsTracker = action === 'approve' && item.kind !== 'decision'
-              if (action === 'discard') return <Button key={action} size="sm" variant="ghost" icon={<X className="size-3.5" aria-hidden />} aria-label={t('planner.inbox.action.discard')} title={t('planner.inbox.action.discard')} disabled={busy} onClick={() => onAction(action)} />
-              return (
-                <Button key={action} size="sm" variant={action === 'approve' ? 'primary' : action === 'keep' ? 'secondary' : 'ghost'} disabled={busy || (needsTracker && !canCreate)} title={needsTracker && !canCreate ? t('planner.inbox.noCreate') : undefined} onClick={() => onAction(action)}>
-                  {busy && action === 'approve' ? <Spinner /> : t(inboxActionLabel(action, item.kind))}
-                </Button>
-              )
-            })}
-        </div>
-      </div>
-      {/* The body takes the whole width of the card. */}
-      {item.detail && <p className="line-clamp-3 whitespace-pre-wrap text-sm text-muted">{plainPreview(item.detail)}</p>}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-subtle">
-        {milestones}
-        <span>{item.source.label ? `${t(INBOX_SOURCE_LABEL[item.source.type])}: ${item.source.label}` : t(INBOX_SOURCE_LABEL[item.source.type])}</span>
-        {item.area && <span>{item.area}</span>}
-        {item.criticality && <span className="font-medium text-text">{item.criticality}</span>}
-        {due && <span>{t('planner.inbox.due', { date: due })}</span>}
-        {names.length > 0 && <span>{names.join(', ')}</span>}
-        {(item.links?.length ?? 0) > 0 && <span>{tn('planner.links.count', item.links!.length)}</span>}
-        {item.status !== 'pending' && item.status !== 'local' && item.status !== 'ticket' && <span>{t(INBOX_STATUS_LABEL[item.status])}</span>}
-      </div>
-    </li>
-  )
-}
-
-/** Kind, area and text filters of the Inbox and Tasks tabs. */
-export function InboxFilterBar({ filters, onChange, areas }: { filters: InboxFilters; onChange: (f: InboxFilters) => void; areas: string[] }) {
-  const { t } = useI18n()
-  return (
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('planner.inbox.filters')}>
-      <div className="w-40 shrink-0"><Select value={filters.kind} aria-label={t('planner.inbox.kind')} onChange={(v) => onChange({ ...filters, kind: v as InboxFilters['kind'] })} options={[{ value: 'all', label: t('planner.inbox.allKinds') }, ...INBOX_KINDS.map((k) => ({ value: k, label: t(INBOX_KIND_LABEL[k]) }))]} /></div>
-      <div className="w-40 shrink-0"><Select value={filters.area} aria-label={t('planner.inbox.area')} onChange={(v) => onChange({ ...filters, area: v })} options={[{ value: 'all', label: t('planner.inbox.allAreas') }, ...areas.map((a) => ({ value: a, label: a }))]} /></div>
-      <Input value={filters.text} onChange={(e) => onChange({ ...filters, text: e.target.value })} placeholder={t('planner.inbox.search')} aria-label={t('planner.inbox.search')} className="w-56" />
-      {hasFilters(filters) && (
-        <Button size="sm" variant="ghost" icon={<X className="size-3.5" aria-hidden />} onClick={() => onChange(NO_FILTERS)}>
-          {t('planner.inbox.clearFilters')}
-        </Button>
-      )}
-    </div>
-  )
-}
 
 /**
  * Area, criticality or due date for the selected items at once. `selected` holds only rows still on
- * screen (see `selectedShown`); the form starts over whenever the selection empties.
+ * screen (see `selectedShown`); the form starts over whenever the selection empties. With
+ * `selecting` (the Tasks tab's "Select" is on) the bar shows before anything is ticked, so ticking
+ * the first row moves nothing under the pointer.
  */
-export function BulkBar({ profileId, items, selected, onDone, areas, criticalities }: { profileId: string; items: readonly InboxItem[]; selected: string[]; onDone: () => void; areas: string[]; criticalities: readonly CriticalityLevel[] }) {
+export function BulkBar({ profileId, items, selected, onDone, areas, criticalities, selecting = false }: { profileId: string; items: readonly InboxItem[]; selected: string[]; onDone: () => void; areas: string[]; criticalities: readonly CriticalityLevel[]; selecting?: boolean }) {
   const { t, tn } = useI18n()
   const toast = useToast()
   const [bulk, setBulk] = useState<BulkForm>(EMPTY_BULK_FORM)
@@ -127,27 +44,28 @@ export function BulkBar({ profileId, items, selected, onDone, areas, criticaliti
     if (!r.ok) return toast(r.error, 'danger')
     done()
   }
-  if (selected.length === 0) return null
+  if (none && !selecting) return null
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-accent/40 bg-accent-soft px-3 py-2.5" role="group" aria-labelledby={titleId} data-testid="inbox-bulk">
       <div className="flex flex-wrap items-center gap-2">
         <h2 id={titleId} className="text-sm font-semibold">
-          {tn('planner.inbox.bulkTitle', selected.length)}
+          {none ? t('planner.select.none') : tn('planner.inbox.bulkTitle', selected.length)}
         </h2>
         <p className="flex-1 text-xs text-muted">{t('planner.inbox.bulkHint')}</p>
-        <Button size="sm" variant="ghost" onClick={done}>
+        <Button size="sm" variant="ghost" disabled={none} onClick={done}>
           {t('planner.inbox.clearSelection')}
         </Button>
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <Field label={t('planner.inbox.area')} className="w-44 shrink-0">
-          <Select value={bulk.area} onChange={(v) => setBulk((b) => ({ ...b, area: v }))} options={[{ value: BULK_KEEP, label: t('planner.inbox.bulkKeep') }, { value: BULK_CLEAR, label: t('planner.inbox.bulkClearArea') }, ...areas.map((a) => ({ value: a, label: a }))]} />
+          <Select disabled={none} value={bulk.area} onChange={(v) => setBulk((b) => ({ ...b, area: v }))} options={[{ value: BULK_KEEP, label: t('planner.inbox.bulkKeep') }, { value: BULK_CLEAR, label: t('planner.inbox.bulkClearArea') }, ...areas.map((a) => ({ value: a, label: a }))]} />
         </Field>
         <Field label={t('planner.inbox.criticality')} className="w-44 shrink-0">
-          <Select value={bulk.criticality} onChange={(v) => setBulk((b) => ({ ...b, criticality: v }))} options={[{ value: BULK_KEEP, label: t('planner.inbox.bulkKeep') }, { value: BULK_CLEAR, label: t('planner.inbox.bulkClearCriticality') }, ...criticalities.map((c) => ({ value: c.name, label: c.name }))]} />
+          <Select disabled={none} value={bulk.criticality} onChange={(v) => setBulk((b) => ({ ...b, criticality: v }))} options={[{ value: BULK_KEEP, label: t('planner.inbox.bulkKeep') }, { value: BULK_CLEAR, label: t('planner.inbox.bulkClearCriticality') }, ...criticalities.map((c) => ({ value: c.name, label: c.name }))]} />
         </Field>
         <Field label={t('planner.inbox.dueLabel')} className="w-44 shrink-0">
           <Select
+            disabled={none}
             value={bulk.due === 'keep' ? '' : bulk.due}
             onChange={(v) => setBulk((b) => ({ ...b, due: v === 'set' || v === 'clear' ? v : 'keep' }))}
             options={[
@@ -277,7 +195,8 @@ export function InboxTab({ profile, openSettings, openItem }: PlanTabContext) {
     rows.current.get(currentShown)?.scrollIntoView?.({ block: 'nearest' })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentShown])
-  const working = items.filter((i) => i.status === 'local' || i.status === 'ticket').length
+  // The same tasks the Tasks tab counts in its toolbar (decisions are not tasks in progress).
+  const working = tasksInProgress(groupInbox(items, view?.today ?? '', settings.criticalities)).length
   const canCreate = view?.tracker.create ?? false
   const areas = [...new Set([...settings.areas, ...items.map((i) => i.area).filter((a): a is string => Boolean(a))])]
   const decide = (item: InboxItem, action: InboxAction) => {
@@ -317,31 +236,18 @@ export function InboxTab({ profile, openSettings, openItem }: PlanTabContext) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-md font-semibold">{t('planner.inbox.pending')}</h2>
-        <p className="mr-auto text-sm text-subtle">
-          <span className="tabular-nums">{pending.length}</span> · {t('planner.triage.hint')}
-        </p>
-        {pending.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('planner.inbox.filters')}>
-            <div className="relative w-48">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-subtle" aria-hidden />
-              <Input value={filters.text} onChange={(e) => setFilters({ ...filters, text: e.target.value })} placeholder={t('planner.inbox.search')} aria-label={t('planner.inbox.search')} className="pl-8" />
-            </div>
-            <div className="w-36 shrink-0"><Select value={filters.kind} aria-label={t('planner.inbox.kind')} onChange={(v) => setFilters({ ...filters, kind: v as InboxFilters['kind'] })} options={[{ value: 'all', label: t('planner.inbox.allKinds') }, ...INBOX_KINDS.map((k) => ({ value: k, label: t(INBOX_KIND_LABEL[k]) }))]} /></div>
-            <div className="w-36 shrink-0"><Select value={filters.area} aria-label={t('planner.inbox.area')} onChange={(v) => setFilters({ ...filters, area: v })} options={[{ value: 'all', label: t('planner.inbox.allAreas') }, ...areas.map((a) => ({ value: a, label: a }))]} /></div>
-            {hasFilters(filters) && <IconButton label={t('planner.inbox.clearFilters')} icon={<X className="size-3.5" aria-hidden />} onClick={() => setFilters(NO_FILTERS)} />}
-          </div>
-        )}
+      <PlanToolbar title={t('planner.inbox.pending')} count={pending.length} hint={t('planner.triage.hint')}>
+        {pending.length > 0 && <PlanFilters filters={filters} onChange={setFilters} areas={areas} />}
         {!canCreate && view?.tracker.error && (
           <Button variant="ghost" onClick={() => openSettings('plan')}>
             {t('planner.inbox.setupTracker')}
           </Button>
         )}
-        <Button variant="primary" icon={<Plus className="size-3.5" aria-hidden />} onClick={() => setAdding(EMPTY_ITEM_FORM)}>
+        {/* Secondary: the decision bar holds the screen's one filled button. */}
+        <Button icon={<Plus className="size-3.5" aria-hidden />} onClick={() => setAdding(EMPTY_ITEM_FORM)}>
           {t('planner.inbox.add')}
         </Button>
-      </div>
+      </PlanToolbar>
 
       <BulkBar profileId={profile.id} items={items} selected={picked} onDone={() => setSelected([])} areas={areas} criticalities={settings.criticalities} />
 

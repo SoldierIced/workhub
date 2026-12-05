@@ -19,16 +19,15 @@ const base: HistoryToolbarProps = {
   accounts: [{ id: 'a', name: 'Main' }],
   automations: false,
   hideAutomations: false,
-  onHideAutomations: noop,
-  loading: false,
-  onRefresh: noop
+  onHideAutomations: noop
 }
 const toolbar = (props: Partial<HistoryToolbarProps> = {}) => renderToStaticMarkup(createElement(TooltipProvider, null, createElement(HistoryToolbar, { ...base, ...props })))
 const searchBox = (html: string) => /<div class="([^"]*)" data-testid="history-search-box">/.exec(html)?.[1] ?? ''
 
 describe('the History search box and its filters', () => {
-  it('shares its line with Refresh while there is nothing to filter by', () => {
+  it('takes the whole line while there is nothing to filter by; Refresh lives in the page header', () => {
     const html = toolbar()
+    expect(html).not.toContain('Reload')
     expect(searchBox(html)).toContain('flex-1')
     expect(searchBox(html)).not.toContain('basis-full')
     expect(html).not.toContain('history-hide-automations')

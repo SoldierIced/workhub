@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { findMatches, itemSearchText, stepMatch } from '../src/renderer/lib/chatFind'
-import { chatItemElement, onFindRequest, requestFind, revealItem, setRevealItem } from '../src/renderer/lib/chatReveal'
+import { findMatches, itemSearchText, stepMatch, targetMatch } from '../src/renderer/lib/chatFind'
+import { chatItemElement, onFindRequest, requestFind, revealItem, setRevealItem, takeFindRequest } from '../src/renderer/lib/chatReveal'
 import type { ChatItem } from '../src/renderer/store'
 
 const items: ChatItem[] = [
@@ -65,10 +65,48 @@ describe('reveal item hook', () => {
 
   it('tells the listening chat which session asked for find', () => {
     const asked: string[] = []
-    const off = onFindRequest((id) => asked.push(id))
+    const off = onFindRequest((id) => void asked.push(id))
     requestFind('s1')
     off()
     requestFind('s2')
     expect(asked).toEqual(['s1'])
+  })
+})
+
+describe('a find request that names its match (a message picked in the command palette)', () => {
+  const matches = findMatches(items, 'login')
+
+  it('makes that item\'s match current, at its occurrence', () => {
+    expect(matches[targetMatch(items, matches, { itemId: 3 })]).toEqual({ itemId: 3, occurrence: 0 })
+    expect(matches[targetMatch(items, matches, { itemId: 3, occurrence: 2 })]).toEqual({ itemId: 3, occurrence: 2 })
+    // Past its last occurrence: the last one.
+    expect(matches[targetMatch(items, matches, { itemId: 3, occurrence: 9 })]).toEqual({ itemId: 3, occurrence: 2 })
+  })
+
+  it('finds the item by its text when its id is gone (a reopened session replays under new ids)', () => {
+    const replay: ChatItem[] = items.map((i) => ({ ...i, id: i.id + 100 }) as ChatItem)
+    const again = findMatches(replay, 'login')
+    expect(again[targetMatch(replay, again, { itemId: 3, itemText: 'The login form calls LOGIN twice; login again.' })]).toEqual({ itemId: 103, occurrence: 0 })
+  })
+
+  it('is -1 while the item is not there (the replay may still be arriving)', () => {
+    expect(targetMatch(items, matches, { itemId: 42, itemText: 'not in this chat' })).toBe(-1)
+    expect(targetMatch(items, [], { itemId: 3 })).toBe(-1)
+  })
+
+  it('waits for the session\'s chat when no chat on screen takes it, by id or by identity, once', () => {
+    requestFind('s1', { query: 'login' }, 'claude:abc')
+    expect(takeFindRequest('s2', 'claude:other')).toBeNull()
+    expect(takeFindRequest('s9', 'claude:abc')?.search).toEqual({ query: 'login' })
+    expect(takeFindRequest('s9', 'claude:abc')).toBeNull()
+    requestFind('s1')
+    expect(takeFindRequest('s1', undefined)?.search).toBeUndefined()
+  })
+
+  it('goes straight to the chat on screen, which then has nothing waiting', () => {
+    const off = onFindRequest((id, search) => id === 's1' && search?.query === 'login')
+    requestFind('s1', { query: 'login' })
+    off()
+    expect(takeFindRequest('s1', undefined)).toBeNull()
   })
 })

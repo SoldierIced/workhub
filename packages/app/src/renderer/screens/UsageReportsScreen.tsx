@@ -1,9 +1,9 @@
 import { ChartColumn, CircleAlert, Download } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { appOptions, BACKGROUND_AGENT, monthBounds, type Profile, type ProjectBudgets } from '@workhub/core'
-import type { ReportFilterValues, ReportFilters, ReportSession, SpendPoint, SpendTotals, UsageCsvExport, UsageCsvResult, WeeklyReport } from '@shared/analytics-api'
+import type { ReportFilterValues, ReportFilters, ReportSession, SpendPoint, SpendTotals, UsageCsvExport, UsageCsvResult } from '@shared/analytics-api'
 import { Button, Spinner } from '../components/atoms'
-import { Card, CardBody, CardHeader, EmptyState, HelpTip, RefreshButton, StatTile } from '../components/molecules'
+import { Card, CardBody, CardHeader, EmptyState, PageFrame, PageHeader, RefreshButton, StatTile, Tabs } from '../components/molecules'
 import { ShareBars, type ShareRow } from '../components/molecules/ShareBars'
 import { ChartLegend, seriesColor, StackedBarChart, type ChartSeries } from '../components/molecules/StackedBarChart'
 import { refreshConfig, useConfig } from '../configStore'
@@ -11,6 +11,7 @@ import { useI18n } from '../i18n/I18nProvider'
 import type { MessageKey } from '../i18n/translate'
 import { cn } from '../lib/cn'
 import { errorText } from '../lib/errorText'
+import { setPrefs, usePrefs, type UsageTab } from '../lib/prefs'
 import { folderName, formatTokens } from '../lib/home'
 import {
   bucketFor,
@@ -40,6 +41,7 @@ import {
   stackBuckets,
   startOfDay,
   startOfWeek,
+  stepWeek,
   type GroupBy,
   type Names,
   type ReportState,
@@ -47,7 +49,11 @@ import {
 } from '../lib/usageReports'
 import { clampPage, PAGE_SIZE } from '../components/molecules/Pager'
 import { ProjectBudgetsCard } from './usage/ProjectBudgetsCard'
-import { ReportFiltersBar, ReportSessions, ReportTable, WeeklySummaryView } from './usage/ReportParts'
+import { TokenSpendCard } from '../components/organisms/TokenSpendCard'
+import { useFolderSpend } from '../lib/folder-spend'
+import { useApiSpend } from '../lib/usage'
+import { ReportFiltersBar, ReportSessions, ReportTable } from './usage/ReportParts'
+import { useWeekData, WeekView } from './usage/WeekTab'
 
 /** What the screen read for the current filters. */
 export interface ReportData {
@@ -81,10 +87,22 @@ function useNames(): Names {
 
 /**
  * Usage and reports: tokens, cost and agent time over a period, grouped and filtered, as stacked
- * bars per day (or week), each group's share, a sortable totals table, the sessions behind them
- * and a weekly summary to copy. Filters persist in localStorage.
+ * bars per day (or week), each group's share, a sortable totals table and the sessions behind them;
+ * and, on a tab of its own, one week with a summary to copy. Filters persist in localStorage, the
+ * tab in the preferences.
  */
-export function UsageReportsScreen({ profileId: activeProfileId = null, profiles = [], onShowInHistory }: { profileId?: string | null; profiles?: Profile[]; onShowInHistory: (sessionId: string) => void }) {
+export function UsageReportsScreen({
+  profileId: activeProfileId = null,
+  profiles = [],
+  onShowInHistory,
+  onOpenSettings
+}: {
+  profileId?: string | null
+  profiles?: Profile[]
+  onShowInHistory: (sessionId: string) => void
+  /** Opens Settings on the profiles (the token spend card's "no folders" note). */
+  onOpenSettings: () => void
+}) {
   // As History: the active profile's work unless "All profiles" is picked (with a single profile, everything).
   const [state, setState] = useState<ReportState>(() => withProfile(loadReportState(), profiles.length > 1 ? activeProfileId : null))
   const switching = useRef(false)
@@ -217,34 +235,12 @@ export function UsageReportsScreen({ profileId: activeProfileId = null, profiles
     }
   }
 
-  // The weekly summary has its own week (this week by default) and follows only the profile filter.
+  // The Week tab has its own week (this week by default) and follows only the profile filter; it
+  // is read once the tab is shown.
+  const tab = usePrefs().usageTab
   const thisWeek = startOfWeek(now)
   const [weekStart, setWeekStart] = useState(() => startOfWeek(Date.now()))
-  const [week, setWeek] = useState<WeeklyReport | null>(null)
-  const [weekLoading, setWeekLoading] = useState(false)
-  const [weekError, setWeekError] = useState('')
-  useEffect(() => {
-    let alive = true
-    setWeek(null)
-    setWeekError('')
-    setWeekLoading(true)
-    window.hub.analytics
-      .weekly({ weekStart, ...(profileId ? { profileId } : {}) })
-      .then(
-        (w) => alive && setWeek(w),
-        (e) => alive && setWeekError(errorText(e))
-      )
-      .finally(() => alive && setWeekLoading(false))
-    return () => {
-      alive = false
-    }
-  }, [weekStart, profileId, thisWeek, reloads])
-  const onWeek = (delta: number) => {
-    if (delta === 0) return setWeekStart(thisWeek)
-    const d = new Date(weekStart)
-    d.setDate(d.getDate() + 7 * delta)
-    setWeekStart(Math.min(thisWeek, startOfWeek(d.getTime() + 3_600_000)))
-  }
+  const weekData = useWeekData({ weekStart, profileId: profileId ?? null, thisWeek, reloads, enabled: tab === 'week' })
 
   // Budgets count the calendar month whatever period the report shows; read again with Refresh.
   const snap = useConfig()
@@ -261,6 +257,9 @@ export function UsageReportsScreen({ profileId: activeProfileId = null, profiles
       alive = false
     }
   }, [month.key, reloads])
+  // The active profile's folders over the last days (Home showed it before the refresh).
+  const folderSpend = useFolderSpend(activeProfileId)
+  const apiSpend = useApiSpend()
   const saveBudgets = async (next: ProjectBudgets) => {
     const r = await window.hub.config.saveOptions({ projectBudgets: next })
     if (r.ok) await refreshConfig()
@@ -284,17 +283,23 @@ export function UsageReportsScreen({ profileId: activeProfileId = null, profiles
       sessionsLoading={sessionsLoading}
       onOpenSession={(s) => onShowInHistory(s.id)}
       onTagsChanged={refresh}
+      folderSpend={<TokenSpendCard spend={folderSpend} apiSpend={apiSpend} onOpenSettings={onOpenSettings} />}
       budgets={<ProjectBudgetsCard budgets={budgets} month={monthSpend} projects={values?.projects ?? []} now={now} disabled={!snap || !!snap.loadError} onSave={saveBudgets} />}
-      weekly={
-        <WeeklySummaryView
-          week={week}
-          loading={weekLoading}
-          error={weekError}
+      tab={tab}
+      onTab={(usageTab) => setPrefs({ usageTab })}
+      weekLoading={weekData.loading}
+      week={
+        <WeekView
+          {...weekData}
           onRetry={() => setReloads((n) => n + 1)}
           weekStart={weekStart}
           isCurrent={weekStart >= thisWeek}
-          onWeek={onWeek}
+          onWeek={(delta) => setWeekStart((start) => stepWeek(start, delta, thisWeek))}
           scope={profileId ? (profiles.find((p) => p.id === profileId)?.name ?? names.profiles?.get(profileId) ?? profileId) : t('reports.all.profileId')}
+          onOpenSession={(s) => onShowInHistory(s.id)}
+          onTagsChanged={refresh}
+          names={names}
+          reportSeries={state.groupBy === 'project' && data ? chartSeries(data.totals, 'tokens') : null}
         />
       }
     />
@@ -330,12 +335,19 @@ export interface UsageReportsViewProps {
   effective?: { since: number; until: number } | null
   /** The monthly project budgets card (its own data). */
   budgets?: React.ReactNode
-  /** The weekly summary card (its own data). */
-  weekly?: React.ReactNode
+  /** The active profile's token spend by folder over the last days (its own data, whatever the period). */
+  folderSpend?: React.ReactNode
+  /** The tab shown: the report or the week. */
+  tab?: UsageTab
+  onTab?: (tab: UsageTab) => void
+  /** The Week tab's content (its own data). */
+  week?: React.ReactNode
+  /** The week is being read: on the Week tab, Refresh spins for it as well. */
+  weekLoading?: boolean
 }
 
 /** The screen without its data loading: what the tests render. */
-export function UsageReportsView({ state, onChange, range, data, values, loading, error, names, onRefresh, onExportCsv, onSessionsPage, sessionsLoading = false, onOpenSession, onTagsChanged, effective, budgets, weekly }: UsageReportsViewProps) {
+export function UsageReportsView({ state, onChange, range, data, values, loading, error, names, onRefresh, onExportCsv, onSessionsPage, sessionsLoading = false, onOpenSession, onTagsChanged, effective, budgets, folderSpend, tab = 'report', onTab, week, weekLoading = false }: UsageReportsViewProps) {
   const { t, tn, locale, formatDate, formatNumber } = useI18n()
   // The totals table's sort and page: back to the first page with a new sort, grouping or filters.
   const [table, setTable] = useState<TableView>(INITIAL_TABLE)
@@ -416,167 +428,172 @@ export function UsageReportsView({ state, onChange, range, data, values, loading
   const filtered = Object.keys(state.filters).length > 0
   const empty = data !== null && overall === null
 
-  return (
-    <div className="@container">
-      <div className="flex max-w-[1240px] flex-col gap-4 px-6 pt-5 pb-6" data-testid="usage-reports">
-        <header className="flex items-start gap-2">
-          <div className="min-w-0 flex-1">
-            <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-              {t('nav.usage')}
-              <HelpTip text={t('reports.help')} label={t('nav.usage')} />
-            </h1>
-          </div>
-          <RefreshButton size="md" iconClassName="size-4" label={t('reports.refresh')} loading={loading} onRefresh={onRefresh} />
-        </header>
+  const report = (
+    <div className="flex flex-col gap-4" data-testid="usage-report">
+      <ReportFiltersBar state={state} values={values} names={names} onChange={onChange} effective={effective} overall={data?.overall ?? null} />
 
-        <ReportFiltersBar state={state} values={values} names={names} onChange={onChange} effective={effective} overall={data?.overall ?? null} />
+      {budgets}
 
-        {budgets}
+      {error && data !== null && (
+        <p role="alert" className="flex items-center gap-2 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+          <CircleAlert className="size-4 shrink-0" aria-hidden />
+          {error}
+        </p>
+      )}
 
-        {error && data !== null && (
-          <p role="alert" className="flex items-center gap-2 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            <CircleAlert className="size-4 shrink-0" aria-hidden />
-            {error}
-          </p>
-        )}
-
-        {data === null && error ? (
-          <Card data-testid="report-error">
-            <EmptyState
-              icon={<CircleAlert className="size-6" aria-hidden />}
-              title={t('reports.error.title')}
-              description={error}
-              action={
-                <Button size="sm" variant="secondary" onClick={() => void onRefresh()} disabled={loading}>
-                  {t('reports.retry')}
-                </Button>
-              }
-              className="py-12"
-            />
+      {data === null && error ? (
+        <Card data-testid="report-error">
+          <EmptyState
+            icon={<CircleAlert className="size-6" aria-hidden />}
+            title={t('reports.error.title')}
+            description={error}
+            action={
+              <Button size="sm" variant="secondary" onClick={() => void onRefresh()} disabled={loading}>
+                {t('reports.retry')}
+              </Button>
+            }
+            className="py-12"
+          />
+        </Card>
+      ) : data === null ? (
+        <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted" data-testid="report-loading">
+          <Spinner className="size-4" />
+          {t('reports.loading')}
+        </div>
+      ) : empty ? (
+        <>
+          <Card>
+            <EmptyState icon={<ChartColumn className="size-6" aria-hidden />} title={filtered ? t('reports.empty.filtered') : t('reports.empty.title')} description={t('reports.empty.description')} className="py-12" />
           </Card>
-        ) : data === null ? (
-          <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted" data-testid="report-loading">
-            <Spinner className="size-4" />
-            {t('reports.loading')}
+        </>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 @min-[760px]:grid-cols-4" data-testid="report-tiles">
+            <StatTile
+              label={t('reports.tile.tokens')}
+              value={formatTokens(freshTokens(overall!), locale)}
+              caption={t('reports.tile.tokensCaption', {
+                input: formatTokens(overall!.tokensIn, locale),
+                output: formatTokens(overall!.tokensOut, locale),
+                writes: formatTokens(overall!.cacheWrite, locale),
+                reads: formatTokens(overall!.cacheRead, locale)
+              })}
+            />
+            <StatTile label={t('reports.tile.usd')} value={formatUsd(overall!.usd, locale)} caption={t('reports.tile.usdCaption')} />
+            <StatTile label={t('reports.tile.active')} value={formatActive(overall!.activeMs)} caption={t('reports.tile.activeCaption')} />
+            <StatTile label={t('reports.tile.sessions')} value={formatNumber(overall!.sessions)} caption={tn('reports.tile.sessionsCaption', overall!.turns)} />
           </div>
-        ) : empty ? (
-          <>
-            <Card>
-              <EmptyState icon={<ChartColumn className="size-6" aria-hidden />} title={filtered ? t('reports.empty.filtered') : t('reports.empty.title')} description={t('reports.empty.description')} className="py-12" />
-            </Card>
-            {weekly}
-          </>
-        ) : (
-          <>
-            <div className="grid grid-cols-2 gap-3 @min-[760px]:grid-cols-4" data-testid="report-tiles">
-              <StatTile
-                label={t('reports.tile.tokens')}
-                value={formatTokens(freshTokens(overall!), locale)}
-                caption={t('reports.tile.tokensCaption', {
-                  input: formatTokens(overall!.tokensIn, locale),
-                  output: formatTokens(overall!.tokensOut, locale),
-                  writes: formatTokens(overall!.cacheWrite, locale),
-                  reads: formatTokens(overall!.cacheRead, locale)
-                })}
-              />
-              <StatTile label={t('reports.tile.usd')} value={formatUsd(overall!.usd, locale)} caption={t('reports.tile.usdCaption')} />
-              <StatTile label={t('reports.tile.active')} value={formatActive(overall!.activeMs)} caption={t('reports.tile.activeCaption')} />
-              <StatTile label={t('reports.tile.sessions')} value={formatNumber(overall!.sessions)} caption={tn('reports.tile.sessionsCaption', overall!.turns)} />
-            </div>
 
-            <div className="grid grid-cols-1 items-start gap-3 @min-[1000px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-              <Card aria-label={title}>
-                <CardHeader title={title} meta={by} actions={loading ? <Spinner className="size-3.5" /> : undefined} />
-                <CardBody className="flex flex-col gap-2">
-                  <StackedBarChart
-                    buckets={buckets}
-                    series={chartSeriesList}
-                    tick={tick}
-                    title={bucketTitle}
-                    format={fmt}
-                    summary={summary}
-                    tableCaption={t('reports.chart.tableCaption', { title, by })}
-                    bucketHeader={t(bucket === 'week' ? 'reports.chart.week' : 'reports.chart.day')}
-                    totalLabel={t('reports.chart.total')}
-                    highlight={highlight}
-                  />
-                  <ChartLegend series={chartSeriesList} onHighlight={setHighlight} onPick={pick} pickHint={t('reports.pickHint')} />
-                  {linkedNote}
-                </CardBody>
-              </Card>
-              <Card aria-label={t('reports.share.title', { group: groupName })}>
-                <CardHeader title={t('reports.share.title', { group: groupName })} meta={metricName} />
-                <CardBody className="flex flex-col gap-2">
-                  <ShareBars
-                    rows={shareRows}
-                    total={totalMetric}
-                    format={fmt}
-                    formatPercent={(f) => formatNumber(f, { style: 'percent', maximumFractionDigits: f > 0 && f < 0.01 ? 1 : 0 })}
-                    label={t('reports.share.title', { group: groupName })}
-                    onPick={pick}
-                    pickHint={t('reports.pickHint')}
-                    onHighlight={setHighlight}
-                    highlight={highlight}
-                  />
-                  {linkedNote}
-                </CardBody>
-              </Card>
-            </div>
-
-            <Card aria-label={t('reports.table.title', { group: groupName })}>
-              <CardHeader
-                title={t('reports.table.title', { group: groupName })}
-                actions={
-                  onExportCsv && (
-                    <Button size="sm" variant="ghost" icon={<Download className="size-3.5" aria-hidden />} onClick={() => void exportCsv()} disabled={rows.length === 0} data-testid="report-export-csv">
-                      {t('reports.csv.export')}
-                    </Button>
-                  )
-                }
-              />
-              <CardBody>
-                {exported && (
-                  <p role={exported.ok ? 'status' : 'alert'} className={cn('pb-2 text-xs', exported.ok ? 'text-subtle' : 'text-danger')} data-testid="report-export-status">
-                    {exported.text}
-                  </p>
-                )}
-                <ReportTable
-                  rows={rows}
-                  overall={overall}
-                  groupBy={groupBy}
-                  sort={sort}
-                  onSort={(next) => setTable((prev) => sortTable(prev, next))}
-                  page={clampPage(tablePage, rows.length)}
-                  onPage={(page) => setTable((prev) => tablePageTo(prev, page))}
-                  label={(g) => ({ text: label(g), title: g === null ? undefined : fullLabel(g) })}
-                  colors={colorOf}
+          <div className="grid grid-cols-1 items-start gap-3 @min-[1000px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+            <Card aria-label={title}>
+              <CardHeader title={title} meta={by} actions={loading ? <Spinner className="size-3.5" /> : undefined} />
+              <CardBody className="flex flex-col gap-2">
+                <StackedBarChart
+                  buckets={buckets}
+                  series={chartSeriesList}
+                  tick={tick}
+                  title={bucketTitle}
+                  format={fmt}
+                  summary={summary}
+                  tableCaption={t('reports.chart.tableCaption', { title, by })}
+                  bucketHeader={t(bucket === 'week' ? 'reports.chart.week' : 'reports.chart.day')}
+                  totalLabel={t('reports.chart.total')}
+                  highlight={highlight}
                 />
+                <ChartLegend series={chartSeriesList} onHighlight={setHighlight} onPick={pick} pickHint={t('reports.pickHint')} />
+                {linkedNote}
               </CardBody>
             </Card>
+            <Card aria-label={t('reports.share.title', { group: groupName })}>
+              <CardHeader title={t('reports.share.title', { group: groupName })} meta={metricName} />
+              <CardBody className="flex flex-col gap-2">
+                <ShareBars
+                  rows={shareRows}
+                  total={totalMetric}
+                  format={fmt}
+                  formatPercent={(f) => formatNumber(f, { style: 'percent', maximumFractionDigits: f > 0 && f < 0.01 ? 1 : 0 })}
+                  label={t('reports.share.title', { group: groupName })}
+                  onPick={pick}
+                  pickHint={t('reports.pickHint')}
+                  onHighlight={setHighlight}
+                  highlight={highlight}
+                />
+                {linkedNote}
+              </CardBody>
+            </Card>
+          </div>
 
-            <div className="grid grid-cols-1 items-start gap-3 @min-[1000px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-              <Card aria-label={t('reports.sessions.title')}>
-                <CardHeader title={t('reports.sessions.title')} meta={formatNumber(overall!.sessions)} />
-                <CardBody>
-                  <ReportSessions
-                    sessions={data.sessions}
-                    names={names}
-                    loading={loading}
-                    page={data.sessionsPage ?? 0}
-                    total={overall!.sessions}
-                    hasNext={data.nextCursor !== null}
-                    pageLoading={sessionsLoading}
-                    onPage={onSessionsPage}
-                    onTagsChanged={onTagsChanged ? () => onTagsChanged() : undefined}
-                    onOpen={onOpenSession}
-                  />
-                </CardBody>
-              </Card>
-              {weekly}
-            </div>
-          </>
-        )}
-      </div>
+          <Card aria-label={t('reports.table.title', { group: groupName })}>
+            <CardHeader
+              title={t('reports.table.title', { group: groupName })}
+              actions={
+                onExportCsv && (
+                  <Button size="sm" variant="ghost" icon={<Download className="size-3.5" aria-hidden />} onClick={() => void exportCsv()} disabled={rows.length === 0} data-testid="report-export-csv">
+                    {t('reports.csv.export')}
+                  </Button>
+                )
+              }
+            />
+            <CardBody>
+              {exported && (
+                <p role={exported.ok ? 'status' : 'alert'} className={cn('pb-2 text-xs', exported.ok ? 'text-subtle' : 'text-danger')} data-testid="report-export-status">
+                  {exported.text}
+                </p>
+              )}
+              <ReportTable
+                rows={rows}
+                overall={overall}
+                groupBy={groupBy}
+                sort={sort}
+                onSort={(next) => setTable((prev) => sortTable(prev, next))}
+                page={clampPage(tablePage, rows.length)}
+                onPage={(page) => setTable((prev) => tablePageTo(prev, page))}
+                label={(g) => ({ text: label(g), title: g === null ? undefined : fullLabel(g) })}
+                colors={colorOf}
+              />
+            </CardBody>
+          </Card>
+
+          <Card aria-label={t('reports.sessions.title')}>
+            <CardHeader title={t('reports.sessions.title')} meta={formatNumber(overall!.sessions)} />
+            <CardBody>
+              <ReportSessions
+                sessions={data.sessions}
+                names={names}
+                loading={loading}
+                page={data.sessionsPage ?? 0}
+                total={overall!.sessions}
+                hasNext={data.nextCursor !== null}
+                pageLoading={sessionsLoading}
+                onPage={onSessionsPage}
+                onTagsChanged={onTagsChanged ? () => onTagsChanged() : undefined}
+                onOpen={onOpenSession}
+              />
+            </CardBody>
+          </Card>
+        </>
+      )}
+
+      {folderSpend}
     </div>
+  )
+
+  return (
+    <PageFrame className="@container" testId="usage-reports">
+      <PageHeader
+        title={t('nav.usage')}
+        subtitle={t('reports.subtitle')}
+        refresh={<RefreshButton variant="button" label={t('reports.refresh')} loading={loading || (tab === 'week' && weekLoading)} onRefresh={onRefresh} data-testid="report-refresh" />}
+      />
+      <Tabs
+        label={t('reports.tabs')}
+        value={tab}
+        onChange={(v) => onTab?.(v === 'week' ? 'week' : 'report')}
+        items={[
+          { value: 'report', label: t('reports.tab.report'), content: report },
+          { value: 'week', label: t('reports.tab.week'), content: week ?? null }
+        ]}
+      />
+    </PageFrame>
   )
 }

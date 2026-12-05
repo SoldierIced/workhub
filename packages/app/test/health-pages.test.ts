@@ -12,6 +12,7 @@ import { HEALTH_PAGE_GROUP, HEALTH_PAGE_LABEL, HEALTH_PAGES, healthPageOfGroup, 
 import { entryBreadcrumb, hitKey, searchSettings, SETTINGS_INDEX, type SettingsIndexEntry } from '../src/renderer/screens/settings/settings-index'
 import { SourcePage } from '../src/renderer/screens/settings/HealthPages'
 import { SettingsNav } from '../src/renderer/screens/settings/SettingsNav'
+import { TooltipProvider } from '../src/renderer/components/atoms'
 
 const row = (id: string, type: string, extra: Partial<MetricRow> = {}): MetricRow => ({ id, label: id, kind: 'count', direction: 'downIsBad', type, days: [], ...extra })
 
@@ -151,35 +152,40 @@ describe('Health pages in the Settings search', () => {
 })
 
 describe('Settings navigation: Health', () => {
-  const nav = (props: { page: (typeof HEALTH_PAGES)[number] | null; tab: 'screens' | 'folders' }) =>
+  const nav = (props: { page: (typeof HEALTH_PAGES)[number] | null; tab: 'screens' | 'folders'; screen?: 'health' | 'slack' | null }) =>
     renderToStaticMarkup(
       createElement(
         I18nProvider,
         null,
-        createElement(SettingsNav, {
-          section: 'profiles',
-          onSection: () => undefined,
-          withIssues: new Set<SettingsSectionId>(),
-          profiles: [{ id: 'acme', name: 'Acme', modules: {}, connections: {}, accountIds: [] } as never],
-          activeProfileId: 'acme',
-          openProfileId: 'acme',
-          onProfile: () => undefined,
-          openProfileTab: props.tab,
-          healthPage: props.page,
-          onHealthPage: () => undefined,
-          query: '',
-          onQuery: () => undefined,
-          onSearchKey: () => undefined,
-          searchRef: { current: null },
-          groupLabel: (g) => g
-        })
+        createElement(
+          TooltipProvider,
+          null,
+          createElement(SettingsNav, {
+            section: 'profiles',
+            onSection: () => undefined,
+            withIssues: new Set<SettingsSectionId>(),
+            profiles: [{ id: 'acme', name: 'Acme', modules: {}, connections: {}, accountIds: [] } as never],
+            activeProfileId: 'acme',
+            openProfileId: 'acme',
+            onProfile: () => undefined,
+            openProfileTab: props.tab,
+            currentScreen: props.screen === undefined ? (props.page ? 'health' : null) : props.screen,
+            healthPage: props.page,
+            onHealthPage: () => undefined,
+            query: '',
+            onQuery: () => undefined,
+            onSearchKey: () => undefined,
+            searchRef: { current: null },
+            groupLabel: (g) => g
+          })
+        )
       )
     )
 
-  it('lists Health under the open profile when the Screens tab is open, closed by default', () => {
+  it('lists Health under Screens of the open profile, closed by default', () => {
     const html = nav({ page: null, tab: 'screens' })
     expect(html).toContain('data-testid="settings-nav-health-toggle"')
-    expect(html).toContain('aria-expanded="false"')
+    expect(html).toMatch(/aria-expanded="false"[^>]*data-testid="settings-nav-health-toggle"/)
     expect(html).not.toContain('settings-nav-health-mixpanel')
   })
 
@@ -187,11 +193,14 @@ describe('Settings navigation: Health', () => {
     const html = nav({ page: 'mixpanel', tab: 'screens' })
     for (const page of HEALTH_PAGES) expect(html).toContain(`data-testid="settings-nav-health-${page}"`)
     expect(html).toMatch(/aria-current="page"[^>]*data-testid="settings-nav-health-mixpanel"/)
-    expect(html).toContain('aria-expanded="true"')
+    expect(html).toMatch(/aria-expanded="true"[^>]*data-testid="settings-nav-health-toggle"/)
   })
 
-  it('does not list Health on the other tabs of the profile', () => {
-    expect(nav({ page: 'general', tab: 'folders' })).not.toContain('settings-nav-health')
+  it('marks no page of Health while another page or another screen is the current one', () => {
+    expect(nav({ page: 'general', tab: 'folders' })).not.toMatch(/aria-current="page"[^>]*data-testid="settings-nav-health-/)
+    const slack = nav({ page: 'general', tab: 'screens', screen: 'slack' })
+    expect(slack).not.toMatch(/aria-current="page"[^>]*data-testid="settings-nav-health-/)
+    expect(slack).toMatch(/aria-current="page"[^>]*data-testid="settings-nav-screen-slack"/)
   })
 })
 

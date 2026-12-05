@@ -8,6 +8,13 @@ monitor**) to change its width. The panel button at the right end of the session
 the choice is kept. The button at the left of the top bar (**Hide the sidebar**, ⇧⌘S) does the
 same for the sidebar. Each button's icon shows whether its panel is open or folded.
 
+On a narrow window the monitor gives way to the chat: when the chat beside it would be narrower
+than 560 px (a 1024 px window with the sidebar open, for example), it folds by itself, and it comes
+back as soon as the window has room again. Its button still opens it there; that opening lasts
+until the window is wide enough again, and does not change the choice kept for wide windows. A
+drag never makes the monitor so wide that the chat drops under 560 px; opened by hand on a narrow
+window it is drawn narrower, and the width kept for wide windows stays as it was.
+
 Each agent fills what it has. A field the agent does not report is hidden or shown as **not
 reported by the agent**; a missing or unreadable transcript never breaks the session.
 
@@ -44,22 +51,12 @@ The monitor also holds **Usage limit for this session**, a ceiling for this one 
 
 ## Home
 
-**Home** (⌘/Ctrl+1) summarises the active profile:
+**Home** (⌘/Ctrl+1) summarises the active profile: a header with **Refresh**, **Needs you** as one
+line (or one list, when sessions wait for you), then the cards in the order of what needs you, each
+with its count, which you can pin or hide. See [Home](getting-started.md#home).
 
-- **Needs you**: sessions grouped by **Needs an answer**, **Ready for review**, **Working** and
-  **With errors**, each with an action (**Answer**, **Review**, **Open**).
-- **My open pull requests** and **Waiting for my review**, with counts.
-- **Tickets in progress**: tickets assigned to you.
-- **Plan usage**: the highest usage window across the accounts that report one.
-- **Environments**: the Health state of each environment, when the Health module is on.
-- **Token spend by folder**: tokens of Claude, Codex and Kiro in this profile's folders over the last
-  7 days, read from their transcripts in the background. The bar and main number are fresh tokens
-  (input, cache writes and output); a smaller "+ cache" figure shows the cache reads apart, because
-  they are most of the volume but cost much less. A session counts for the folder its edits and
-  commands worked in.
-- **Usage by agent** has **See reports**, which opens [Usage and reports](usage.md#usage-and-reports).
-
-A card that depends on something not configured says so and links to **Settings**.
+Plan usage is in the sidebar's usage card, and the token spend by folder on
+[Usage and reports](usage.md#token-spend).
 
 ## Menu bar panel
 

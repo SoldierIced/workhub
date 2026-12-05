@@ -1,11 +1,10 @@
-import { ChevronRight, CircleAlert, Folder, History, MessagesSquare, Search, Settings, SquareTerminal, UserRound } from 'lucide-react'
+import { ChevronRight, CircleAlert, Copy, Folder, FolderOpen, History, MessagesSquare, Search, Settings, SquareTerminal, Tag, UserRound } from 'lucide-react'
 import { AgentIcon } from '../components/atoms/AgentIcon'
-import { ContextMenu } from 'radix-ui'
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { groupAutomationHistory, groupHistory, historyId, historyInProfile, listedInHistory, owningProfile, type FolderProfile, type Profile } from '@workhub/core'
 import type { HistoryIndexProgress, HistoryItem, HistoryMatch, HistoryResult, SessionView } from '@shared/api'
-import { Badge, Button, IconButton, Input, Select, Spinner } from '../components/atoms'
-import { Dialog, EmptyState, useToast, RefreshButton } from '../components/molecules'
+import { Badge, Button, Input, Select, Spinner, Tooltip } from '../components/atoms'
+import { ContextMenuArea, Dialog, EmptyState, MenuItem, MenuSeparator, PageFrame, PageHeader, RefreshButton, ROW_MENU_GROUP, RowMenuButton, useToast } from '../components/molecules'
 import { TagsEditor } from '../components/molecules/TagsEditor'
 import { HistoryIndexingNote, HistorySnippet, titleSnippetFits } from '../components/molecules/HistorySnippet'
 import { useI18n } from '../i18n/I18nProvider'
@@ -14,6 +13,7 @@ import { folderName } from '../lib/home'
 import { resumeInput } from '../lib/links'
 import { readPrefs } from '../lib/prefs'
 import { errorText } from '../lib/errorText'
+import { cn } from '../lib/cn'
 
 export interface HistoryScreenProps {
   profileId: string | null
@@ -94,17 +94,15 @@ export interface HistoryToolbarProps {
   automations: boolean
   hideAutomations: boolean
   onHideAutomations: (hide: boolean) => void
-  loading: boolean
-  onRefresh: () => void
 }
 
 /**
- * The search box and the filters of History. A filter only shows when there is a choice to make
- * (two or more agents, profiles or accounts; automation runs). With any of them showing, the
- * search box takes a line of its own and the filters the next one: on one line they left it too
- * narrow to see what was typed. With none, the search box shares its line with Refresh.
+ * The search box and the filters of History, under the page header (which holds Refresh). A filter
+ * only shows when there is a choice to make (two or more agents, profiles or accounts; automation
+ * runs). With any of them showing, the search box takes a line of its own and the filters the next
+ * one: on one line they left it too narrow to see what was typed. With none, it takes the whole line.
  */
-export function HistoryToolbar({ query, onQuery, agent, onAgent, agents, profile, onProfile, profiles, account, onAccount, accounts, automations, hideAutomations, onHideAutomations, loading, onRefresh }: HistoryToolbarProps) {
+export function HistoryToolbar({ query, onQuery, agent, onAgent, agents, profile, onProfile, profiles, account, onAccount, accounts, automations, hideAutomations, onHideAutomations }: HistoryToolbarProps) {
   const { t } = useI18n()
   const filtered = agents.length > 1 || profiles.length > 1 || accounts.length > 1 || automations
   return (
@@ -133,10 +131,174 @@ export function HistoryToolbar({ query, onQuery, agent, onAgent, agents, profile
           {t('history.hideAutomations')}
         </Button>
       )}
-      {filtered && <span className="flex-1" />}
-      <RefreshButton size="md" iconClassName="size-4" label={t('history.refresh')} loading={loading} onRefresh={onRefresh} />
     </div>
   )
+}
+
+/** How a session is resumed: in a chat of the app, or in a terminal. */
+export type ResumeMode = 'app' | 'console'
+
+export interface HistoryRowProps {
+  entry: HistoryItem
+  /** The search's highlights for this session, if any. */
+  match?: HistoryMatch | undefined
+  selected: boolean
+  /** The session is open in Workhub now: "Resume" shows it instead of starting it again. */
+  live: boolean
+  /** This row's session is starting, in that mode. */
+  opening: ResumeMode | null
+  /** A session (this one or another) is starting: one start at a time. */
+  busy: boolean
+  /** The folder's name in the second line: search results mix folders. */
+  showFolder: boolean
+  onSelect: () => void
+  onResume: (mode: ResumeMode) => void
+  /** Left out when the session has no folder. */
+  onReveal?: (() => void) | undefined
+  onCopyId: () => void
+  onTags: () => void
+  /** Up, Down, Home or End on the row: the list moves the selection. */
+  onMove: (key: string) => void
+}
+
+/**
+ * One past session. At rest it is text only. A click selects it; Enter or a double click resumes it
+ * in the app. "Resume" shows on the selected or hovered row (and the one holding the focus); the "⋯"
+ * and the right click hold the rest: resume in the terminal, reveal the folder, copy the id, tags.
+ * The row's click area is a button under the controls, so they act on their own.
+ */
+export function HistoryRow({ entry: e, match, selected, live, opening, busy, showFolder, onSelect, onResume, onReveal, onCopyId, onTags, onMove }: HistoryRowProps) {
+  const { t, formatDate } = useI18n()
+  const title = e.title || t('history.untitled')
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      if (e.resumable && !busy) onResume('app')
+    } else if (MOVE_KEYS.has(event.key)) {
+      event.preventDefault()
+      onMove(event.key)
+    }
+  }
+  const items = (
+    <>
+      {e.resumable && (
+        <>
+          <MenuItem icon={<MessagesSquare />} shortcut={t('history.enterKey')} disabled={busy} onSelect={() => onResume('app')} testId="history-resume-app">
+            {t('history.resumeApp')}
+          </MenuItem>
+          {e.consoleResumable !== false && (
+            <MenuItem icon={<SquareTerminal />} disabled={busy} onSelect={() => onResume('console')} testId="history-resume-console">
+              {t('history.resumeInConsole')}
+            </MenuItem>
+          )}
+          <MenuSeparator />
+        </>
+      )}
+      {onReveal && (
+        <MenuItem icon={<FolderOpen />} onSelect={onReveal}>
+          {t('history.revealFolder')}
+        </MenuItem>
+      )}
+      <MenuItem icon={<Copy />} onSelect={onCopyId}>
+        {t('history.copyId')}
+      </MenuItem>
+      <MenuItem icon={<Tag />} onSelect={onTags} testId="history-tags">
+        {t('tags.edit')}
+      </MenuItem>
+    </>
+  )
+  return (
+    <ContextMenuArea menu={items}>
+      <li
+        className={cn(
+          ROW_MENU_GROUP,
+          'relative flex items-center gap-3 px-3.5 py-2.5 select-none transition-colors duration-150',
+          // An open menu (the "⋯" or the right click) keeps the row lit, as the pointer leaves it for the menu.
+          selected ? 'bg-accent-soft' : 'hover:bg-surface-hover data-[state=open]:bg-surface-hover has-[[data-row-menu=open]]:bg-surface-hover'
+        )}
+        data-testid="history-entry"
+        data-selected={selected ? 'true' : undefined}
+      >
+        <button
+          type="button"
+          data-history-row={historyRowKey(e)}
+          aria-current={selected ? 'true' : undefined}
+          aria-label={title}
+          onClick={onSelect}
+          onDoubleClick={() => e.resumable && !busy && onResume('app')}
+          onKeyDown={onKeyDown}
+          className="absolute inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-inset"
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-base">{titleSnippetFits(match?.titleSnippet, e.title) ? <HistorySnippet text={match.titleSnippet} /> : title}</span>
+            {live && (
+              <Tooltip content={t('history.openHint')}>
+                <Badge tone="success" className="relative h-4 shrink-0" data-testid="history-open">
+                  {t('history.open')}
+                </Badge>
+              </Tooltip>
+            )}
+          </div>
+          <div className="flex items-center gap-2 text-xs text-subtle">
+            <span>{formatDate(e.lastModified, { dateStyle: 'medium', timeStyle: 'short' })}</span>
+            {showFolder && e.cwd && (
+              // Search results mix folders: the full path tells two folders of the same name apart.
+              <Tooltip content={<span className="font-mono">{e.cwd}</span>} className="max-w-md break-all">
+                <span className="relative truncate font-mono" data-testid="history-folder">
+                  {folderName(e.cwd)}
+                </span>
+              </Tooltip>
+            )}
+            {e.gitBranch && e.gitBranch !== 'HEAD' && <span className="truncate font-mono">{e.gitBranch}</span>}
+            <Badge icon={<AgentIcon agentId={e.agentId} className="size-4 rounded-sm text-2xs" />} className="h-5" data-testid="history-agent">
+              {e.agentName}
+            </Badge>
+            {e.accountName && (
+              <Badge icon={<UserRound className="size-3" aria-hidden />} className="h-4">
+                {e.accountName}
+              </Badge>
+            )}
+          </div>
+          {match?.snippet && <HistorySnippet text={match.snippet} className="mt-1 line-clamp-2 text-xs text-muted" />}
+        </div>
+        {e.resumable && (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={opening ? <Spinner className="size-3" /> : <MessagesSquare className="size-3.5" aria-hidden />}
+            disabled={busy}
+            onClick={() => onResume('app')}
+            className={cn('relative', selected || opening ? 'opacity-100' : 'opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 group-data-[state=open]/row:opacity-100 group-has-[[data-row-menu=open]]/row:opacity-100')}
+            data-testid="history-resume"
+          >
+            {t('history.resume')}
+          </Button>
+        )}
+        <span className="relative flex">
+          <RowMenuButton visible={selected} label={t('history.moreFor', { title })} testId="history-more">
+            {items}
+          </RowMenuButton>
+        </span>
+      </li>
+    </ContextMenuArea>
+  )
+}
+
+const MOVE_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End'])
+
+/** A row's key in the DOM and for the selection: `historyId` holds a NUL, which no CSS selector can match. */
+export function historyRowKey(e: Pick<HistoryItem, 'agentId' | 'agentSessionId'>): string {
+  return `${e.agentId}:${e.agentSessionId}`
+}
+
+/** The row Up, Down, Home or End moves to in `order` (the rows on screen, top to bottom); null when it stays. */
+export function historyMoveTarget(order: readonly string[], current: string, key: string): string | null {
+  if (order.length === 0) return null
+  const at = order.indexOf(current)
+  const to = key === 'Home' ? 0 : key === 'End' ? order.length - 1 : key === 'ArrowDown' ? (at < 0 ? 0 : at + 1) : key === 'ArrowUp' ? (at < 0 ? 0 : at - 1) : -1
+  if (to < 0 || to >= order.length || to === at) return null
+  return order[to] ?? null
 }
 
 /** Every session of every agent that keeps a history, searchable, filterable by agent, grouped by folder. */
@@ -157,14 +319,20 @@ export function HistoryScreen({ profileId, profiles = [], onOpened, visible = tr
   const [account, setAccount] = useState(ALL)
   const [agent, setAgent] = useState(ALL)
   const [error, setError] = useState('')
-  const [opening, setOpening] = useState<string | null>(null)
+  const [opening, setOpening] = useState<{ key: string; mode: ResumeMode } | null>(null)
   const [tagging, setTagging] = useState<HistoryItem | null>(null)
+  // The row the tags dialog was opened for: focus goes back to it when the dialog closes (its menu item is gone by then).
+  const taggedRow = useRef<string | null>(null)
+  // The row a click picked (by `historyRowKey`): it shows Resume and its "⋯" at rest.
+  const [selected, setSelected] = useState<string | null>(null)
+  const [fetchedAt, setFetchedAt] = useState<number | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
       setResult(await window.hub.history.list())
+      setFetchedAt(Date.now())
     } catch (e) {
       setError(errorText(e))
     } finally {
@@ -272,14 +440,14 @@ export function HistoryScreen({ profileId, profiles = [], onOpened, visible = tr
     }
   }
 
-  const resume = async (e: HistoryItem, mode: 'app' | 'console') => {
-    // One start at a time: the context menu has no disabled state, so the guard lives here.
+  const resume = async (e: HistoryItem, mode: ResumeMode) => {
+    // One start at a time (the menu items are disabled too, but a double click can race them).
     if (opening !== null) return
     // Already open: show it rather than start a second copy of the conversation.
     const live = open.get(historyId(e))
     if (live && mode === 'app') return onOpened(live)
     setError('')
-    setOpening(`${e.agentSessionId}:${mode}`)
+    setOpening({ key: historyId(e), mode })
     try {
       // A past session reopens in the profile that owns its folder, else the active one.
       const owner = owningProfile(e.cwd, profiles, home)?.id ?? profileId
@@ -304,103 +472,57 @@ export function HistoryScreen({ profileId, profiles = [], onOpened, visible = tr
     }
   }
 
-  /** One past session: its row, its resume buttons and its menu. */
+  // The rows on screen, top to bottom: the arrow keys move the selection along them.
+  const order = useMemo(
+    () => (searching ? found : [...automationGroups.filter((g) => expanded.has(g.automationId)).flatMap((g) => g.entries), ...page.groups.flatMap((g) => g.entries)]).map(historyRowKey),
+    [searching, found, automationGroups, expanded, page]
+  )
+  const move = (from: string, key: string) => {
+    const to = historyMoveTarget(order, from, key)
+    if (!to) return
+    setSelected(to)
+    document.querySelector<HTMLButtonElement>(`[data-history-row="${CSS.escape(to)}"]`)?.focus()
+  }
+
+  /** One past session: its row and its menu. */
   const renderEntry = (e: HistoryItem) => {
-    const accountName = e.accountName
-    const match: HistoryMatch | undefined = matches.get(historyId(e))
+    const id = historyId(e)
+    const row = historyRowKey(e)
+    const mine = opening?.key === id ? opening.mode : null
     return (
-      <ContextMenu.Root key={`${e.agentId}:${e.agentSessionId}`}>
-        <ContextMenu.Trigger asChild>
-          <li
-            className="flex items-center gap-3 px-3.5 py-2.5 select-none"
-            data-testid="history-entry"
-            onDoubleClick={() => e.resumable && opening === null && void resume(e, 'app')}
-          >
-            <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="truncate text-base">{titleSnippetFits(match?.titleSnippet, e.title) ? <HistorySnippet text={match.titleSnippet} /> : e.title || t('history.untitled')}</span>
-                {open.has(historyId(e)) && (
-                  <Badge tone="success" className="h-4 shrink-0" title={t('history.openHint')} data-testid="history-open">
-                    {t('history.open')}
-                  </Badge>
-                )}
-              </div>
-              <div className="flex items-center gap-2 text-xs text-subtle">
-                <span>{formatDate(e.lastModified, { dateStyle: 'medium', timeStyle: 'short' })}</span>
-                {searching && e.cwd && (
-                  <span className="truncate font-mono" title={e.cwd}>
-                    {folderName(e.cwd)}
-                  </span>
-                )}
-                {e.gitBranch && e.gitBranch !== 'HEAD' && <span className="truncate font-mono">{e.gitBranch}</span>}
-                <Badge icon={<AgentIcon agentId={e.agentId} className="size-4 rounded-sm text-[9px]" />} className="h-5" data-testid="history-agent">
-                  {e.agentName}
-                </Badge>
-                {accountName && (
-                  <Badge icon={<UserRound className="size-3" aria-hidden />} className="h-4">
-                    {accountName}
-                  </Badge>
-                )}
-              </div>
-              {match?.snippet && <HistorySnippet text={match.snippet} className="mt-1 line-clamp-2 text-xs text-muted" />}
-            </div>
-            {e.resumable && (
-              <>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={opening === `${e.agentSessionId}:app` ? <Spinner className="size-3" /> : <MessagesSquare className="size-3.5" aria-hidden />}
-                  disabled={opening !== null}
-                  onClick={() => void resume(e, 'app')}
-                >
-                  {t('history.resume')}
-                </Button>
-                {e.consoleResumable !== false && (
-                  <IconButton
-                    label={t('history.resumeConsole')}
-                    icon={opening === `${e.agentSessionId}:console` ? <Spinner className="size-3.5" /> : <SquareTerminal className="size-4" />}
-                    disabled={opening !== null}
-                    onClick={() => void resume(e, 'console')}
-                  />
-                )}
-              </>
-            )}
-          </li>
-        </ContextMenu.Trigger>
-        <ContextMenu.Portal>
-          <ContextMenu.Content className={MENU_CONTENT}>
-            {e.resumable && (
-              <>
-                <ContextMenu.Item className={MENU_ITEM} onSelect={() => void resume(e, 'app')}>
-                  {t('history.resumeApp')}
-                </ContextMenu.Item>
-                {e.consoleResumable !== false && (
-                  <ContextMenu.Item className={MENU_ITEM} onSelect={() => void resume(e, 'console')}>
-                    {t('history.resumeInConsole')}
-                  </ContextMenu.Item>
-                )}
-                <ContextMenu.Separator className="my-1 h-px bg-border" />
-              </>
-            )}
-            {e.cwd && (
-              <ContextMenu.Item className={MENU_ITEM} onSelect={() => void revealFolder(e.cwd!)}>
-                {t('history.revealFolder')}
-              </ContextMenu.Item>
-            )}
-            <ContextMenu.Item className={MENU_ITEM} onSelect={() => void copyId(e.agentSessionId)}>
-              {t('history.copyId')}
-            </ContextMenu.Item>
-            <ContextMenu.Item className={MENU_ITEM} onSelect={() => setTagging(e)} data-testid="history-tags">
-              {t('tags.edit')}
-            </ContextMenu.Item>
-          </ContextMenu.Content>
-        </ContextMenu.Portal>
-      </ContextMenu.Root>
+      <HistoryRow
+        key={row}
+        entry={e}
+        match={matches.get(id)}
+        selected={selected === row}
+        live={open.has(id)}
+        opening={mine}
+        busy={opening !== null}
+        showFolder={searching}
+        onSelect={() => setSelected(row)}
+        onResume={(mode) => {
+          setSelected(row)
+          void resume(e, mode)
+        }}
+        onReveal={e.cwd ? () => void revealFolder(e.cwd!) : undefined}
+        onCopyId={() => void copyId(e.agentSessionId)}
+        onTags={() => {
+          taggedRow.current = row
+          setTagging(e)
+        }}
+        onMove={(key) => move(row, key)}
+      />
     )
   }
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-4 px-8 py-6">
+    <PageFrame testId="history-screen">
+      <PageHeader
+        title={t('history.title')}
+        subtitle={t('history.subtitle')}
+        status={fetchedAt ? <span data-testid="history-updated">{t('history.updated', { time: formatDate(fetchedAt, { hour: '2-digit', minute: '2-digit' }) })}</span> : undefined}
+        refresh={<RefreshButton variant="button" label={t('history.refreshNow')} loading={loading} onRefresh={load} data-testid="history-refresh" />}
+      />
       <HistoryToolbar
         query={query}
         onQuery={setQuery}
@@ -416,8 +538,6 @@ export function HistoryScreen({ profileId, profiles = [], onOpened, visible = tr
         automations={byAutomation.groups.length > 0 || hideAutomations}
         hideAutomations={hideAutomations}
         onHideAutomations={setHideAutomations}
-        loading={loading}
-        onRefresh={load}
       />
       <HistoryIndexingNote progress={progress} className="-mt-2" />
       {error && (
@@ -445,7 +565,7 @@ export function HistoryScreen({ profileId, profiles = [], onOpened, visible = tr
               <EmptyState icon={<History className="size-6" aria-hidden />} title={t('history.noMatch')} description={t('history.emptyDescription')} />
             </div>
           ) : (
-            found.length > 0 && <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface">{found.map(renderEntry)}</ul>
+            found.length > 0 && <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">{found.map(renderEntry)}</ul>
           )}
           {searched?.nextCursor && (
             <Button variant="secondary" className="self-center" disabled={moreLoading} onClick={() => void loadMore()} data-testid="history-search-more">
@@ -465,7 +585,7 @@ export function HistoryScreen({ profileId, profiles = [], onOpened, visible = tr
             <Settings className="size-3.5 text-subtle" aria-hidden />
             {t('history.automations')}
           </h2>
-          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface">
+          <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
             {automationGroups.map((g) => {
               const isOpen = expanded.has(g.automationId)
               const today = g.entries.filter((e) => e.lastModified >= startOfToday()).length
@@ -500,7 +620,7 @@ export function HistoryScreen({ profileId, profiles = [], onOpened, visible = tr
             <span className="truncate font-mono text-xs font-normal text-subtle">{g.folder}</span>
             <span className="ml-auto text-xs font-normal text-subtle tabular-nums">{g.total}</span>
           </h2>
-          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface">
+          <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
             {g.entries.map(renderEntry)}
           </ul>
         </section>
@@ -518,10 +638,17 @@ export function HistoryScreen({ profileId, profiles = [], onOpened, visible = tr
           </Button>
         </div>
       ) : null}
-      {result && (searching ? found.length > 0 : groups.length > 0) && <p className="text-xs text-subtle">{t('history.doubleClick')}</p>}
       <Dialog
         open={tagging !== null}
         onOpenChange={(open) => !open && setTagging(null)}
+        onCloseAutoFocus={(event) => {
+          const row = taggedRow.current
+          taggedRow.current = null
+          const target = row ? document.querySelector<HTMLButtonElement>(`[data-history-row="${CSS.escape(row)}"]`) : null
+          if (!target) return
+          event.preventDefault()
+          target.focus()
+        }}
         title={tagging?.title ? `${t('tags.dialogTitle')} · ${tagging.title}` : t('tags.dialogTitle')}
         description={t('tags.dialogHint')}
         footer={
@@ -532,7 +659,7 @@ export function HistoryScreen({ profileId, profiles = [], onOpened, visible = tr
       >
         {tagging && <TagsEditor sessionId={tagging.agentSessionId} />}
       </Dialog>
-    </div>
+    </PageFrame>
   )
 }
 
@@ -601,6 +728,3 @@ export function pageGroups<E, G extends { entries: E[] }>(groups: readonly G[], 
   }
   return { groups: out, hidden }
 }
-
-const MENU_CONTENT = 'z-50 min-w-48 animate-fade-in rounded-md border border-border bg-surface-raised p-1 shadow-lg'
-const MENU_ITEM = 'flex h-8 cursor-default select-none items-center rounded-sm px-2 text-base outline-none data-[highlighted]:bg-accent-soft'

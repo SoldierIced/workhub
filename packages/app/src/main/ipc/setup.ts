@@ -3,7 +3,7 @@ import type { ConfigurationService } from '@workhub/core'
 import type { SetupPage } from '../../shared/setup-api'
 import { registerAgentToolsIpc, type AgentToolsService } from '../agent-tools'
 import type { IpcRegistrar } from '../ipc-guard'
-import { settingsSectionArg, type SettingsWindow } from '../settings-window'
+import { settingsRowArg, settingsSectionArg, type SettingsWindow } from '../settings-window'
 import { registerSetupInstallIpc, type SetupInstallIpcDeps } from '../setup-ipc'
 import type { SetupService } from '../setup-service'
 
@@ -35,7 +35,8 @@ export function registerSetupIpc(ipc: IpcRegistrar, deps: SetupIpcDeps): void {
   ipc.on('setup:openSettings', (_e, tab: unknown) => {
     if (typeof tab === 'string') settingsWindow.open(settingsSectionArg(tab))
   })
-  ipc.on('settings:open', (_e, section: unknown) => settingsWindow.open(settingsSectionArg(section)))
+  // The command palette also names one row of the section (`row`), scrolled to and marked.
+  ipc.on('settings:open', (_e, section: unknown, row: unknown) => settingsWindow.open(settingsSectionArg(section), settingsRowArg(row)))
   ipc.on('settings:setDirty', (e, dirty: unknown) => settingsWindow.setDirty(e.sender.id, dirty === true))
   ipc.on('settings:close', (e) => settingsWindow.close(e.sender.id))
   ipc.handle('setup:folders', () => deps.folders())
