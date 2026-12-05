@@ -69,6 +69,14 @@ describe('a summary template', () => {
     expect(plain('{day}', { range: 'week', locale: 'es' })).toBe('En los últimos 7 días')
   })
 
+  it('says the numbers of the day it names, when one metric of the view is complete later than the others', () => {
+    // Orders are complete up to yesterday; offers only up to three days ago. The sentence names that day,
+    // so the orders it gives are that day's (50), not yesterday's (39).
+    const lateOffers = { ...offers, lagDays: 3 }
+    const input = { rows: [orders, lateOffers], funnel: undefined, formatDay: (d: string) => `day ${d}` }
+    expect(plain('{day}: {orders} orders, {orders:delta}; {offers} offers seen.', input)).toBe('On day 2026-03-17: 50 orders, the same; 100 offers seen.')
+  })
+
   it('emphasizes the numbers, and shows only a move the wrong way for its metric in the danger color', () => {
     const parts = summaryParts(render('{orders} {orders:delta} {refunds:delta} {big:delta}').text)
     expect(parts.filter((p) => p.strong).map((p) => [p.text, p.tone])).toEqual([

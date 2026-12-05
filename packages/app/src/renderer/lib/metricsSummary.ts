@@ -126,15 +126,17 @@ function facts(input: SummaryInput): Facts {
   const t = (key: MessageKey, params?: Record<string, string | number>) => translate(locale, key, params)
   const markers = new Set(input.markers ?? [])
   const all = input.allRows ?? rows
-  const endOf = (r: Pick<MetricRow, 'lagDays'>) => lastCompleteDay([r], today)
+  const stepRows = (input.funnel?.steps ?? []).flatMap((st) => all.find((r) => r.id === st.metric) ?? [])
+  // The sentence names one day (`day`), so every number in it is of that day: the last day complete for
+  // all of the view's metrics. A metric that is complete later still says that day's number, not its own last one.
+  const viewEnd = lastCompleteDay([...rows, ...stepRows], today)
+  const endOf = () => viewEnd
   const cache = new Map<string, RangeValue>()
   const value = (r: MetricRow) => {
     let v = cache.get(r.id)
-    if (!v) cache.set(r.id, (v = rangeValue(r, endOf(r), input.range)))
+    if (!v) cache.set(r.id, (v = rangeValue(r, viewEnd, input.range)))
     return v
   }
-  const stepRows = (input.funnel?.steps ?? []).flatMap((st) => all.find((r) => r.id === st.metric) ?? [])
-  const viewEnd = lastCompleteDay([...rows, ...stepRows], today)
   const day = () => {
     if (input.range === 'week') return t('metrics.summary.day.week')
     if (viewEnd === addDays(today, -1)) return t('metrics.summary.day.yesterday')
@@ -142,7 +144,7 @@ function facts(input: SummaryInput): Facts {
   }
   const out: Facts = { input, t, all, scored: rows.filter((r) => !markers.has(r.id)), endOf, value, day }
   if (input.funnel && input.reasons) {
-    const steps = funnelSteps(input.funnel, all, lastCompleteDay(stepRows, today), input.range)
+    const steps = funnelSteps(input.funnel, all, viewEnd, input.range)
     const at = biggestDrop(steps, true)
     const shares = at !== undefined ? input.reasons.get(at + 1) : undefined
     // A segment the file names as went on (`pass`) is no reason; the others are shares of what was lost.
