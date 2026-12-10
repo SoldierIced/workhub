@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { emptyConfig, NO_CAPABILITIES, type AgentRuntime, type ConfigurationService, type StartSessionRequest, type TranscriptReader } from '@workhub/core'
 import { SessionManager } from '../src/main/session-manager'
 
-function harness(hasTranscript: boolean, failStarts = 0) {
+function harness(hasTranscript: boolean, failStarts = 0, usual?: string) {
   const started: StartSessionRequest[] = []
   const stopped: string[] = []
   const events: { type: string; noticeId?: string; title?: string; text?: string }[] = []
@@ -32,6 +32,7 @@ function harness(hasTranscript: boolean, failStarts = 0) {
     history: {},
     emitEvent: (e: { type: string }) => void events.push(e),
     log: (m: string) => void logged.push(m),
+    ...(usual ? { usualModel: async () => ({ id: usual }) } : {}),
     emitChanged: () => {},
     emitReplay: () => {},
     pollMs: 60_000
@@ -116,5 +117,18 @@ describe('SessionManager: reopening a kept session', () => {
     await settle()
     expect(started).toHaveLength(2)
     expect(manager.list().map((v) => v.id)).toEqual([retried.id])
+  })
+})
+
+describe('SessionManager: the model a new session starts with', () => {
+  it('the one asked for, else the usual model, else the last pick', async () => {
+    const asked = harness(true, 0, 'opus')
+    await asked.manager.start({ profileId: null, agentKey: 'claude', cwd: '/w/acme/api', model: 'sonnet', fallbackModel: 'haiku' })
+    const usual = harness(true, 0, 'opus')
+    await usual.manager.start({ profileId: null, agentKey: 'claude', cwd: '/w/acme/api', fallbackModel: 'haiku' })
+    const last = harness(true)
+    await last.manager.start({ profileId: null, agentKey: 'claude', cwd: '/w/acme/api', fallbackModel: 'haiku' })
+    await settle()
+    expect([asked, usual, last].map((h) => h.started[0]?.model)).toEqual(['sonnet', 'opus', 'haiku'])
   })
 })

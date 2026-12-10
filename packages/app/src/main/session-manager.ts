@@ -224,6 +224,8 @@ export interface SessionManagerDeps extends SessionServices {
   setupRunner?: SetupRunner
   /** The main log: a session that failed to start or ended on its own, with the agent's last stderr lines (never prompt text). */
   log?: (message: string) => void
+  /** The model an account uses most (a model id its agent takes): what a session starts with when nothing else is set. */
+  usualModel?: (agent: AgentDefinition, account: AgentAccount | null) => Promise<{ id: string } | null>
 }
 
 /** Where a new session runs; `created` when its worktree was made for it just now (it gets bootstrapped). */
@@ -567,8 +569,14 @@ export class SessionManager {
     this.deps.emitChanged(view)
 
     // session/new can take 10-15 s: answer now, report progress through `changed` events.
-    // What was picked for this session, else the account's defaults, else the agent's (Settings → Agents).
-    const model = input.model ?? account?.defaultModel
+    // What was picked for this session, else the account's default (Settings → Agents), else the
+    // model the account uses most, else the user's last pick; with none, the agent's own default.
+    const pickModel = async (): Promise<string | undefined> => {
+      const set = input.model ?? account?.defaultModel
+      if (set) return set
+      const usual = await this.deps.usualModel?.(choice.agent, account ?? null).catch(() => null)
+      return usual?.id ?? input.fallbackModel
+    }
     const modeId = input.readOnly ? undefined : (input.modeId ?? defaultStartMode(config, choice.agent.id, account))
     // A session reopened (at launch, or by hand from the list) resumes its conversation only when
     // it exists (one never prompted has none, and a transcript may be gone): otherwise the same
@@ -576,6 +584,7 @@ export class SessionManager {
     // checked, so a manual reopen of it keeps resuming, and so does one restored at launch when it
     // resumes over ACP (`session/load`; it falls back to a new conversation with a notice).
     const starting = async () => {
+      const model = await pickModel()
       if (placed.created && placed.worktree && this.deps.worktrees) await this.bootstrap(session, placed.worktree, placed.created.setupCommand)
       const resume = internal.restored
         ? this.reader(session)

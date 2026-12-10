@@ -8,6 +8,7 @@ export const agentsEn = {
   'agentControls.modelIgnored': 'The model asked for is not offered by this agent; it runs with its default.',
   'agentControls.modeIgnored': 'The agent asked for is not offered here; the session runs with the default one.',
   'newSession.model': 'Model',
+  'newSession.usualModel': 'The model you use most with this account ({share}% of the last 30 days)',
   'newSession.mode': 'Agent',
   'newSession.permissionMode': 'Mode',
   'newSession.loadingOptions': 'Reading what this agent offers…',

@@ -100,6 +100,21 @@ export class SessionRecords {
   }
 
   /** Whether a session is recorded. */
+  /**
+   * The models an agent's account answered with since `since` (epoch ms), most turns first: main
+   * turns only (no sub-agents) and no placeholder models (`<synthetic>`). `accountId` null is the
+   * agent's own sign-in.
+   */
+  modelTurns(agent: string, accountId: string | null, since: number): { model: string; turns: number }[] {
+    return this.db.raw
+      .prepare(
+        `SELECT t.model AS model, COUNT(*) AS turns FROM turns t JOIN sessions s ON s.id = t.session_id
+         WHERE t.agent = ? AND s.account_id IS ? AND t.at >= ? AND t.sidechain = 0 AND t.model IS NOT NULL AND t.model NOT LIKE '<%'
+         GROUP BY t.model ORDER BY turns DESC, t.model`
+      )
+      .all(agent, accountId, since) as { model: string; turns: number }[]
+  }
+
   has(sessionId: string): boolean {
     return !!this.db.raw.prepare('SELECT 1 FROM sessions WHERE id = ?').get(sessionId)
   }

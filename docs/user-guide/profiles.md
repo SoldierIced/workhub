@@ -114,7 +114,7 @@ The id (made from the name), environment variables, command and session defaults
 | Offer in the profile | Whether new sessions of the profile being edited can use the account. Other profiles turn it on on their **Agents** page. |
 | Environment variables | Extra variables for this account's sessions, such as `OPENAI_API_KEY` for Codex. The names are saved in the settings; the values are kept encrypted in the secret store (`secrets.json`), never in `config.json`, and the fields are masked. Values saved in `config.json` by an older version move to the secret store the next time Workhub starts. |
 | Command | A different executable to run instead of the agent's own command. The agent's arguments are kept. |
-| Default model, Default agent or mode | What new sessions of this account start with: a list of what the agent offers, or **Other…** for any id. You can still change them in the session. |
+| Default model, Default agent or mode | What new sessions of this account start with: a list of what the agent offers, or **Other…** for any id. You can still change them in the session. Without a default model, a new session starts on the model the account used most in the last 30 days. |
 
 Agents without an account here (Kiro, Codex and so on) are still offered, with their own sign-in.
 Kiro has one sign-in per computer (`kiro-cli login`); an account for Kiro only runs it with other

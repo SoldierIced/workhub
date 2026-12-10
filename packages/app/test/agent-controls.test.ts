@@ -266,9 +266,11 @@ describe('picker state', () => {
     expect(sessionModelPicker({ ...base, models: [] } as SessionView).visible).toBe(false)
   })
 
-  it('start choice: last pick, else account default, else the agent default; picks no longer offered are dropped', () => {
-    const options = { models: [{ id: 'auto', name: 'auto' }, { id: 'sonnet', name: 'sonnet' }], modes: [{ id: 'explorer', name: 'explorer' }, { id: 'plan', name: 'plan' }] }
-    expect(initialStartChoice('model', options, 'sonnet', { defaultModel: 'auto' })).toBe('sonnet')
+  it('start choice: account default, else the usual model, else the last pick, else the agent default; picks no longer offered are dropped', () => {
+    const options = { models: [{ id: 'auto', name: 'auto' }, { id: 'sonnet', name: 'sonnet' }, { id: 'opus', name: 'opus' }], modes: [{ id: 'explorer', name: 'explorer' }, { id: 'plan', name: 'plan' }] }
+    expect(initialStartChoice('model', options, 'sonnet', { defaultModel: 'auto' }, undefined, 'opus')).toBe('auto')
+    expect(initialStartChoice('model', options, 'sonnet', {}, undefined, 'opus')).toBe('opus')
+    expect(initialStartChoice('model', options, 'sonnet', {}, undefined, 'gone')).toBe('sonnet')
     expect(initialStartChoice('model', options, 'gone', { defaultModel: 'auto' })).toBe('auto')
     expect(initialStartChoice('mode', options, undefined, { defaultMode: 'explorer' })).toBe('explorer')
     expect(initialStartChoice('mode', options, undefined, null)).toBe('')

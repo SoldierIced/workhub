@@ -15,7 +15,12 @@ declares what it supports, and the screen shows only the controls that agent has
   agents in its order, the first one marked **(default)** and the other accounts with their usage
   when it is known; its last item, **Order and pick agents of {profile}…**, opens the profile's
   **Agents** tab in Settings (see [Profile › Agents](settings.md#profile--agents)). When the
-  account picked has a default model, **Model** starts on **Account default**. The lists come
+  account picked has a default model, **Model** starts on **Account default**. Otherwise it starts
+  on the model the account used most in the last 30 days (sub-agents not counted, at least 20
+  turns), with a line under it giving its share, else on your last pick for that agent. A session
+  started without the dialog (a pull request, Investigate, reopening from a group) follows the
+  same order; with none of them, the agent's own default applies (for Claude Code, the `model` in
+  its `settings.json`). The lists come
   from what the agent reports, so a new agent shows its models and modes after its first session
   (**List again** refreshes them). Claude's and Kiro's models are also read again for each account
   when Workhub starts, without sending a prompt, so a model gained since the last session (a

@@ -479,7 +479,7 @@ function Shell() {
         ...asked,
         cols: 100,
         rows: 30,
-        model: readPrefs().models[member.agentKey],
+        fallbackModel: readPrefs().models[member.agentKey],
         modeId: readPrefs().modes[member.agentKey]
       })
       openSession(view.id)
@@ -496,7 +496,7 @@ function Shell() {
     if (!claude) return toast(t('health.investigate.noAgent'), 'danger')
     try {
       const cwd = folder ?? profile?.folders?.[0] ?? (await window.hub.getDefaultCwd())
-      const view = await window.hub.sessions.start({ profileId: activeProfileId, agentKey: claude.key, cwd, cols: 100, rows: 30, mode: 'app', model: readPrefs().models[claude.key] })
+      const view = await window.hub.sessions.start({ profileId: activeProfileId, agentKey: claude.key, cwd, cols: 100, rows: 30, mode: 'app', fallbackModel: readPrefs().models[claude.key] })
       setComposerDraft(view.id, draft)
       openSession(view.id)
       toast(t('health.investigate.drafted'))

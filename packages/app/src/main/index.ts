@@ -92,6 +92,7 @@ import { createDiagnosticsExporter } from './diagnostics-export-app'
 import { createUsageCsvExporter } from './usage-csv'
 import { jobReports } from './job-reporter'
 import { ChatJournals } from './chat-journal'
+import { USUAL_MODEL_DAYS, usualModel } from './usual-model'
 import { HISTORY_LIST_DEPTH, listAllHistory, searchAllHistory } from './history'
 import { HistoryIndexer } from './history-indexer'
 import { createTranscriptReader } from './transcript-worker-electron'
@@ -166,7 +167,7 @@ import { planView, registerPlanIpc } from './plan-ipc'
 import { PlannerService, type PlannerState } from './planner-service'
 import { addControlInboxItems, registerPlannerIpc } from './planner-ipc'
 import { expandHome } from './automations'
-import { defaultStartMode, gatePrompt, installPlanEntry, installQueue, owningProfile, profileFolderPaths, profileRefreshMs, productCalendarEvents, ticketsInProgress, type CalendarState } from '@workhub/core'
+import { accountAgentId, defaultStartMode, gatePrompt, type AgentAccount, type AgentDefinition, installPlanEntry, installQueue, owningProfile, profileFolderPaths, profileRefreshMs, productCalendarEvents, ticketsInProgress, type CalendarState } from '@workhub/core'
 import { createWindows, FILE_WINDOW_SIZE, PLAN_ITEM_WINDOW_SIZE, REVIEW_LOOP_WINDOW_SIZE } from './windows'
 import { createBroadcast } from './broadcast'
 import { createTrayController } from './tray-controller'
@@ -829,7 +830,14 @@ const analyticsRecorder = new AnalyticsRecorder({
   records: sessionRecords,
   agentOf: (v) => spendAgentId(configCache ? knownAgents(configCache).find((a) => a.id === v.agentId) : undefined, v.agentId),
   log: (m) => diagnostics.log.warn(m) })
+/** The model an account answered with most over the last 30 days, as its agent's picker names it. */
+const usualModelOf = async (agent: AgentDefinition, account: AgentAccount | null): Promise<{ id: string; share: number } | null> => {
+  const options = await agentOptions.get(agent, account).catch(() => null)
+  const turns = sessionRecords.modelTurns(accountAgentId(agent), account?.id ?? null, Date.now() - USUAL_MODEL_DAYS * 86_400_000)
+  return usualModel(turns, options?.models ?? [])
+}
 const sessions = new SessionManager({
+  usualModel: usualModelOf,
   config: configuration,
   log: (m) => diagnostics.log.warn(m),
   worktrees: new GitWorktrees(),
@@ -1493,6 +1501,7 @@ function registerIpc(): void {
     wslHost: wslHostOf,
     agentPath: () => [sessionPath() ?? process.env['PATH'] ?? '', ...fallbackPath].filter(Boolean).join(delimiter),
     agentOptions,
+    usualModel: usualModelOf,
     usage,
     kiroSpend,
     apiSpend,

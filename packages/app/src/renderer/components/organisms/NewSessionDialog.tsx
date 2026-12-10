@@ -226,7 +226,7 @@ export function NewSessionDialog({ open, onOpenChange, profileId, agents: active
           setOptions(o)
           const prefs = readPrefs()
           // The account's own model is what an empty pick starts with: "Account default" says so.
-          const initialModel = initialStartChoice('model', o, prefs.models[key], chosen.account)
+          const initialModel = initialStartChoice('model', o, prefs.models[key], chosen.account, undefined, o.usual?.id)
           setModel(initialModel && initialModel === chosen.account?.defaultModel ? '' : initialModel)
           setModeId(initialStartChoice('mode', o, prefs.modes[key], chosen.account, currentConfig()?.config.options?.agentDefaultModes?.[chosen.agent.id]))
         },
@@ -362,7 +362,7 @@ export function NewSessionDialog({ open, onOpenChange, profileId, agents: active
               </Field>
             )}
             {(options?.models.length ?? 0) > 0 && (
-              <Field label={t('newSession.model')}>
+              <Field label={t('newSession.model')} hint={model && model === options?.usual?.id ? t('newSession.usualModel', { share: options.usual.share }) : undefined}>
                 <Select
                   aria-label={t('newSession.model')}
                   value={model}

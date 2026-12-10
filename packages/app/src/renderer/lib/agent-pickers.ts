@@ -50,8 +50,8 @@ export function sessionModePicker(v: SessionView): PickerState & { kind: 'agent'
 }
 
 /**
- * What a new session starts with. Model: the last pick for this agent key, else the account's
- * default. Mode: the defaults set in Settings → Agents win (the account's, then the agent's), so a
+ * What a new session starts with. Model: the account's default, else the model the account uses
+ * most (`usual`), else the last pick for this agent key. Mode: the defaults set in Settings → Agents win (the account's, then the agent's), so a
  * default permission mode applies to every new session; with none set, the last pick. Else the
  * agent's own default (`''`). A candidate the agent no longer lists is dropped; with no list known
  * yet it is kept (the agent ignores an unknown one).
@@ -61,10 +61,11 @@ export function initialStartChoice(
   options: Pick<AgentOptionsView, 'models' | 'modes'> | null,
   remembered: string | undefined,
   account: Pick<AgentAccount, 'defaultModel' | 'defaultMode'> | null,
-  agentDefaultMode?: string
+  agentDefaultMode?: string,
+  usual?: string
 ): string {
   const list = (kind === 'model' ? options?.models : options?.modes) ?? []
-  const candidates = kind === 'model' ? [remembered, account?.defaultModel] : [account?.defaultMode, agentDefaultMode, remembered]
+  const candidates = kind === 'model' ? [account?.defaultModel, usual, remembered] : [account?.defaultMode, agentDefaultMode, remembered]
   for (const candidate of candidates) {
     if (!candidate) continue
     if (!list.length || list.some((o) => o.id === candidate)) return candidate

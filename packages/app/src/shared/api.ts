@@ -243,8 +243,10 @@ export interface StartSessionInput {
   resumeAgentSessionId?: string
   /** Reopen a session that has no agent session id (a plain terminal) under its old identity, so it keeps its group. */
   identity?: string
-  /** Model to start with (remembered per agent and account by the renderer); else the account's default. */
+  /** Model to start with, as picked; else the account's default, else the model the account uses most, else `fallbackModel`. */
   model?: string
+  /** The user's last pick for this agent: used only when the account has no default and no usual model. */
+  fallbackModel?: string
   /** Reasoning effort to start with (Claude); else the account's setting. */
   effort?: string
   /** Session mode to start in: the agent or persona (Kiro, OpenCode), the approval preset (Codex); else the account's default. */
@@ -518,6 +520,8 @@ export interface AgentOptionsView {
   at?: number
   /** What the modes are: an agent's personas (Kiro, OpenCode) or permission presets. */
   modeSemantics: AgentDefinition['modeSemantics']
+  /** The model the account used most in the last 30 days (a `models` id) and its share of the turns, 0-100. */
+  usual?: { id: string; share: number }
 }
 
 export interface AgentsApi {

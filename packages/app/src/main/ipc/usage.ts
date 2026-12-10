@@ -1,5 +1,5 @@
 import { agentAvailability } from '@workhub/adapters/agent-acp'
-import { hostAgentAvailability, knownAgents, setSessionCeiling, type AgentAvailability, type ConfigurationService, type CreditSpend, type SessionCeilings, type WorkhubConfig } from '@workhub/core'
+import { hostAgentAvailability, knownAgents, setSessionCeiling, type AgentAccount, type AgentAvailability, type AgentDefinition, type ConfigurationService, type CreditSpend, type SessionCeilings, type WorkhubConfig } from '@workhub/core'
 import type { AgentOptionsService } from '../agent-options'
 import type { AgentUsageService } from '../agent-usage'
 import type { ApiSpendService } from '../api-spend'
@@ -24,6 +24,8 @@ export interface UsageIpcDeps {
   /** The WSL distribution a profile runs in and whether its host has connected; null on this computer. */
   wslHost?: (config: WorkhubConfig, profileId: string) => { distro: string; connected: boolean } | null
   agentOptions: AgentOptionsService
+  /** The model an account uses most, as its agent's picker names it. */
+  usualModel?: (agent: AgentDefinition, account: AgentAccount | null) => Promise<{ id: string; share: number } | null>
   usage: AgentUsageService
   kiroSpend: () => Promise<CreditSpend | null>
   apiSpend: Pick<ApiSpendService, 'summary'>
@@ -53,7 +55,9 @@ export function registerUsageIpc(ipc: IpcRegistrar, deps: UsageIpcDeps): void {
     const config = await configuration.current()
     const choice = typeof agentKey === 'string' ? resolveChoice(config, config.activeProfileId ?? null, agentKey) : null
     if (!choice) return { models: [], modes: [], source: 'none', modeSemantics: 'none' }
-    return agentOptions.get(choice.agent, choice.account, refresh === true)
+    const options = await agentOptions.get(choice.agent, choice.account, refresh === true)
+    const usual = await deps.usualModel?.(choice.agent, choice.account).catch(() => null)
+    return usual ? { ...options, usual } : options
   })
   ipc.handle('usage:get', (_e, refresh?: boolean) => (refresh ? usage.refresh() : usage.current()))
   ipc.handle('usage:refreshNow', () => usage.refresh({ force: true }))

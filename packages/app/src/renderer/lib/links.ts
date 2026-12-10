@@ -55,7 +55,7 @@ export function agentForDraft(profile: Pick<Profile, 'preferredAgents'> | undefi
 /** The start request that reopens a past session (the History screen's resume, shared with the PR and ticket windows). */
 export async function resumeInput(profileId: string | null, e: HistoryItem, mode: 'app' | 'console', model: (agentKey: string) => string | undefined, defaultCwd: () => Promise<string>): Promise<StartSessionInput> {
   const agentKey = effectiveAgentKey(e.agentId, e.accountId)
-  return { profileId, agentKey, cwd: e.cwd || (await defaultCwd()), mode, resumeAgentSessionId: e.agentSessionId, model: model(agentKey), cols: 100, rows: 30 }
+  return { profileId, agentKey, cwd: e.cwd || (await defaultCwd()), mode, resumeAgentSessionId: e.agentSessionId, fallbackModel: model(agentKey), cols: 100, rows: 30 }
 }
 
 export type PullRequestPromptIntent = Extract<SessionIntent, { kind: 'pullRequestPrompt' }>
@@ -94,7 +94,7 @@ export interface IntentDeps {
 const failure = (message: MessageKey, params?: Params): IntentOutcome => ({ kind: 'error', message, params })
 
 async function startDrafted(deps: IntentDeps, profileId: string | null, agent: EffectiveAgent, cwd: string, text: string): Promise<IntentOutcome> {
-  const view = await deps.start({ profileId, agentKey: agent.key, cwd, cols: 100, rows: 30, mode: 'app', model: deps.model(agent.key) })
+  const view = await deps.start({ profileId, agentKey: agent.key, cwd, cols: 100, rows: 30, mode: 'app', fallbackModel: deps.model(agent.key) })
   deps.setDraft(view.id, text)
   return { kind: 'started', sessionId: view.id, folder: cwd, drafted: true }
 }
@@ -118,7 +118,7 @@ async function promptPullRequest(deps: IntentDeps, intent: PullRequestPromptInte
   if (!intent.start) return { kind: 'offer', intent, folder: choice.path, onBranch: choice.reason === 'branch' }
   const agent = agentForDraft(deps.profile, deps.agents, false)
   if (!agent) return failure('links.noAgent')
-  const view = await deps.start({ profileId, agentKey: agent.key, cwd: choice.path, cols: 100, rows: 30, mode: 'app', model: deps.model(agent.key) })
+  const view = await deps.start({ profileId, agentKey: agent.key, cwd: choice.path, cols: 100, rows: 30, mode: 'app', fallbackModel: deps.model(agent.key) })
   if (!send(view.id, prompt, view.state ?? 'starting')) return failure('prFeedback.notSent')
   return { kind: 'sent', sessionId: view.id, started: { folder: choice.path } }
 }
@@ -148,7 +148,7 @@ export async function runIntent(deps: IntentDeps, intent: SessionIntent): Promis
     if (!agent) return failure(review ? 'links.noClaude' : 'links.noAgent')
     const cwd = chooseFolderForPullRequest(pr, await deps.checkouts(intent.profileId)).path ?? (await deps.defaultCwd())
     if (review) return await startDrafted(deps, intent.profileId, agent, cwd, reviewPrompt(deps.locale, pr, deps.overrides))
-    const view = await deps.start({ profileId: intent.profileId, agentKey: agent.key, cwd, cols: 100, rows: 30, model: deps.model(agent.key) })
+    const view = await deps.start({ profileId: intent.profileId, agentKey: agent.key, cwd, cols: 100, rows: 30, fallbackModel: deps.model(agent.key) })
     return { kind: 'started', sessionId: view.id, folder: cwd, drafted: false }
   } catch (e) {
     return failure('links.failed', { message: errorText(e) })

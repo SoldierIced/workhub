@@ -10,6 +10,7 @@ export const agentsEs: Record<keyof typeof agentsEn, string> = {
   'agentControls.modelIgnored': 'Este agente no ofrece el modelo pedido; corre con su modelo por defecto.',
   'agentControls.modeIgnored': 'El agente pedido no está disponible aquí; la sesión corre con el de por defecto.',
   'newSession.model': 'Modelo',
+  'newSession.usualModel': 'El modelo que más usas con esta cuenta ({share}% de los últimos 30 días)',
   'newSession.mode': 'Agente',
   'newSession.permissionMode': 'Modo',
   'newSession.loadingOptions': 'Leyendo lo que ofrece este agente…',
