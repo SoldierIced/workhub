@@ -1,6 +1,34 @@
 {
   "releases": [
     {
+      "version": "2.0.0-alpha.51",
+      "date": "2026-12-10",
+      "items": [
+        {
+          "kind": "fixed",
+          "title": {
+            "en": "Health environment ids follow their name",
+            "es": "El id de un entorno de Salud sigue a su nombre"
+          },
+          "body": {
+            "en": "A new environment named Prod gets the id prod instead of p, and its settings stay open while you type the name.",
+            "es": "Un entorno nuevo llamado Prod recibe el id prod en lugar de p, y sus ajustes siguen abiertos mientras escribes el nombre."
+          }
+        },
+        {
+          "kind": "improved",
+          "title": {
+            "en": "Edit an environment's id",
+            "es": "Edita el id de un entorno"
+          },
+          "body": {
+            "en": "Set the id flow maps and metric files use in Health settings. Flow maps also says when a map names an environment you do not have.",
+            "es": "Define en los ajustes de Salud el id que usan los mapas de flujo y los archivos de métricas. Mapas de flujo también avisa cuando un mapa nombra un entorno que no tienes."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.0.0-alpha.50",
       "date": "2026-12-05",
       "items": [

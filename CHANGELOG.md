@@ -4,6 +4,13 @@ All notable changes to Workhub 2 are listed here. Entries from 2.0.0-alpha.2 on 
 [release-please](https://github.com/googleapis/release-please) from the Conventional Commits on
 `main`; see the release process in [CONTRIBUTING.md](CONTRIBUTING.md#releases).
 
+## [2.0.0-alpha.51](https://github.com/SoldierIced/workhub/compare/v2.0.0-alpha.50...v2.0.0-alpha.51) (2026-12-10)
+
+
+### Bug Fixes
+
+* **app:** let a Health environment's id follow its name and be edited ([bfcd05a](https://github.com/SoldierIced/workhub/commit/bfcd05a6a89c5a3dcde095f70888de13ece3c38a)), closes [#200](https://github.com/SoldierIced/workhub/issues/200)
+
 ## [2.0.0-alpha.50](https://github.com/SoldierIced/workhub/compare/v2.0.0-alpha.49...v2.0.0-alpha.50) (2026-12-05)
 
 
