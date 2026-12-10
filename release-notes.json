@@ -1,6 +1,45 @@
 {
   "releases": [
     {
+      "version": "2.0.0-alpha.52",
+      "date": "2026-12-10",
+      "items": [
+        {
+          "kind": "improved",
+          "title": {
+            "en": "New sessions start on the model you use most",
+            "es": "Las sesiones nuevas arrancan en el modelo que más usas"
+          },
+          "body": {
+            "en": "Without a default model on the account, a new session picks the model that account used most in the last 30 days, and the New session dialog says so.",
+            "es": "Si la cuenta no tiene un modelo por defecto, una sesión nueva toma el que esa cuenta más usó en los últimos 30 días, y el diálogo Nueva sesión lo indica."
+          }
+        },
+        {
+          "kind": "fixed",
+          "title": {
+            "en": "Plan usage stays on screen when a read fails",
+            "es": "El uso del plan sigue a la vista cuando falla una lectura"
+          },
+          "body": {
+            "en": "A failed read no longer hides your usage: the last good numbers stay, with their time and the reason on hover.",
+            "es": "Una lectura fallida ya no oculta tu uso: quedan los últimos números buenos, con su hora y el motivo al pasar el mouse."
+          }
+        },
+        {
+          "kind": "fixed",
+          "title": {
+            "en": "A lost conversation is no longer replaced in silence",
+            "es": "Una conversación perdida ya no se reemplaza en silencio"
+          },
+          "body": {
+            "en": "When a reopened session's earlier conversation cannot be found, the chat says a new one started.",
+            "es": "Cuando no se encuentra la conversación anterior de una sesión reabierta, el chat avisa que empezó una nueva."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.0.0-alpha.51",
       "date": "2026-12-10",
       "items": [
