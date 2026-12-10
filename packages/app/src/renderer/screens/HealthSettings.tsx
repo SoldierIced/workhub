@@ -18,10 +18,12 @@ import type { MessageKey } from '../i18n/translate'
 import {
   connectionToForm,
   emptyEnvironment,
-  environmentId,
+  environmentIdProblems,
   environmentToForm,
   formToConnection,
   formToEnvironment,
+  renameEnvironment,
+  retypeEnvironmentId,
   withStockIndices,
   type ConnectionForm,
   type EnvironmentForm
@@ -145,13 +147,23 @@ export function HealthSettings({ snap, run, focusSecret, profileId, onOpenModule
       setFormError('health.settings.invalidEnvironment')
       return { ok: false, problem: t('health.settings.invalidEnvironment') }
     }
+    if (Object.keys(environmentIdProblems(envs)).length > 0) {
+      setFormError('health.settings.invalidEnvironmentId')
+      return { ok: false, problem: t('health.settings.invalidEnvironmentId') }
+    }
     setFormError(null)
     if (!(await saveProfile((p) => ({ ...p, health: { ...p.health, refreshMinutes: refresh, environments: envs.map(formToEnvironment) } })))) return { ok: false }
-    setEnvBaseline({ refresh, envs })
+    // Stored now: their ids no longer follow the names.
+    const saved = envs.map((e) => (e.autoId ? { ...e, autoId: false } : e))
+    setEnvs(saved)
+    setEnvBaseline({ refresh, envs: saved })
     return { ok: true }
   }
   const fieldError = (key: MessageKey) => (formError === key ? t(key) : undefined)
 
+  const idProblems = environmentIdProblems(envs)
+  /** The id an environment had when it was loaded or last saved; none for a new one. */
+  const storedId = (e: EnvironmentForm) => envBaseline.envs.find((b) => b.key === e.key && !b.autoId)?.id
   const updateEnv = (index: number, patch: Partial<EnvironmentForm>) => setEnvs((all) => all.map((e, i) => (i === index ? { ...e, ...patch } : e)))
   const addEnv = () => setEnvs((all) => [...all, emptyEnvironment(all.map((e) => e.id))])
   const setThreshold = (index: number, key: keyof HealthThresholds, value: number | boolean) =>
@@ -259,7 +271,7 @@ export function HealthSettings({ snap, run, focusSecret, profileId, onOpenModule
             </Field>
             {envs.length === 0 && <EmptyState compact title={t('health.settings.noEnvironments')} />}
             {envs.map((e, i) => (
-              <details key={e.id} open={envs.length === 1 || !e.name} className="rounded-md border border-border">
+              <details key={e.key} open={envs.length === 1 || !e.name || storedId(e) === undefined} className="rounded-md border border-border">
                 <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-base font-medium">
                   <span className="flex-1">{e.name || t('health.settings.envName')}</span>
                   <button
@@ -276,8 +288,18 @@ export function HealthSettings({ snap, run, focusSecret, profileId, onOpenModule
                 </summary>
                 <div className="grid grid-cols-2 gap-4 border-t border-border p-3">
                   <Field label={t('health.settings.envName')} error={formError === 'health.settings.invalidEnvironment' && !e.name.trim() ? t('health.settings.invalidEnvironment') : undefined}>
-                    <Input value={e.name} onChange={(ev) => updateEnv(i, { name: ev.target.value, id: e.id.startsWith('environment') ? environmentId(ev.target.value, envs.filter((_, j) => j !== i).map((x) => x.id)) : e.id })} />
+                    <Input value={e.name} onChange={(ev) => setEnvs((all) => renameEnvironment(all, i, ev.target.value))} />
                   </Field>
+                  <Field
+                    label={t('health.settings.envId')}
+                    hint={t('health.settings.envIdHint')}
+                    error={idProblems[i] === 'invalid' ? t('health.settings.envIdInvalid') : idProblems[i] === 'duplicate' ? t('health.settings.envIdDuplicate') : undefined}
+                  >
+                    <Input value={e.id} onChange={(ev) => setEnvs((all) => retypeEnvironmentId(all, i, ev.target.value))} spellCheck={false} autoComplete="off" className="font-mono" />
+                  </Field>
+                  {storedId(e) !== undefined && storedId(e) !== e.id && !idProblems[i] && (
+                    <p className="col-span-2 rounded-md bg-warning-soft px-3 py-2 text-sm text-warning">{t('health.settings.envIdChanged', { from: storedId(e) ?? '', to: e.id })}</p>
+                  )}
                   <Field label={t('health.settings.envValues')} hint={t('health.settings.envValuesHint')}>
                     <Input value={e.values} onChange={(ev) => updateEnv(i, { values: ev.target.value })} placeholder="prod, production" spellCheck={false} />
                   </Field>

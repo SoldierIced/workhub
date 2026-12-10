@@ -11,7 +11,12 @@ import {
 
 /** Settings → Health form state: plain strings and booleans, converted to and from the stored shapes. */
 export interface EnvironmentForm {
+  /** Names the environment on disk: flow maps and metric files point to it. */
   id: string
+  /** Keeps the form's block in place while the id changes; never stored. */
+  key: string
+  /** The id follows the name: true for a new environment until its id is typed or it is saved. */
+  autoId: boolean
   name: string
   /** Comma separated `service.environment` values. */
   values: string
@@ -76,13 +81,20 @@ export const splitValues = (text: string): string[] =>
     .map((v) => v.trim())
     .filter(Boolean)
 
+/** What makes an environment id valid: lowercase letters and digits, words joined by single dashes. */
+export const ENVIRONMENT_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+let nextKey = 0
+
 export function emptyEnvironment(taken: readonly string[]): EnvironmentForm {
-  return { id: environmentId('environment', taken), name: '', values: '', errors: '', traces: '', metrics: '', k8sSuffix: '', kubeState: false, kibana: '', thresholds: { ...DEFAULT_HEALTH_THRESHOLDS } }
+  return { id: environmentId('environment', taken), key: `new-${++nextKey}`, autoId: true, name: '', values: '', errors: '', traces: '', metrics: '', k8sSuffix: '', kubeState: false, kibana: '', thresholds: { ...DEFAULT_HEALTH_THRESHOLDS } }
 }
 
 export function environmentToForm(e: HealthEnvironment): EnvironmentForm {
   return {
     id: e.id,
+    key: e.id,
+    autoId: false,
     name: e.name,
     values: e.apmEnvironments.join(', '),
     errors: e.apm.errors,
@@ -106,6 +118,29 @@ export function formToEnvironment(f: EnvironmentForm): HealthEnvironment {
     kibanaUrl: f.kibana.trim(),
     thresholds: f.thresholds
   }
+}
+
+/** The environments with one renamed: a new environment's id follows its name until the id is typed. */
+export function renameEnvironment(envs: readonly EnvironmentForm[], index: number, name: string): EnvironmentForm[] {
+  const others = envs.filter((_, i) => i !== index).map((e) => e.id)
+  return envs.map((e, i) => (i !== index ? e : { ...e, name, ...(e.autoId ? { id: environmentId(name || 'environment', others) } : {}) }))
+}
+
+/** The environments with one id typed by hand; from then on it no longer follows the name. */
+export function retypeEnvironmentId(envs: readonly EnvironmentForm[], index: number, id: string): EnvironmentForm[] {
+  return envs.map((e, i) => (i !== index ? e : { ...e, id: id.trim().toLowerCase(), autoId: false }))
+}
+
+export type EnvironmentIdProblem = 'invalid' | 'duplicate'
+
+/** What is wrong with each environment's id, by index: not a valid id, or one another environment has too. */
+export function environmentIdProblems(envs: readonly Pick<EnvironmentForm, 'id'>[]): Record<number, EnvironmentIdProblem> {
+  const out: Record<number, EnvironmentIdProblem> = {}
+  envs.forEach((e, i) => {
+    if (!ENVIRONMENT_ID_PATTERN.test(e.id)) out[i] = 'invalid'
+    else if (envs.some((o, j) => j !== i && o.id === e.id)) out[i] = 'duplicate'
+  })
+  return out
 }
 
 /** Elastic's stock APM data streams, offered as a starting point. */

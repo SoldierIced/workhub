@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PrEvent } from '@workhub/core'
 import { blindSpotText, folderForService, formatMs, formatRate, reasonText, visibleBlindSpots } from '../src/renderer/lib/health'
-import { environmentId, formToConnection, formToEnvironment, connectionToForm, emptyConnectionForm, splitValues, environmentToForm, emptyEnvironment } from '../src/renderer/lib/healthForm'
+import { environmentId, environmentIdProblems, formToConnection, formToEnvironment, connectionToForm, emptyConnectionForm, renameEnvironment, retypeEnvironmentId, splitValues, environmentToForm, emptyEnvironment } from '../src/renderer/lib/healthForm'
 import { isNotifiable, prNotificationText } from '../src/renderer/lib/prEvents'
 import { onComposerDraft, setComposerDraft, takeComposerDraft } from '../src/renderer/lib/drafts'
 import { translate, translatePlural } from '../src/renderer/i18n/translate'
@@ -59,6 +59,32 @@ describe('Health form conversions', () => {
     expect(environmentId('Develop', ['develop'])).toBe('develop-2')
     expect(environmentId('***', [])).toBe('environment')
     expect(splitValues('a, b\nc,,')).toEqual(['a', 'b', 'c'])
+  })
+  it('lets a new environment\'s id follow its whole name, typed one key at a time', () => {
+    let envs = [emptyEnvironment([])]
+    for (const name of ['P', 'Pr', 'Pro', 'Prod']) envs = renameEnvironment(envs, 0, name)
+    expect(envs[0]?.id).toBe('prod')
+    envs = [...envs, emptyEnvironment(envs.map((e) => e.id))]
+    for (const name of ['D', 'De', 'Develop']) envs = renameEnvironment(envs, 1, name)
+    expect(envs[1]?.id).toBe('develop')
+    expect(renameEnvironment(envs, 1, '')[1]?.id).toBe('environment')
+  })
+  it('keeps a stored or typed id when the name changes', () => {
+    const stored = environmentToForm(formToEnvironment({ ...emptyEnvironment([]), id: 'prod', name: 'Prod' }))
+    expect(stored).toMatchObject({ id: 'prod', key: 'prod', autoId: false })
+    expect(renameEnvironment([stored], 0, 'Production')[0]?.id).toBe('prod')
+    const typed = retypeEnvironmentId([emptyEnvironment([])], 0, ' Live ')
+    expect(typed[0]).toMatchObject({ id: 'live', autoId: false })
+    expect(renameEnvironment(typed, 0, 'Prod')[0]?.id).toBe('live')
+  })
+  it('keeps the form-only fields out of what is stored', () => {
+    expect(Object.keys(formToEnvironment({ ...emptyEnvironment([]), name: 'Prod' }))).not.toContain('key')
+    expect(Object.keys(formToEnvironment({ ...emptyEnvironment([]), name: 'Prod' }))).not.toContain('autoId')
+  })
+  it('flags invalid and repeated environment ids', () => {
+    expect(environmentIdProblems([{ id: 'prod' }, { id: 'develop-eu' }])).toEqual({})
+    expect(environmentIdProblems([{ id: '' }, { id: 'Prod' }, { id: 'a--b' }, { id: '-x' }, { id: 'a b' }])).toEqual({ 0: 'invalid', 1: 'invalid', 2: 'invalid', 3: 'invalid', 4: 'invalid' })
+    expect(environmentIdProblems([{ id: 'prod' }, { id: 'prod' }, { id: 'develop' }])).toEqual({ 0: 'duplicate', 1: 'duplicate' })
   })
 })
 

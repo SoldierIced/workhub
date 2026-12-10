@@ -126,6 +126,16 @@ export function splitFlowFavorites<T extends Pick<FlowMapSummary, 'id' | 'name'>
   return { starred: maps.filter((m) => ids.has(m.id)).sort((a, b) => a.name.localeCompare(b.name)), rest: maps.filter((m) => !ids.has(m.id)) }
 }
 
+/**
+ * The maps no environment shows: each names an environment id that is not configured. Their ids
+ * sorted, and how many maps name them; empty when every map has a home.
+ */
+export function unknownFlowEnvironments(maps: readonly Pick<FlowMapSummary, 'environmentId'>[], environmentIds: readonly string[]): { ids: string[]; maps: number } {
+  const known = new Set(environmentIds)
+  const lost = maps.filter((m) => m.environmentId && !known.has(m.environmentId))
+  return { ids: [...new Set(lost.map((m) => m.environmentId as string))].sort(), maps: lost.length }
+}
+
 /** How a picked part is named in the band under the diagram: its name, and the line under it. */
 export interface FlowPartHeading {
   /** A node's or a stage's label; a hop's two ends ("orders → payments"). */

@@ -29,6 +29,11 @@ the **Elastic (ELK)** page, and the environments (step 6) and refresh interval o
    way), its APM errors, traces and metrics indexes (or **Use Elastic's default data streams**), the
    **Kubernetes index suffix**, whether it **Ships kube-state metrics**, and an optional **Kibana
    URL** that adds Kibana buttons. **Thresholds** decide when something is flagged.
+   Each environment also has an **Id**: flow maps (`environmentId`) and metric files name the
+   environment by it. A new environment's id follows its name (`Prod` → `prod`) until you type one;
+   it takes lowercase letters, digits and single dashes, and no two environments share one.
+   Changing the id of a saved environment unlinks the maps and metrics that name the old id, and
+   their flow history starts over.
 
 All queries are read-only aggregations. Error trends are cached for 30 minutes and slow endpoints
 for an hour.

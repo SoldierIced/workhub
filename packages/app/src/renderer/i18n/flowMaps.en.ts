@@ -303,6 +303,8 @@ export const flowMapsEn = {
   'flowMapPrompt.ask': 'Please: (1) say where this flow spends its time and whether that is expected; (2) propose the `measure` entries (and new nodes or hops) that would complete the map, using names as APM reports them, and offer to write the updated file; (3) if a part looks slow or failing, suggest what to check in its repository. Ask before changing anything.',
   'flowMaps.settingsButton': 'Settings',
   'flowMaps.noMaps': 'No flow maps yet',
+  'flowMaps.unknownEnvironments.one': '{count} map names an environment id that is not configured ({ids}), so no environment shows it. Set that id on an environment in Settings → Profiles → Screens → Health → General, or change the map\'s environmentId.',
+  'flowMaps.unknownEnvironments.other': '{count} maps name environment ids that are not configured ({ids}), so no environment shows them. Set those ids on environments in Settings → Profiles → Screens → Health → General, or change the maps\' environmentId.',
   'flowMaps.healthOff.badge': 'Health off · no numbers',
   'flowMaps.healthOff.noMap': 'This map is drawn here once Health is set up for the profile.',
   'flowMaps.list.over.one': '{count} part over its limits',

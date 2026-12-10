@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { flowCoverage, flowMetricErrorText, parseFlowMap, rankFlowParts, type FlowMap, type FlowMapReading } from '@workhub/core'
 import { TooltipProvider } from '../src/renderer/components/atoms'
-import { flowMapDigest, flowMapStanding, flowPartHeading, flowPartStanding, flowPartTones, openRowAfterPick, splitFlowFavorites, toggleFlowFavorite } from '../src/renderer/lib/flowMapCards'
+import { flowMapDigest, flowMapStanding, flowPartHeading, flowPartStanding, flowPartTones, openRowAfterPick, splitFlowFavorites, toggleFlowFavorite, unknownFlowEnvironments } from '../src/renderer/lib/flowMapCards'
 import { parsePrefs } from '../src/renderer/lib/prefs'
 import { FlowMapList } from '../src/renderer/screens/flowMaps/FlowMapList'
 import { FlowMiniMap } from '../src/renderer/screens/flowMaps/FlowMiniMap'
@@ -472,5 +472,13 @@ describe('the parts table', () => {
     expect(html).toMatch(/style="width:max\(2px, [\d.]+%\)/)
     expect((html.match(/<th[^>]*><button/g) ?? []).length).toBe(9)
     expect(html).toContain('aria-sort="descending"')
+  })
+})
+
+describe('maps no environment shows', () => {
+  it('names the environment ids that are not configured, once each and sorted', () => {
+    const maps = [{ environmentId: 'prod' }, { environmentId: 'develop' }, { environmentId: 'prod' }, {}, { environmentId: 'd' }]
+    expect(unknownFlowEnvironments(maps, ['d', 'd-2'])).toEqual({ ids: ['develop', 'prod'], maps: 3 })
+    expect(unknownFlowEnvironments(maps, ['prod', 'develop', 'd'])).toEqual({ ids: [], maps: 0 })
   })
 })

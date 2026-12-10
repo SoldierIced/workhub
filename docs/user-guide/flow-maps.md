@@ -84,7 +84,10 @@ window, the refresh button and the **⋯** menu, which there also has **Show in 
 closes the window.
 
 The left column lists the stored maps that name the chosen environment (or name none), one card
-per map, with a search box that matches name, heading and description (accents and case ignored).
+per map. A map whose `environmentId` names no configured environment shows under none of them; a
+line above the list says how many there are and which ids they name (set that **Id** on an
+environment in Health's settings, or change the map). A search box matches name, heading and
+description (accents and case ignored).
 The star on a card adds the map to **Favorites**, listed first; the rest stay under their `group`
 heading (maps without one under **Other**, last). Favorites are kept on this computer.
 

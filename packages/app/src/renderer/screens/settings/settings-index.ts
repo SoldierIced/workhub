@@ -286,6 +286,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
       ["health.settings.refresh", undefined, "help.health.environments"],
       ["health.settings.floor", "health.settings.floorHint"],
       ["health.settings.envName"],
+      ["health.settings.envId", "health.settings.envIdHint"],
       ["health.settings.indexErrors"],
       ["health.settings.indexTraces"],
       ["health.settings.indexMetrics"],

@@ -304,6 +304,8 @@ export const flowMapsEs: Record<keyof typeof flowMapsEn, string> = {
   'flowMapPrompt.ask': 'Por favor: (1) dime dónde gasta el tiempo este flujo y si es esperable; (2) propón las entradas `measure` (y los nodos o saltos nuevos) que completarían el mapa, con los nombres tal como los reporta APM, y ofrece escribir el archivo actualizado; (3) si una parte se ve lenta o fallando, sugiere qué revisar en su repositorio. Pregunta antes de cambiar nada.',
   'flowMaps.settingsButton': 'Ajustes',
   'flowMaps.noMaps': 'Todavía no hay mapas de flujo',
+  'flowMaps.unknownEnvironments.one': '{count} mapa nombra un id de ambiente que no está configurado ({ids}), así que ningún ambiente lo muestra. Pon ese id a un ambiente en Ajustes → Perfiles → Pantallas → Salud → General, o cambia el environmentId del mapa.',
+  'flowMaps.unknownEnvironments.other': '{count} mapas nombran ids de ambiente que no están configurados ({ids}), así que ningún ambiente los muestra. Pon esos ids a ambientes en Ajustes → Perfiles → Pantallas → Salud → General, o cambia el environmentId de los mapas.',
   'flowMaps.healthOff.badge': 'Salud apagada · sin números',
   'flowMaps.healthOff.noMap': 'Este mapa se dibuja aquí cuando Salud está configurada en el perfil.',
   'flowMaps.list.over.one': '{count} parte por encima de sus límites',

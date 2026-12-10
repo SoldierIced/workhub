@@ -9,7 +9,7 @@ import { useHealth } from '../../healthStore'
 import { useI18n } from '../../i18n/I18nProvider'
 import { errorText } from '../../lib/errorText'
 import { cn } from '../../lib/cn'
-import { flowMapDigest, flowMapStanding, splitFlowFavorites, toggleFlowFavorite, type FlowMapDigest, type FlowStanding } from '../../lib/flowMapCards'
+import { flowMapDigest, flowMapStanding, splitFlowFavorites, toggleFlowFavorite, unknownFlowEnvironments, type FlowMapDigest, type FlowStanding } from '../../lib/flowMapCards'
 import { HEALTH_LABEL, HEALTH_TONE } from '../../lib/health'
 import { setPrefs, usePrefs } from '../../lib/prefs'
 import { FlowMapList, groupFlowMaps, type FlowMapCardDetail } from './FlowMapList'
@@ -63,7 +63,7 @@ export function FlowMapsScreen({ profile, onOpenSettings, onInvestigate }: FlowM
   const healthOff = enabled && (!healthOn || (view !== undefined && view !== null && (!ready || environments.length === 0)))
 
   const maps = (current || healthOff) && (
-    <MapsForEnvironment key={current?.id ?? ''} env={current ?? null} demo={view?.state === 'demo'} reloads={reloads} onReload={() => setReloads((n) => n + 1)} onlyFavorites={onlyFavorites} toolbar={toolbar} profileId={profile?.id ?? null} onInvestigate={onInvestigate} onOpenSettings={onOpenSettings} />
+    <MapsForEnvironment key={current?.id ?? ''} env={current ?? null} environmentIds={environments.map((e) => e.id)} demo={view?.state === 'demo'} reloads={reloads} onReload={() => setReloads((n) => n + 1)} onlyFavorites={onlyFavorites} toolbar={toolbar} profileId={profile?.id ?? null} onInvestigate={onInvestigate} onOpenSettings={onOpenSettings} />
   )
 
   return (
@@ -148,6 +148,7 @@ const CARD_HOURS = 24
 /** The maps that name this environment (or none; all of them without Health): the column of cards, and the one opened next to it. */
 function MapsForEnvironment({
   env,
+  environmentIds,
   demo,
   reloads,
   onReload,
@@ -158,6 +159,8 @@ function MapsForEnvironment({
   onOpenSettings
 }: {
   env: HealthEnvironmentView | null
+  /** Every configured environment's id: a map naming another one shows under none of them. */
+  environmentIds: readonly string[]
   demo: boolean
   reloads: number
   /** Reads the stored maps and the opened map again. */
@@ -169,7 +172,7 @@ function MapsForEnvironment({
   onInvestigate: FlowMapsScreenProps['onInvestigate']
   onOpenSettings: (tab?: string) => void
 }) {
-  const { t } = useI18n()
+  const { t, tn } = useI18n()
   const [maps, setMaps] = useState<FlowMapSummary[] | null>(null)
   const [states, setStates] = useState<Record<string, FlowMapState>>({})
   const [over, setOver] = useState<Record<string, ReadonlySet<string>>>({})
@@ -221,6 +224,7 @@ function MapsForEnvironment({
     return () => void (alive = false)
   }, [profileId, env?.id, reloads]) // eslint-disable-line react-hooks/exhaustive-deps
   const listed = useMemo(() => (maps ?? []).filter((m) => !env || !m.environmentId || m.environmentId === env.id), [maps, env?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const unknown = env ? unknownFlowEnvironments(maps ?? [], environmentIds) : { ids: [], maps: 0 }
   // The cards' picture and numbers: the stored day of each map (never the cluster; the demo's numbers are
   // made up on the spot, so they are simply asked for), or the map alone without Health.
   useEffect(() => {
@@ -268,6 +272,11 @@ function MapsForEnvironment({
         toolbar
       )}
       {error && <p className="text-sm text-danger">{error}</p>}
+      {unknown.maps > 0 && (
+        <p className="text-sm text-muted" data-testid="flow-unknown-environments">
+          {tn('flowMaps.unknownEnvironments', unknown.maps, { ids: unknown.ids.join(', ') })}
+        </p>
+      )}
       {maps && listed.length === 0 && (
         <EmptyState
           compact
