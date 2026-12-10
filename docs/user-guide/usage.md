@@ -21,6 +21,12 @@ Where the numbers come from is set under each agent's card in **Settings → Age
 | **Show plan usage** (Codex) | Off | Every 5 minutes, calls an undocumented ChatGPT endpoint with the sign-in in the account's Codex folder, else falls back to the newest limits Codex wrote in its session files. Workhub never refreshes or stores that sign-in. |
 | **Show credits left** (Kiro) | On | Asks `kiro-cli` for its own `/usage`, at most every 15 minutes and only while Workhub is open. Kiro runs briefly in a home folder of Workhub's own, so none of your MCP servers start and no session appears in Kiro's list. |
 
+When a read fails (no network, a timeout) after a good one, the card keeps showing the last good
+numbers with **as of** and their time; hovering the account says why the newest read failed. They
+are kept for up to six hours, without the windows that reset since, and the ceilings below are
+judged on them (usage only grows until a window resets). With no good reading to keep, the card says
+**Could not read the plan usage**, and the hover gives the reason.
+
 ## Budgets (ceilings)
 
 In **Settings → Agents**, **Edit** on an account (or on the agent's own sign-in) has **Stop sending

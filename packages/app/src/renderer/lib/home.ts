@@ -93,6 +93,9 @@ export interface UsageGroup {
   name: string
   windows: PlanUsageWindow[]
   error?: string
+  /** The newest read failed (why): `windows` are the last good reading's, taken at `staleAt`. */
+  staleError?: string
+  staleAt?: number
 }
 
 /** Agent id -> the agent whose accounts it uses (Claude Code over ACP -> Claude Code). */
@@ -118,7 +121,7 @@ export function usageGroups(sessions: SessionSummary[], reads: AccountUsage[], a
     groups.set(key, g)
   }
   for (const r of reads) {
-    if (r.windows.length) groups.set(r.key, { key: r.key, agentId: r.agentId, name: r.name, windows: r.windows })
+    if (r.windows.length) groups.set(r.key, { key: r.key, agentId: r.agentId, name: r.name, windows: r.windows, ...(r.staleError ? { staleError: r.staleError, staleAt: r.at } : {}) })
     else if (r.error && !groups.has(r.key)) groups.set(r.key, { key: r.key, agentId: r.agentId, name: r.name, windows: [], error: r.error })
   }
   const order = (agentId: string) => {

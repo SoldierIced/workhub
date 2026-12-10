@@ -461,6 +461,8 @@ export const es: Record<keyof typeof en, string> = {
   'mcp.unknown': 'desconocido',
   'usage.defaultAccount': 'Cuenta por defecto',
   'usage.readFailed': 'No se pudo leer el uso del plan',
+  'usage.staleShort': 'de las {time}',
+  'usage.staleHover': 'Se muestra la lectura de las {time}: la última falló ({error}).',
   'history.search': 'Buscar sesiones',
   'history.account': 'Cuenta',
   'history.agent': 'Agente',

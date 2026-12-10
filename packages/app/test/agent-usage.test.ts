@@ -225,3 +225,47 @@ describe('the usage refresh button', () => {
     expect(lastReadAt([{ at: NOW - HOUR }, { at: NOW }, { at: Number.NaN }])).toBe(NOW)
   })
 })
+
+describe('a usage read that fails after a good one', () => {
+  const good: PlanUsageWindow[] = [
+    { window: '5h', percent: 40, resetsAt: NOW + 2 * HOUR },
+    { window: 'weekly', percent: 92, resetsAt: NOW + 40 * HOUR }
+  ]
+  const account = [{ agentId: 'claude', accountId: null, name: '' }]
+
+  it('keeps showing the last good reading, with why the newest failed, and judges the budget on it', async () => {
+    const claude = new FakeProvider('claude', good)
+    const { svc, setNow } = service([claude], account, setCeiling(DEFAULT_USAGE_BUDGET, 'claude', 'weekly', 90))
+    await svc.refresh()
+    claude.windows = new Error('Could not reach Anthropic')
+    setNow(NOW + HOUR)
+    const [u] = await svc.refresh()
+    expect(u).toMatchObject({ at: NOW, windows: good, staleError: 'Could not reach Anthropic' })
+    expect(u?.error).toBeUndefined()
+    expect(svc.budgetOf('claude', null)).toMatchObject({ action: 'block', window: 'weekly' })
+  })
+
+  it('drops the windows that reset since, and the whole reading after six hours', async () => {
+    const claude = new FakeProvider('claude', good)
+    const { svc, setNow } = service([claude], account, DEFAULT_USAGE_BUDGET)
+    await svc.refresh()
+    claude.windows = new Error('offline')
+    setNow(NOW + 3 * HOUR)
+    expect((await svc.refresh())[0]?.windows.map((w) => w.window)).toEqual(['weekly'])
+    setNow(NOW + 7 * HOUR)
+    expect((await svc.refresh())[0]).toMatchObject({ windows: [], error: 'offline' })
+  })
+
+  it('shows the error when there never was a good reading', async () => {
+    const { svc } = service([new FakeProvider('claude', new Error('No Claude Code login for this config folder'))], account, DEFAULT_USAGE_BUDGET)
+    expect((await svc.refresh())[0]).toMatchObject({ windows: [], error: 'No Claude Code login for this config folder' })
+  })
+})
+
+describe('usage groups of a kept reading', () => {
+  it('carry when the reading is from and why the newest failed', async () => {
+    const { usageGroups } = await import('../src/renderer/lib/home')
+    const kept: AccountUsage = { agentId: 'claude', key: 'claude', accountId: null, name: '', windows: [{ window: 'weekly', percent: 68 }], staleError: 'offline', at: NOW, budget: { action: 'allow' } }
+    expect(usageGroups([], [kept])).toEqual([{ key: 'claude', agentId: 'claude', name: '', windows: kept.windows, staleError: 'offline', staleAt: NOW }])
+  })
+})

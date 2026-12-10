@@ -84,8 +84,20 @@ export const FORCE_FLOOR_MS = 30_000
  * Reads plan usage per agent account while the user has it on (Settings → Usage), evaluates the
  * budgets and fires the alerts. The latest reads also gate prompts and automations.
  */
+/** How long a good reading stands in for reads that fail. */
+export const USAGE_KEEP_MS = 6 * 3_600_000
+
+/** The windows of a good reading still worth showing at `now`: none once it is too old or every window reset. */
+export function keptWindows(good: Pick<AccountUsage, 'at' | 'windows'> | undefined, now: number): { at: number; windows: PlanUsageWindow[] } | null {
+  if (!good || now - good.at > USAGE_KEEP_MS) return null
+  const windows = good.windows.filter((w) => w.resetsAt === undefined || w.resetsAt > now)
+  return windows.length ? { at: good.at, windows } : null
+}
+
 export class AgentUsageService {
   private last: AccountUsage[] = []
+  /** Each account's last good reading, by key: shown while later reads fail. */
+  private good = new Map<string, AccountUsage>()
   private budget: UsageBudgetOptions | null = null
   private spend: ApiAgentSpend[] = []
   private timer: ReturnType<typeof setInterval> | null = null
@@ -174,9 +186,16 @@ export class AgentUsageService {
         if (!provider) return { ...base, windows: [], error: `No usage reader for ${a.agentId}`, budget: { action: 'allow' } }
         try {
           const windows = await provider.read(a.configDir, force ? { force } : undefined)
-          return { ...base, windows, budget: accountBudgetStatus(budget, key, windows, at) }
+          const read: AccountUsage = { ...base, windows, budget: accountBudgetStatus(budget, key, windows, at) }
+          if (windows.length) this.good.set(key, read)
+          return read
         } catch (err) {
-          return { ...base, windows: [], error: err instanceof Error ? err.message : String(err), budget: { action: 'allow' } }
+          const error = err instanceof Error ? err.message : String(err)
+          // A read that fails now (offline, a timeout) keeps showing the last good one: usage only
+          // grows until a window resets, so it is still a floor, and the budget is judged on it.
+          const kept = keptWindows(this.good.get(key), at)
+          if (kept) return { ...base, at: kept.at, windows: kept.windows, staleError: error, budget: accountBudgetStatus(budget, key, kept.windows, at) }
+          return { ...base, windows: [], error, budget: { action: 'allow' } }
         }
       })
     )

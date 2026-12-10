@@ -59,6 +59,7 @@ export function UsageCard({ groups, running }: { groups: UsageGroup[]; running: 
             const text = accountHoverText(plan ? `${name(g)} · ${plan}` : name(g), [
               ...g.windows.map((w) => hover(w, ceilings?.[w.window], now)),
               g.error,
+              g.staleError && g.staleAt !== undefined ? t('usage.staleHover', { time: shortReset(g.staleAt, now, formatDate), error: g.staleError }) : undefined,
               kiro ? spendHover(kiroSpend, true) : undefined
             ])
             return (
@@ -70,7 +71,11 @@ export function UsageCard({ groups, running }: { groups: UsageGroup[]; running: 
                     <span className="line-clamp-2 min-w-0 flex-1 leading-snug font-medium break-words text-text" data-testid="usage-account-name">
                       {shortName(g)}
                     </span>
-                    {!g.error && reset !== undefined && (
+                    {g.staleError && g.staleAt !== undefined ? (
+                      <span className="mt-px shrink-0 text-2xs text-warning tabular-nums" data-testid="usage-stale">
+                        {t('usage.staleShort', { time: shortReset(g.staleAt, now, formatDate) })}
+                      </span>
+                    ) : !g.error && reset !== undefined && (
                       <span className="mt-px shrink-0 text-2xs text-subtle tabular-nums" data-testid="usage-reset">
                         {t('usage.resetsShort', { when: shortReset(reset, now, formatDate) })}
                       </span>

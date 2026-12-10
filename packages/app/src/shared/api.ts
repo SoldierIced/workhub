@@ -348,7 +348,13 @@ export interface AccountUsage {
   accountId: string | null
   name: string
   windows: PlanUsageWindow[]
+  /** The read failed and there is no earlier reading to show. */
   error?: string
+  /**
+   * The newest read failed (why), so `windows` and `at` are the last good reading's: kept for at
+   * most `USAGE_KEEP_MS`, without the windows that reset since.
+   */
+  staleError?: string
   /** Epoch milliseconds of the read. */
   at: number
   /** The budget verdict at the time of the read (Settings → Usage). */

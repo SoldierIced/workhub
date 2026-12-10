@@ -462,6 +462,8 @@ export const en = {
   'mcp.unknown': 'unknown',
   'usage.defaultAccount': 'Default account',
   'usage.readFailed': 'Could not read the plan usage',
+  'usage.staleShort': 'as of {time}',
+  'usage.staleHover': 'Showing the reading of {time}: the latest one failed ({error}).',
   'history.search': 'Search sessions',
   'history.account': 'Account',
   'history.agent': 'Agent',
