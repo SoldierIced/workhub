@@ -4,6 +4,19 @@ All notable changes to Workhub 2 are listed here. Entries from 2.0.0-alpha.2 on 
 [release-please](https://github.com/googleapis/release-please) from the Conventional Commits on
 `main`; see the release process in [CONTRIBUTING.md](CONTRIBUTING.md#releases).
 
+## [2.0.0-alpha.52](https://github.com/SoldierIced/workhub/compare/v2.0.0-alpha.51...v2.0.0-alpha.52) (2026-12-10)
+
+
+### Features
+
+* **app:** start new sessions on the model the account uses most ([440b19c](https://github.com/SoldierIced/workhub/commit/440b19cdbd2457c0e1cdc9e10490bfa87d069d23))
+
+
+### Bug Fixes
+
+* **app:** keep the last plan usage reading while a read fails ([534d7e9](https://github.com/SoldierIced/workhub/commit/534d7e9fc0b80f6158d30c1d7f05b4e8ce77de8a))
+* **app:** say so when a resumed conversation's transcript is gone ([4c64be1](https://github.com/SoldierIced/workhub/commit/4c64be1ead648863f6e46c11de278d675884ff15))
+
 ## [2.0.0-alpha.51](https://github.com/SoldierIced/workhub/compare/v2.0.0-alpha.50...v2.0.0-alpha.51) (2026-12-10)
 
 
