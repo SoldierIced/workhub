@@ -5,6 +5,8 @@ import { SessionManager } from '../src/main/session-manager'
 function harness(hasTranscript: boolean, failStarts = 0) {
   const started: StartSessionRequest[] = []
   const stopped: string[] = []
+  const events: { type: string; noticeId?: string; title?: string; text?: string }[] = []
+  const logged: string[] = []
   const runtime: AgentRuntime = {
     adapter: 'native',
     capabilities: () => ({ ...NO_CAPABILITIES, appMode: true }),
@@ -28,12 +30,13 @@ function harness(hasTranscript: boolean, failStarts = 0) {
     terminal,
     transcripts: [reader],
     history: {},
-    emitEvent: () => {},
+    emitEvent: (e: { type: string }) => void events.push(e),
+    log: (m: string) => void logged.push(m),
     emitChanged: () => {},
     emitReplay: () => {},
     pollMs: 60_000
   })
-  return { manager, started, stopped }
+  return { manager, started, stopped, events, logged }
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 20))
@@ -74,6 +77,34 @@ describe('SessionManager: reopening a kept session', () => {
     await manager.start({ profileId: null, agentKey: 'claude', cwd: '/w/acme/api', resumeAgentSessionId: 'agent-1' })
     await settle()
     expect(started[0]).toMatchObject({ agentSessionId: 'agent-1', resume: false })
+  })
+
+  it('says in the chat and in the log that the conversation asked for was not found', async () => {
+    const { manager, events, logged } = harness(false)
+    const v = await manager.start({ profileId: null, agentKey: 'claude', cwd: '/w/acme/api', resumeAgentSessionId: 'agent-1' })
+    await settle()
+    expect(events.filter((e) => e.type === 'notice')).toEqual([expect.objectContaining({ noticeId: `${v.id}:resume`, title: 'New conversation', text: expect.stringContaining('could not find the earlier conversation') })])
+    expect(logged).toEqual([expect.stringContaining('no transcript for agent-1')])
+  })
+
+  it('says nothing when the transcript is there', async () => {
+    const { manager, events, logged } = harness(true)
+    await manager.start({ profileId: null, agentKey: 'claude', cwd: '/w/acme/api', resumeAgentSessionId: 'agent-1' })
+    await settle()
+    expect(events.filter((e) => e.type === 'notice')).toEqual([])
+    expect(logged).toEqual([])
+  })
+
+  it('warns for a restored session only when it had been prompted', async () => {
+    const quiet = harness(false)
+    await quiet.manager.start({ profileId: null, agentKey: 'claude', cwd: '/w/acme/api', resumeAgentSessionId: 'agent-1' }, { restored: true })
+    await settle()
+    expect(quiet.events.filter((e) => e.type === 'notice')).toEqual([])
+    const loud = harness(false)
+    await loud.manager.start({ profileId: null, agentKey: 'claude', cwd: '/w/acme/api', resumeAgentSessionId: 'agent-1' }, { restored: true, prompted: true })
+    await settle()
+    expect(loud.events.filter((e) => e.type === 'notice')).toHaveLength(1)
+    expect(loud.started[0]).toMatchObject({ agentSessionId: 'agent-1', resume: false })
   })
 
   it('replaces the copy whose resume failed instead of keeping both', async () => {

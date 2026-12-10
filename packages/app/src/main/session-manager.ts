@@ -387,7 +387,7 @@ export class SessionManager {
    */
   async start(
     asked: StartSessionInput,
-    internal: { env?: Record<string, string>; origin?: SessionOrigin; restored?: boolean; worktree?: SessionWorktree; handOver?: boolean; dormant?: boolean; title?: string } = {}
+    internal: { env?: Record<string, string>; origin?: SessionOrigin; restored?: boolean; prompted?: boolean; worktree?: SessionWorktree; handOver?: boolean; dormant?: boolean; title?: string } = {}
   ): Promise<SessionView> {
     const running = internal.handOver ? undefined : this.liveWith(asked.resumeAgentSessionId ?? asked.identity)
     if (running) return running.view
@@ -469,7 +469,7 @@ export class SessionManager {
     runtime: AgentRuntime,
     input: StartSessionInput,
     placed: PlacedSession,
-    internal: { env?: Record<string, string>; origin?: SessionOrigin; restored?: boolean; handOver?: boolean; dormant?: boolean; title?: string; awaitingHost?: string }
+    internal: { env?: Record<string, string>; origin?: SessionOrigin; restored?: boolean; prompted?: boolean; handOver?: boolean; dormant?: boolean; title?: string; awaitingHost?: string }
   ): Promise<SessionView> {
 
     const capabilities = runtime.capabilities(agent)
@@ -584,7 +584,12 @@ export class SessionManager {
         : input.resumeAgentSessionId
           ? !this.reader(session) || (await this.hasTranscript(session).catch(() => false))
           : false
-      return engine === 'app' ? this.startChat(session, { resume, model, effort: input.effort, modeId, cols: input.cols, rows: input.rows }) : this.startConsole(session, input.cols, input.rows, model)
+      // A conversation that should be there (one asked for by id, or a restored session that was
+      // prompted) and whose transcript is gone starts fresh: logged, and said in the chat.
+      const lost = !resume && Boolean(this.reader(session)) && (internal.restored ? internal.prompted === true : Boolean(input.resumeAgentSessionId))
+      if (lost) this.deps.log?.(`session ${view.id} (${agent.id}): no transcript for ${session.view.agentSessionId ?? 'its conversation'}; a new conversation started`)
+      await (engine === 'app' ? this.startChat(session, { resume, model, effort: input.effort, modeId, cols: input.cols, rows: input.rows }) : this.startConsole(session, input.cols, input.rows, model))
+      if (lost) this.noteNewConversation(session, 'missing')
     }
     void starting().catch((err: unknown) => {
       const error = err instanceof Error ? err.message : String(err)
@@ -1024,12 +1029,12 @@ export class SessionManager {
   }
 
   /**
-   * A resume that started a new conversation instead (an ACP agent without `session/load`, or a
-   * load the agent refused). Sent through `onEvent`, so while the earlier conversation is replayed
+   * A resume that started a new conversation instead (an ACP agent without `session/load`, a
+   * load the agent refused, or a transcript that is gone). Sent through `onEvent`, so while the earlier conversation is replayed
    * it waits with the chat's own events and shows right below it: what came before stays readable
    * as history, and the notice says the agent does not remember it.
    */
-  private noteNewConversation(s: ManagedSession, reason: 'unsupported' | 'failed'): void {
+  private noteNewConversation(s: ManagedSession, reason: 'unsupported' | 'failed' | 'missing'): void {
     const text = this.deps.text ?? ((key: string, params?: Record<string, string | number>) => translate('en', key as MessageKey, params))
     this.onEvent({ sessionId: s.view.id, type: 'notice', noticeId: `${s.view.id}:resume`, kind: 'warning', title: text('session.resumeFailed.title'), text: text(`session.resumeFailed.${reason}`) })
   }

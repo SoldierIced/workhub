@@ -908,7 +908,8 @@ const openSessions = new OpenSessions({
       title = past?.entries.find((e) => e.agentSessionId === input.resumeAgentSessionId)?.title
     }
     const { firstPrompt, ...rest } = extra
-    const view = await sessions.start(input, { restored: true, ...rest, ...(title ? { title } : {}) })
+    // A first prompt kept for it means it had a conversation: if that is gone the chat says so.
+    const view = await sessions.start(input, { restored: true, ...rest, ...(title ? { title } : {}), ...(firstPrompt ? { prompted: true } : {}) })
     if (firstPrompt) chatJournal.restoreFirstPrompt(view.id, firstPrompt)
     return view
   },

@@ -228,9 +228,11 @@ On a narrow window the bar folds level by level (the switch and **Board** to ico
   Kiro, OpenCode and Codex sessions can be resumed, also by reopening a closed one from its group.
   Kiro, OpenCode, Codex and Gemini CLI continue the conversation only when the agent can load or
   resume a past session; otherwise a new conversation starts below the earlier messages, with a
-  **New conversation** notice saying the agent does not remember them. When another Codex client
-  holds the conversation, the session shows Codex's error instead; reopening it after closing that
-  client replaces the failed copy.
+  **New conversation** notice saying the agent does not remember them. The same notice shows, for
+  any agent, when the earlier conversation's transcript cannot be found (deleted, or kept in another
+  account's folder): the session starts fresh and Workhub's log (`logs/main.log`) records it. When
+  another Codex client holds the conversation, the session shows Codex's error instead; reopening it
+  after closing that client replaces the failed copy.
 - **Rename**: **Rename…** in the session's menu, or double-click its name, or `/rename <name>` in
   the chat. Leave the name empty to show the agent's name again.
 - **Export conversation…**: in the session's menu in the sidebar. A save dialog asks where; the

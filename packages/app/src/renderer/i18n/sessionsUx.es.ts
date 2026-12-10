@@ -22,6 +22,7 @@ export const sessionsUxEs: Record<keyof typeof sessionsUxEn, string> = {
   'session.resumeFailed.title': 'Conversación nueva',
   'session.resumeFailed.unsupported': 'Este agente no puede retomar una sesión, así que empezó una conversación nueva. Los mensajes anteriores que se muestran son solo historial: el agente no los recuerda.',
   'session.resumeFailed.failed': 'El agente no pudo cargar la conversación anterior, así que empezó una nueva. Los mensajes anteriores que se muestran son solo historial: el agente no los recuerda.',
+  'session.resumeFailed.missing': 'Workhub no encontró la conversación anterior (su transcript ya no está, o está en la carpeta de otra cuenta), así que empezó una nueva. El agente no recuerda lo que se dijo antes.',
   'session.pendingSwitch': 'Cambia a {mode} cuando termine el turno.',
   'session.pendingSwitchHint': 'Responde aquí cualquier pregunta; el cambio sigue al final del turno.',
   'session.switchNow': 'Cambiar ahora',

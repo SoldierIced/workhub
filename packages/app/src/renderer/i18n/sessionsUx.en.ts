@@ -21,6 +21,7 @@ export const sessionsUxEn = {
   'session.resumeFailed.title': 'New conversation',
   'session.resumeFailed.unsupported': 'This agent cannot resume a session, so a new conversation started. Earlier messages shown here are history only: the agent does not remember them.',
   'session.resumeFailed.failed': 'The agent could not load the earlier conversation, so a new one started. Earlier messages shown here are history only: the agent does not remember them.',
+  'session.resumeFailed.missing': 'Workhub could not find the earlier conversation (its transcript is gone, or in another account\'s folder), so a new one started. The agent does not remember what was said before.',
   'session.pendingSwitchHint': 'Answer any question here; the switch follows the end of the turn.',
   'session.switchNow': 'Switch now',
   'session.switchNowHint': 'Stop the turn in progress and switch right away',
