@@ -13,6 +13,7 @@ import type { SessionState } from '../domain/session'
 import type { HealthState } from '../health/types'
 import { DEFAULT_TRAY_POPOVER_OPTIONS, type TrayPopoverOptions } from '../config/schema'
 import { pausedIndefinitely } from '../notifications/policy'
+import { liveWindows } from '../usage/budget'
 import { TRAY_ROUTES, TRAY_SETTINGS_SECTIONS, trayAttention, type TrayAction, type TraySession, type TrayRoute, type TraySettingsSection, type TraySlackHealth, type TrayState } from './menu'
 
 export type TrayTone = 'neutral' | 'success' | 'warning' | 'danger' | 'info'
@@ -161,17 +162,20 @@ function verdictOf(summary: TrayPopoverView['summary'], level: StatusLevel | nul
   return { kind: 'empty', count: 0, tone: 'neutral' }
 }
 
-/** One row per account with a reading: its most spent window (5h before weekly on a tie). */
+/**
+ * One row per account with a reading: its most spent window (5h before weekly on a tie). A window
+ * that has reset is left out, its percent being the last period's.
+ */
 function usageOf(accounts: TrayState['usage'], now: number): TrayPopoverUsage[] {
   const rows: TrayPopoverUsage[] = []
   for (const account of accounts) {
     if (account.error) continue
     let best: TrayPopoverUsageWindow | null = null
-    for (const w of [...account.windows].sort((a, b) => windowRank(a.window) - windowRank(b.window))) {
+    for (const w of liveWindows(account.windows, now).sort((a, b) => windowRank(a.window) - windowRank(b.window))) {
       const percent = Math.round(Math.min(100, Math.max(0, w.percent)))
       if (best && best.percent >= percent) continue
       best = { window: w.window, percent, tone: usageTone(percent) }
-      if (typeof w.resetsAt === 'number' && w.resetsAt > now) best.resetsAt = w.resetsAt
+      if (w.resetsAt !== undefined) best.resetsAt = w.resetsAt
     }
     if (!best) continue
     const row: TrayPopoverUsage = { name: account.name, window: best }

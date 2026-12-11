@@ -668,6 +668,21 @@ describe('Claude plan usage (opt-in)', () => {
     expect((calls[0]?.[1]?.headers as Record<string, string>)['Authorization']).toBe('Bearer tok-123')
   })
 
+  it('never hands back a cached window that has reset, also while Anthropic rate limits', async () => {
+    let now = Date.parse('2026-10-01T14:00:00Z')
+    let status = 200
+    const reader = new ClaudePlanUsageReader({
+      readCredentials: async () => JSON.stringify({ claudeAiOauth: { accessToken: 't' } }),
+      fetch: (async () => (status === 200 ? new Response(JSON.stringify(body), { status }) : new Response('', { status }))) as unknown as typeof fetch,
+      now: () => now
+    })
+    expect((await reader.read('/tmp/acme')).map((w) => w.window)).toEqual(['5h', 'weekly'])
+    status = 429
+    now = Date.parse('2026-10-01T16:00:00Z')
+    // The 5 h window reset at 15:00: the cache keeps only the weekly one.
+    expect((await reader.read('/tmp/acme', { force: true })).map((w) => w.window)).toEqual(['weekly'])
+  })
+
   it('reports a missing or expired login', async () => {
     const none = new ClaudePlanUsageReader({ readCredentials: async () => null, platform: 'linux' })
     await expect(none.read('/tmp/x')).rejects.toMatchObject({ code: 'noLogin' })

@@ -69,14 +69,16 @@ export function agentUsageSections(
     const agentId = s.view.agentId ? accountsOf(s.view.agentId) : undefined
     if (!reported?.length || !agentId || !(USAGE_CARD_AGENTS as readonly string[]).includes(agentId)) continue
     const a = ensure(agentId, s.view.accountId ?? null, s.view.accountName ?? '')
-    a.windows = mergeWindows(a.windows, reported)
+    // Only windows that have not reset since: last period's percent would win the merge otherwise.
+    a.windows = mergeWindows(a.windows, liveWindows(reported, now))
   }
   for (const r of reads) {
     if (!(USAGE_CARD_AGENTS as readonly string[]).includes(r.agentId)) continue
     const a = ensure(r.agentId, r.accountId, r.name)
     a.name = r.name || a.name
     a.readAt = r.at
-    if (r.windows.length) a.windows = [...r.windows]
+    const live = liveWindows(r.windows, now)
+    if (live.length) a.windows = live
     else if (r.error && !a.windows.length) a.error = r.error
   }
   const sections: AgentUsageSection[] = []

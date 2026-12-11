@@ -994,7 +994,8 @@ const usage = new AgentUsageService({
   },
   alert: (alerts: UsageAlert[]) => (usageAlertsReady ? send('usage:alerts', alerts) : pendingUsageAlerts.push(...alerts)),
   alertState: db.state('usage-alerts', 500),
-  apiSpend: () => apiSpend.summary()
+  apiSpend: () => apiSpend.summary(),
+  log: (message) => diagnostics.log.warn(message)
 })
 const budgetOf = (agentId: string, accountId: string | null) => usage.budgetOf(agentId, accountId)
 

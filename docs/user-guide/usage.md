@@ -25,7 +25,9 @@ When a read fails (no network, a timeout) after a good one, the card keeps showi
 numbers with **as of** and their time; hovering the account says why the newest read failed. They
 are kept for up to six hours, without the windows that reset since, and the ceilings below are
 judged on them (usage only grows until a window resets). With no good reading to keep, the card says
-**Could not read the plan usage**, and the hover gives the reason.
+**Could not read the plan usage**, and the hover gives the reason. A window that has reset never
+shows, whether it came from a read or from what a session reported: its percent belongs to the
+period before. The main log notes when an account's read starts failing, why, and when it works again.
 
 ## Budgets (ceilings)
 

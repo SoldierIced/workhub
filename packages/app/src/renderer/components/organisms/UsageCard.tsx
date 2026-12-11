@@ -1,4 +1,5 @@
 import { Gauge } from 'lucide-react'
+import { liveWindows } from '@workhub/core'
 import { AgentIcon } from '../atoms/AgentIcon'
 import { useI18n } from '../../i18n/I18nProvider'
 import type { MessageKey } from '../../i18n/translate'
@@ -24,7 +25,7 @@ const AGENT_NAME: Record<string, MessageKey> = { claude: 'agentUsage.agent.claud
  * Usage). Kiro reads like a Claude account (its monthly credits); what it spent is on hover, and
  * on the row only while its credits left are not read.
  */
-export function UsageCard({ groups, running }: { groups: UsageGroup[]; running: number }) {
+export function UsageCard({ groups: all, running }: { groups: UsageGroup[]; running: number }) {
   const { t, tn, formatDate } = useI18n()
   const hover = useWindowHover()
   const spendHover = useKiroSpendHover()
@@ -32,6 +33,9 @@ export function UsageCard({ groups, running }: { groups: UsageGroup[]; running: 
   const { budget } = useUsageSettings()
   const kiroSpend = useKiroSpend()
   const apiSpend = useApiSpend()
+  // A window that resets while the card is open leaves at once: its percent is the last period's.
+  // An account left with no window shows why its read failed, or goes when nothing failed.
+  const groups = all.map((g) => ({ ...g, windows: liveWindows(g.windows, now) })).filter((g) => g.windows.length || g.error || g.staleError)
   const hasKiro = groups.some((g) => g.agentId === 'kiro')
   const agentName = (g: UsageGroup) => (AGENT_NAME[g.agentId] ? t(AGENT_NAME[g.agentId]!) : g.agentId)
   const name = (g: UsageGroup) => (g.agentId === 'kiro' && !g.name ? agentName(g) : accountTitle(agentName(g), g.name || t('usage.defaultAccount')))
@@ -75,13 +79,13 @@ export function UsageCard({ groups, running }: { groups: UsageGroup[]; running: 
                       <span className="mt-px shrink-0 text-2xs text-warning tabular-nums" data-testid="usage-stale">
                         {t('usage.staleShort', { time: shortReset(g.staleAt, now, formatDate) })}
                       </span>
-                    ) : !g.error && reset !== undefined && (
+                    ) : g.windows.length > 0 && reset !== undefined && (
                       <span className="mt-px shrink-0 text-2xs text-subtle tabular-nums" data-testid="usage-reset">
                         {t('usage.resetsShort', { when: shortReset(reset, now, formatDate) })}
                       </span>
                     )}
                   </div>
-                  {g.error ? (
+                  {!g.windows.length ? (
                     <p className="text-xs text-danger">{t('usage.readFailed')}</p>
                   ) : (
                     <div className="mt-0.5 flex min-w-0 items-center gap-2.5 pl-5">

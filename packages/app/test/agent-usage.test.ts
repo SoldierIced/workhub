@@ -30,6 +30,7 @@ class FakeProvider implements UsageProvider {
 
 function service(providers: UsageProvider[], accounts: UsageAccountRef[], budget: UsageBudgetOptions, stored: UsageAlertState = {}) {
   const emitted: AccountUsage[][] = []
+  const logged: string[] = []
   const alerts: UsageAlert[][] = []
   const saved: UsageAlertState[] = []
   let now = NOW
@@ -39,9 +40,10 @@ function service(providers: UsageProvider[], accounts: UsageAccountRef[], budget
     emit: (u) => void emitted.push(u),
     alert: (a) => void alerts.push(a),
     alertState: { load: () => stored, save: (s) => void saved.push(s) },
-    now: () => now
+    now: () => now,
+    log: (m) => void logged.push(m)
   })
-  return { svc, emitted, alerts, saved, setNow: (t: number) => (now = t) }
+  return { svc, emitted, alerts, saved, logged, setNow: (t: number) => (now = t) }
 }
 
 describe('usage accounts', () => {
@@ -176,6 +178,17 @@ describe('the Usage by agent card', () => {
     ...(error ? { error } : {})
   })
 
+  it('never lets a window that reset outweigh the current one of the same name', () => {
+    const sections = agentUsageSections(
+      [summary('claude', null, [{ window: 'weekly', percent: 77, resetsAt: NOW - HOUR }]), summary('claude', null, [{ window: 'weekly', percent: 28, resetsAt: NOW + 90 * HOUR }])],
+      [],
+      DEFAULT_USAGE_BUDGET,
+      owner,
+      NOW
+    )
+    expect(sections[0]?.accounts[0]?.windows).toEqual([{ window: 'weekly', percent: 28, resetsAt: NOW + 90 * HOUR }])
+  })
+
   it('groups reads and session reports per agent, Claude first, and drops windows that have reset', () => {
     const sections = agentUsageSections(
       [summary('claude-acp', null, [{ window: '5h', percent: 30, resetsAt: NOW + HOUR }]), summary('codex', 'w', [{ window: '5h', percent: 50, resetsAt: NOW - HOUR }])],
@@ -254,6 +267,19 @@ describe('a usage read that fails after a good one', () => {
     expect((await svc.refresh())[0]?.windows.map((w) => w.window)).toEqual(['weekly'])
     setNow(NOW + 7 * HOUR)
     expect((await svc.refresh())[0]).toMatchObject({ windows: [], error: 'offline' })
+  })
+
+  it('logs a read when it starts failing, fails for another reason and works again, not on every read', async () => {
+    const claude = new FakeProvider('claude', new Error('Could not reach Anthropic'))
+    const { svc, logged } = service([claude], account, DEFAULT_USAGE_BUDGET)
+    await svc.refresh()
+    await svc.refresh()
+    claude.windows = new Error('Usage unavailable (HTTP 500)')
+    await svc.refresh()
+    claude.windows = good
+    await svc.refresh()
+    await svc.refresh()
+    expect(logged).toEqual(['plan usage read of claude failed: Could not reach Anthropic', 'plan usage read of claude failed: Usage unavailable (HTTP 500)', 'plan usage read of claude works again'])
   })
 
   it('shows the error when there never was a good reading', async () => {

@@ -42,6 +42,43 @@ describe('usage per account', () => {
     ])
   })
 
+  it('leaves out windows that reset since they were reported, so last period never beats this one', () => {
+    const NOW = Date.parse('2026-06-12T12:00:00Z')
+    const HOUR = 3_600_000
+    const lastWeek = { window: 'weekly', percent: 77, resetsAt: NOW - 18 * HOUR }
+    const thisWeek = { window: 'weekly', percent: 28, resetsAt: NOW + 6 * 24 * HOUR }
+    const groups = usageGroups(
+      [
+        summary('/a', 1, { accountId: 'home', accountName: 'Home' }, [lastWeek]),
+        summary('/b', 2, { accountId: 'home', accountName: 'Home' }, [thisWeek]),
+        summary('/c', 3, { accountId: 'work', accountName: 'Work' }, [{ window: '5h', percent: 96, resetsAt: NOW - 22 * HOUR }])
+      ],
+      [],
+      undefined,
+      NOW
+    )
+    expect(groups).toEqual([{ key: 'claude:home', agentId: 'claude', name: 'Home', windows: [thisWeek] }])
+  })
+
+  it('shows why a read failed when what sessions reported has reset, and keeps current reports with the reason', () => {
+    const NOW = Date.parse('2026-06-12T12:00:00Z')
+    const HOUR = 3_600_000
+    const failed = (accountId: string) => ({ agentId: 'claude', key: `claude:${accountId}`, accountId, name: accountId, windows: [], error: 'Could not reach Anthropic', at: NOW, budget: { action: 'allow' as const } })
+    const groups = usageGroups(
+      [
+        summary('/a', 1, { accountId: 'work', accountName: 'work' }, [{ window: '5h', percent: 96, resetsAt: NOW - HOUR }]),
+        summary('/b', 2, { accountId: 'home', accountName: 'home' }, [{ window: '5h', percent: 40, resetsAt: NOW + HOUR }])
+      ],
+      [failed('work'), failed('home')],
+      undefined,
+      NOW
+    )
+    expect(groups).toEqual([
+      { key: 'claude:home', agentId: 'claude', name: 'home', windows: [{ window: '5h', percent: 40, resetsAt: NOW + HOUR }], error: 'Could not reach Anthropic' },
+      { key: 'claude:work', agentId: 'claude', name: 'work', windows: [], error: 'Could not reach Anthropic' }
+    ])
+  })
+
   it('keeps a Claude ACP session with its Claude account, and Codex and Kiro apart', () => {
     const groups = usageGroups(
       [

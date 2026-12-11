@@ -1,4 +1,4 @@
-import { accountAgentId, BUILTIN_AGENTS, usageAccountKey, type ConnectionKind, type PlanUsageWindow, type Profile, type SessionMonitorSnapshot, type SessionState } from '@workhub/core'
+import { accountAgentId, BUILTIN_AGENTS, liveWindows, usageAccountKey, type ConnectionKind, type PlanUsageWindow, type Profile, type SessionMonitorSnapshot, type SessionState } from '@workhub/core'
 import type { AccountUsage } from '@shared/api'
 import type { ChatItem } from '../store'
 
@@ -72,11 +72,14 @@ export function folderName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path
 }
 
-/** Plan usage windows reported by any session, keeping the highest percent per window. */
-export function planUsage(sessions: SessionSummary[]): PlanUsageWindow[] {
+/**
+ * Plan usage windows reported by any session, keeping the highest percent per window. A window
+ * that has reset since it was reported is left out: its percent belongs to the period before.
+ */
+export function planUsage(sessions: SessionSummary[], now = Date.now()): PlanUsageWindow[] {
   const byWindow = new Map<string, PlanUsageWindow>()
   for (const s of sessions) {
-    for (const w of s.monitor.planUsage ?? []) {
+    for (const w of liveWindows(s.monitor.planUsage ?? [], now)) {
       const prev = byWindow.get(w.window)
       if (!prev || w.percent > prev.percent) byWindow.set(w.window, w)
     }
@@ -92,6 +95,7 @@ export interface UsageGroup {
   agentId: string
   name: string
   windows: PlanUsageWindow[]
+  /** The account's own read failed (why). Shown in place of the bars only when no window is left. */
   error?: string
   /** The newest read failed (why): `windows` are the last good reading's, taken at `staleAt`. */
   staleError?: string
@@ -107,9 +111,16 @@ const BUILTIN_OWNER = (agentId: string): string => {
 /**
  * Plan usage per account of every agent that reports it (Claude, Codex, Kiro): what running
  * sessions reported, replaced by the account's own read when the user turned that read on
- * (Settings → Usage). Accounts without data are left out. Sorted by agent: Claude, Codex, Kiro, others.
+ * (Settings → Usage). Windows that reset before `now` are left out, so a session that reported
+ * last week, or a read that keeps failing, never shows the previous period's numbers. Accounts
+ * without data are left out. Sorted by agent: Claude, Codex, Kiro, others.
  */
-export function usageGroups(sessions: SessionSummary[], reads: AccountUsage[], accountsOf: (agentId: string) => string = BUILTIN_OWNER): UsageGroup[] {
+export function usageGroups(
+  sessions: SessionSummary[],
+  reads: AccountUsage[],
+  accountsOf: (agentId: string) => string = BUILTIN_OWNER,
+  now = Date.now()
+): UsageGroup[] {
   const groups = new Map<string, UsageGroup>()
   for (const s of sessions) {
     if (!s.monitor.planUsage?.length) continue
@@ -117,12 +128,18 @@ export function usageGroups(sessions: SessionSummary[], reads: AccountUsage[], a
     const agentId = accountsOf(s.view.agentId ?? 'claude')
     const key = usageAccountKey(agentId, s.view.accountId ?? null)
     const g = groups.get(key) ?? { key, agentId, name: s.view.accountName ?? '', windows: [] }
-    g.windows = planUsage([{ ...s, monitor: { planUsage: [...g.windows, ...s.monitor.planUsage] } }])
-    groups.set(key, g)
+    g.windows = planUsage([{ ...s, monitor: { planUsage: [...g.windows, ...s.monitor.planUsage] } }], now)
+    if (g.windows.length) groups.set(key, g)
   }
   for (const r of reads) {
-    if (r.windows.length) groups.set(r.key, { key: r.key, agentId: r.agentId, name: r.name, windows: r.windows, ...(r.staleError ? { staleError: r.staleError, staleAt: r.at } : {}) })
-    else if (r.error && !groups.has(r.key)) groups.set(r.key, { key: r.key, agentId: r.agentId, name: r.name, windows: [], error: r.error })
+    const windows = liveWindows(r.windows, now)
+    if (windows.length) groups.set(r.key, { key: r.key, agentId: r.agentId, name: r.name, windows, ...(r.staleError ? { staleError: r.staleError, staleAt: r.at } : {}) })
+    else if (r.error || r.staleError) {
+      // The read failed: what sessions reported (still current) stays, with the reason on hover.
+      const error = (r.error ?? r.staleError)!
+      const g = groups.get(r.key)
+      groups.set(r.key, g ? { ...g, error } : { key: r.key, agentId: r.agentId, name: r.name, windows: [], error })
+    }
   }
   const order = (agentId: string) => {
     const i = ['claude', 'codex', 'kiro'].indexOf(agentId)

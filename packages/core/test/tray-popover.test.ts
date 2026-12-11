@@ -104,6 +104,10 @@ describe('tray popover view-model', () => {
     expect(buildTrayPopover(state({ usage: [{ name: 'Big', windows: [{ window: 'opus', percent: 140 }] }] }), NOW).usage[0]?.window).toEqual({ window: 'opus', percent: 100, tone: 'danger' })
     expect(buildTrayPopover(state({ usage: [{ name: 'Tie', windows: [{ window: 'weekly', percent: 40 }, { window: '5h', percent: 40 }] }] }), NOW).usage[0]?.window.window).toBe('5h')
     expect(buildTrayPopover(state(), NOW).usage).toEqual([])
+    // A window that reset is last period's: a higher percent there does not win.
+    const reset = [{ window: '5h', percent: 96, resetsAt: NOW - 1 }, { window: 'weekly', percent: 30, resetsAt: NOW + 3_600_000 }]
+    expect(buildTrayPopover(state({ usage: [{ name: 'Work', windows: reset }] }), NOW).usage[0]?.window).toMatchObject({ window: 'weekly', percent: 30 })
+    expect(buildTrayPopover(state({ usage: [{ name: 'Old', windows: [{ window: '5h', percent: 96, resetsAt: NOW - 1 }] }] }), NOW).usage).toEqual([])
   })
 
   it('uses the Home bars thresholds for usage colors', () => {

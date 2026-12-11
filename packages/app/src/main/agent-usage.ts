@@ -75,6 +75,8 @@ export interface AgentUsageDeps {
   apiSpend?: () => Promise<ApiAgentSpend[]>
   now?: () => number
   intervalMs?: number
+  /** Where a read that starts failing, fails for another reason, or recovers is noted (the main log). */
+  log?: (message: string) => void
 }
 
 /** A forced refresh this soon after the previous one reuses it. */
@@ -98,6 +100,8 @@ export class AgentUsageService {
   private last: AccountUsage[] = []
   /** Each account's last good reading, by key: shown while later reads fail. */
   private good = new Map<string, AccountUsage>()
+  /** Each account's current read failure, by key: logged when it starts or changes, not on every read. */
+  private failing = new Map<string, string>()
   private budget: UsageBudgetOptions | null = null
   private spend: ApiAgentSpend[] = []
   private timer: ReturnType<typeof setInterval> | null = null
@@ -188,9 +192,12 @@ export class AgentUsageService {
           const windows = await provider.read(a.configDir, force ? { force } : undefined)
           const read: AccountUsage = { ...base, windows, budget: accountBudgetStatus(budget, key, windows, at) }
           if (windows.length) this.good.set(key, read)
+          if (this.failing.delete(key)) this.deps.log?.(`plan usage read of ${key} works again`)
           return read
         } catch (err) {
           const error = err instanceof Error ? err.message : String(err)
+          if (this.failing.get(key) !== error) this.deps.log?.(`plan usage read of ${key} failed: ${error}`)
+          this.failing.set(key, error)
           // A read that fails now (offline, a timeout) keeps showing the last good one: usage only
           // grows until a window resets, so it is still a floor, and the budget is judged on it.
           const kept = keptWindows(this.good.get(key), at)

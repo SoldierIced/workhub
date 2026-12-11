@@ -9,7 +9,7 @@ import { execFile } from 'node:child_process'
 import { readFile, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { PlanUsageWindow, UsageProvider, PlanUsageReadOptions } from '@workhub/core'
+import { liveWindows, type PlanUsageWindow, type UsageProvider, type PlanUsageReadOptions } from '@workhub/core'
 import { PlanUsageError } from '../shared/plan-usage-error'
 
 type Obj = Record<string, unknown>
@@ -97,9 +97,11 @@ export class ClaudePlanUsageReader implements UsageProvider {
     const now = this.options.now?.() ?? Date.now()
     const defaultFolder = join(homedir(), '.claude')
     const folder = resolve(configDir || defaultFolder)
-    const cached = this.cache.get(folder)
+    // A cached reading counts only for the windows that have not reset since it was taken.
+    const kept = this.cache.get(folder)
+    const cached = kept && { at: kept.at, windows: liveWindows(kept.windows, now) }
     const retry = this.retryAt.get(folder) ?? 0
-    if (cached && ((!options.force && now - cached.at < 45_000) || now < retry)) return cached.windows
+    if (cached?.windows.length && ((!options.force && now - cached.at < 45_000) || now < retry)) return cached.windows
     if (now < retry) throw new PlanUsageError('rateLimited', 'Anthropic is rate limiting usage reads; retrying later')
 
     const token = await this.token(folder, defaultFolder)
@@ -121,7 +123,7 @@ export class ClaudePlanUsageReader implements UsageProvider {
     if (res.status === 401) throw new PlanUsageError('expired', 'The Claude Code login expired; sign in again with claude')
     if (res.status === 429) {
       this.retryAt.set(folder, now + 5 * 60_000)
-      if (cached) return cached.windows
+      if (cached?.windows.length) return cached.windows
       throw new PlanUsageError('rateLimited', 'Anthropic is rate limiting usage reads; retrying later')
     }
     if (!res.ok) throw new PlanUsageError('http', `Usage unavailable (HTTP ${res.status})`)
