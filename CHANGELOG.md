@@ -4,6 +4,15 @@ All notable changes to Workhub 2 are listed here. Entries from 2.0.0-alpha.2 on 
 [release-please](https://github.com/googleapis/release-please) from the Conventional Commits on
 `main`; see the release process in [CONTRIBUTING.md](CONTRIBUTING.md#releases).
 
+## [2.0.0-alpha.53](https://github.com/SoldierIced/workhub/compare/v2.0.0-alpha.52...v2.0.0-alpha.53) (2026-12-14)
+
+
+### Bug Fixes
+
+* **app:** never show a plan usage window that has already reset ([7a7f52a](https://github.com/SoldierIced/workhub/commit/7a7f52a07c75a2b044ba5602968c276294936641))
+* **remote:** open Pair another computer on the phone and keep safe-area padding ([#207](https://github.com/SoldierIced/workhub/issues/207)) ([f7fbab8](https://github.com/SoldierIced/workhub/commit/f7fbab834f01938bbf94bb498f31db7561bb8a1a))
+* **remote:** replace a relay connection that died without closing ([#208](https://github.com/SoldierIced/workhub/issues/208)) ([d32ef3e](https://github.com/SoldierIced/workhub/commit/d32ef3e09a2cc48be6e95738e429b2e0cadc9867))
+
 ## [2.0.0-alpha.52](https://github.com/SoldierIced/workhub/compare/v2.0.0-alpha.51...v2.0.0-alpha.52) (2026-12-10)
 
 
