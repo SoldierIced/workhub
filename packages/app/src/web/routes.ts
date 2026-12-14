@@ -41,7 +41,10 @@ export type Route =
   | { screen: 'more' }
   /** The editor of the bottom bar: which four screens it holds, in what order. */
   | { screen: 'tabs' }
-  /** A pairing link (`#pair=<offer>`): the screen reads the offer from the hash itself. */
+  /**
+   * Pairing: `#pair` opens the screen (pairing another computer), a pairing link (`#pair=<offer>`)
+   * too, and the screen reads the offer from the hash itself.
+   */
   | { screen: 'pair' }
 
 /** Decodes one hash segment; null when its percent-encoding is malformed (`%E0`). */
@@ -73,6 +76,7 @@ const FIXED: Readonly<Record<string, Route>> = {
   'history': { screen: 'history' },
   'more': { screen: 'more' },
   'more/tabs': { screen: 'tabs' },
+  'pair': { screen: 'pair' },
   'plan': { screen: 'plan', tab: 'today' },
   'item/new': { screen: 'newItem' }
 }
@@ -176,7 +180,7 @@ export function routeHash(route: Route): string {
     case 'history':
       return '#history'
     case 'pair':
-      return '#'
+      return '#pair'
   }
 }
 

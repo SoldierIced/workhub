@@ -470,7 +470,7 @@ export function SessionScreen({ id }: { id: string }) {
         </p>
       )}
       <SessionStrip session={session} now={now} />
-      <form onSubmit={submit} aria-label={t('web.session.send')} className="safe-bottom flex shrink-0 items-end gap-2 border-t border-border bg-sidebar px-3 pt-2.5 pb-2.5">
+      <form onSubmit={submit} aria-label={t('web.session.send')} className="safe-bottom flex shrink-0 items-end gap-2 border-t border-border bg-sidebar px-3 pt-2.5 [--safe-pb:calc(var(--spacing)*2.5)]">
         <textarea
           ref={composer}
           value={text}

@@ -9,11 +9,16 @@ body {
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
 }
+/*
+ * The notch and the home indicator, added to the element's own spacing. A pt-* or pb-* on the
+ * same element loses to these rules (CSS outside a layer beats Tailwind's utilities), so that
+ * spacing goes in --safe-pt / --safe-pb: `safe-top [--safe-pt:calc(var(--spacing)*10)]`.
+ */
 .safe-top {
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: calc(env(safe-area-inset-top, 0px) + var(--safe-pt, 0px));
 }
 .safe-bottom {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--safe-pb, 0px));
 }
 /* Fingerprints and paths: monospace groups that may wrap at any point. */
 .fp {

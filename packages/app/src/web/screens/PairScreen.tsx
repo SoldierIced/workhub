@@ -62,10 +62,11 @@ export function PairScreen({ defaultName }: { defaultName: string }) {
   }
 
   // A pairing link in the hash (on load, or opened into the running app): read it, then clear it so a reload does not re-offer it.
+  // A link it refuses stays on this screen with the reason: a paired phone would otherwise fall back to its first tab and say nothing.
   useEffect(() => {
     if (route.screen !== 'pair' || !location.hash.startsWith('#pair=')) return
     const ok = client.openPairingLink(location.href)
-    navigate({ screen: 'start' }, true)
+    navigate(ok ? { screen: 'start' } : { screen: 'pair' }, true)
     if (!ok) setLinkError(t(LINK_ERROR[client.status().error ?? ''] ?? 'web.pair.invalid'))
   }, [client, t, route])
 
@@ -78,7 +79,7 @@ export function PairScreen({ defaultName }: { defaultName: string }) {
   if (status.state === 'pairing') {
     return (
       <Screen>
-        <div className="safe-top scroll-y flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
+        <div className="safe-top scroll-y flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-4 px-8 text-center">
           <Spinner className="size-8" />
           <h1 className="text-xl font-semibold">{t('web.pair.waiting')}</h1>
           <p className="text-sm text-muted">{t('web.pair.waitingHint')}</p>
@@ -113,7 +114,7 @@ export function PairScreen({ defaultName }: { defaultName: string }) {
     const host = relayHost(status.offer)
     return (
       <Screen>
-        <div className="safe-top scroll-y flex min-h-0 flex-1 flex-col gap-5 px-6 pt-10">
+        <div className="safe-top scroll-y flex min-h-0 flex-1 flex-col gap-5 px-6 [--safe-pt:calc(var(--spacing)*10)]">
           <span className="flex size-16 items-center justify-center self-center rounded-2xl bg-accent-soft text-accent">
             <Smartphone className="size-8" aria-hidden />
           </span>
@@ -136,7 +137,7 @@ export function PairScreen({ defaultName }: { defaultName: string }) {
             <span className="font-medium text-muted">{t('web.pair.deviceName')}</span>
             <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} className="min-h-12 rounded-xl border border-border-strong bg-surface px-4 text-md text-text" />
           </label>
-          <div className="safe-bottom mt-auto flex flex-col gap-2 pb-4">
+          <div className="safe-bottom mt-auto flex flex-col gap-2 [--safe-pb:calc(var(--spacing)*4)]">
             <BigButton onClick={confirm}>
               <Check className="size-5" aria-hidden />
               {t('web.pair.confirm')}
@@ -153,7 +154,7 @@ export function PairScreen({ defaultName }: { defaultName: string }) {
   return (
     <Screen>
       {adding && <Header title={t('web.desktops.add')} back={{ screen: 'settings' }} />}
-      <div className={adding ? 'scroll-y flex min-h-0 flex-1 flex-col gap-5 px-6 pt-6' : 'safe-top scroll-y flex min-h-0 flex-1 flex-col gap-5 px-6 pt-12'}>
+      <div className={adding ? 'scroll-y flex min-h-0 flex-1 flex-col gap-5 px-6 pt-6' : 'safe-top scroll-y flex min-h-0 flex-1 flex-col gap-5 px-6 [--safe-pt:calc(var(--spacing)*12)]'}>
         {!adding && (
           <span className="flex size-16 items-center justify-center self-center rounded-2xl bg-accent-soft text-accent">
             <Smartphone className="size-8" aria-hidden />
@@ -193,7 +194,7 @@ export function PairScreen({ defaultName }: { defaultName: string }) {
           <div className="mt-1 text-xs text-subtle">{t('web.pair.fingerprintHint')}</div>
         </div>
         {!adding && (
-          <div className="safe-bottom mt-auto pb-4">
+          <div className="safe-bottom mt-auto [--safe-pb:calc(var(--spacing)*4)]">
             <BigButton variant="secondary" onClick={() => navigate({ screen: 'settings' })}>
               {t('web.nav.settings')}
             </BigButton>
