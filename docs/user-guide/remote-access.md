@@ -54,7 +54,10 @@ phone (web app, later a native app)  ⇄  relay (your server, or one you trust) 
 2. **Allow remote access.** Workhub makes this computer's identity the first time (its seed lives
    in the secret store, next to your tokens), connects to the relay and shows its fingerprint. The
    switch stays on across restarts; the connection comes back on its own after the relay or the
-   network drop, backing off up to half a minute between attempts.
+   network drop, backing off up to half a minute between attempts. Workhub also pings the relay
+   every 20 seconds and checks it when the computer wakes, so a connection that died silently
+   (sleep, a new Wi-Fi network) is replaced within half a minute instead of leaving the phone
+   seeing the computer offline.
 3. **Pair a device.** *Show QR code* puts a code on screen for five minutes. Scan it with the phone
    (or copy the link and open it there). When the phone answers, Settings shows its name, platform
    and fingerprint, and the phone shows a 6-digit pairing code. Type the code in Settings, tick what

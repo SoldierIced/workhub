@@ -2000,6 +2000,8 @@ void app.whenReady().then(async () => {
   windows.denyWebPermissions()
   registerIpc()
   void remoteService.start()
+  // Back from sleep the relay socket may be dead without a close event: check it now, not at the next ping.
+  powerMonitor.on('resume', () => remoteService.resume())
   await refreshMenu()
   windows.createWindow()
   // One after the other: both rewrite profiles.
