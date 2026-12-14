@@ -1,6 +1,56 @@
 {
   "releases": [
     {
+      "version": "2.0.0-alpha.53",
+      "date": "2026-12-14",
+      "items": [
+        {
+          "kind": "fixed",
+          "title": {
+            "en": "Your computer comes back on the phone after sleep",
+            "es": "Tu computadora vuelve a aparecer en el celular después de dormir"
+          },
+          "body": {
+            "en": "When the computer sleeps or changes networks, it now notices a connection that died and reconnects within half a minute, instead of looking offline on the phone until you turn remote access off and on.",
+            "es": "Cuando la computadora duerme o cambia de red, ahora detecta una conexión que se cortó y se reconecta en menos de medio minuto, en vez de figurar desconectada en el celular hasta apagar y encender el acceso remoto."
+          }
+        },
+        {
+          "kind": "fixed",
+          "title": {
+            "en": "Pair another computer works from the phone",
+            "es": "Vincular otra computadora funciona desde el celular"
+          },
+          "body": {
+            "en": "The button in the phone's Settings opens the pairing screen instead of going back to Home, and a link that cannot be used says why.",
+            "es": "El botón en Ajustes del celular abre la pantalla para vincular en vez de volver a Inicio, y un link que no sirve dice por qué."
+          }
+        },
+        {
+          "kind": "fixed",
+          "title": {
+            "en": "Phone screens no longer sit under the status bar",
+            "es": "Las pantallas del celular ya no quedan bajo la barra de estado"
+          },
+          "body": {
+            "en": "Pairing, notifications, a new session and the chat's message box keep their spacing at the top and bottom of the screen.",
+            "es": "Vincular, notificaciones, una sesión nueva y la caja de mensajes del chat mantienen su margen arriba y abajo de la pantalla."
+          }
+        },
+        {
+          "kind": "fixed",
+          "title": {
+            "en": "Plan usage no longer shows a window that already reset",
+            "es": "El uso del plan ya no muestra una ventana que ya se reinició"
+          },
+          "body": {
+            "en": "The sidebar, Home and the menu bar drop a usage window as soon as it resets, and an account with no current numbers says why its read failed.",
+            "es": "La barra lateral, Inicio y la barra de menú quitan una ventana de uso apenas se reinicia, y una cuenta sin números actuales dice por qué falló su lectura."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.0.0-alpha.52",
       "date": "2026-12-10",
       "items": [
