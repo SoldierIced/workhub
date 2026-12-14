@@ -28,6 +28,7 @@ import {
 } from '@workhub/protocol'
 import type { IpcRegistrar } from '../src/main/ipc-guard'
 import { recordIpc, RemoteHub, RemoteService, relayWebClientUrl, relayWebSocketUrl, type RemoteServiceDeps, type RemoteState, type WebSocketLike } from '../src/main/remote'
+import { CONNECT_TIMEOUT_MS, LIVENESS_MS, PONG_TIMEOUT_MS } from '../src/main/remote/service'
 import type { RemoteStatusView } from '../src/shared/remote-api'
 import type { PendingPermission } from '../src/shared/api'
 import { answerMessage, askOf, sendAnswer } from '../src/web/notification-answer'
@@ -42,7 +43,11 @@ class FakeSocket implements WebSocketLike {
   onerror: ((ev: any) => void) | null = null
   peer: Peer | null = null
   closed = false
-  constructor(private readonly core: RelayCore) {
+  /** Half-open: what the desktop sends never reaches the relay, and nothing comes back. */
+  deaf = false
+  /** `stuck`: never opens, like a socket whose connection hangs before the relay answers. */
+  constructor(private readonly core: RelayCore, stuck = false) {
+    if (stuck) return
     queueMicrotask(() => {
       this.peer = core.connect({ send: (text) => this.onmessage?.({ data: text }), close: (code, reason) => this.dropped(code, reason) }, '10.0.0.1')
       // The client answers the relay's challenge while connect() is still running: delivered now that the peer exists.
@@ -52,7 +57,7 @@ class FakeSocket implements WebSocketLike {
   }
   private readonly early: string[] = []
   send(text: string) {
-    if (this.closed) return
+    if (this.closed || this.deaf) return
     if (!this.peer) this.early.push(text)
     else this.core.receive(this.peer, text)
   }
@@ -173,7 +178,7 @@ class ScriptedDevice {
   }
 }
 
-function harness(initial: Partial<RemoteState> = {}, extra: Pick<RemoteServiceDeps, 'pendingPermissions'> & { now?: () => number } = {}) {
+function harness(initial: Partial<RemoteState> = {}, extra: Pick<RemoteServiceDeps, 'pendingPermissions'> & { now?: () => number; stuck?: number } = {}) {
   const log = { info: vi.fn(), warn: vi.fn() }
   const pushed: [string, string][] = []
   const push: PushProvider = { publicKey: 'VAPID', send: async (sub, payload) => void pushed.push([sub.endpoint, payload]) }
@@ -195,7 +200,7 @@ function harness(initial: Partial<RemoteState> = {}, extra: Pick<RemoteServiceDe
     secrets: { get: async (ref) => secrets.get(ref) ?? null, set: async (ref, value) => void secrets.set(ref, value) },
     hub,
     connect: () => {
-      const s = new FakeSocket(core)
+      const s = new FakeSocket(core, sockets.length < (extra.stuck ?? 0))
       sockets.push(s)
       return s
     },
@@ -547,6 +552,92 @@ describe('RemoteService', () => {
     expect(h.service.status().connection).toBe('off')
     expect(h.sockets[1]!.closed).toBe(true)
     h.fire()
+    await h.settle()
+    expect(h.sockets).toHaveLength(2)
+  })
+
+  it('drops a socket that never reaches the relay and dials again', async () => {
+    const h = harness({ enabled: true }, { stuck: 1 })
+    await h.service.start()
+    await h.settle()
+    expect(h.service.status().connection).toBe('connecting')
+    expect(h.timers.map((t) => t.ms)).toEqual([CONNECT_TIMEOUT_MS])
+    h.fire()
+    expect(h.sockets[0]!.closed).toBe(true)
+    expect(h.service.status()).toMatchObject({ connection: 'error', error: 'timed out connecting' })
+    expect(h.log.warn).toHaveBeenCalledWith('remote: timed out connecting; reconnecting')
+    h.fire()
+    await h.settle()
+    expect(h.sockets).toHaveLength(2)
+    expect(h.service.status().connection).toBe('online')
+  })
+
+  it('pings the relay while online and redials when it stops answering', async () => {
+    let clock = NOW
+    const h = harness({ enabled: true }, { now: () => clock })
+    await h.service.start()
+    await h.settle()
+    expect(h.service.status().connection).toBe('online')
+    // The connect timeout was cleared at welcome: only the ping is booked.
+    expect(h.timers.filter((t) => !t.cancelled).map((t) => t.ms)).toEqual([LIVENESS_MS])
+    // A live relay answers the ping: nothing is dropped.
+    clock += LIVENESS_MS
+    h.fire()
+    clock += PONG_TIMEOUT_MS
+    h.fire()
+    expect(h.sockets[0]!.closed).toBe(false)
+    expect(h.service.status().connection).toBe('online')
+    // Half-open: the next ping gets nothing back.
+    h.sockets[0]!.deaf = true
+    clock += LIVENESS_MS - PONG_TIMEOUT_MS
+    h.fire()
+    clock += PONG_TIMEOUT_MS
+    h.fire()
+    expect(h.sockets[0]!.closed).toBe(true)
+    expect(h.service.status()).toMatchObject({ connection: 'error', error: 'no answer from the relay' })
+    h.fire()
+    await h.settle()
+    expect(h.sockets).toHaveLength(2)
+    expect(h.service.status().connection).toBe('online')
+  })
+
+  it('asks again instead of dropping when the answer check ran late (a blocked main process)', async () => {
+    let clock = NOW
+    const h = harness({ enabled: true }, { now: () => clock })
+    await h.service.start()
+    await h.settle()
+    h.sockets[0]!.deaf = true
+    clock += LIVENESS_MS
+    h.fire()
+    clock += 5 * PONG_TIMEOUT_MS
+    h.fire()
+    expect(h.sockets[0]!.closed).toBe(false)
+    expect(h.service.status().connection).toBe('online')
+    // The second ping is checked on time: still nothing, so the socket goes.
+    clock += PONG_TIMEOUT_MS
+    h.fire()
+    expect(h.sockets[0]!.closed).toBe(true)
+  })
+
+  it('checks the socket at once on wake, and dials at once when a retry was waiting', async () => {
+    let clock = NOW
+    const h = harness({ enabled: true }, { now: () => clock })
+    await h.service.start()
+    await h.settle()
+    // Asleep past the liveness window with a dead socket: dropped on wake, no ping needed.
+    h.sockets[0]!.deaf = true
+    clock += LIVENESS_MS + 1
+    h.service.resume()
+    expect(h.sockets[0]!.closed).toBe(true)
+    expect(h.service.status().connection).toBe('error')
+    // The retry booked by the drop is not waited for.
+    h.service.resume()
+    await h.settle()
+    expect(h.sockets).toHaveLength(2)
+    expect(h.service.status().connection).toBe('online')
+    // Off: waking does nothing.
+    await h.service.setEnabled(false)
+    h.service.resume()
     await h.settle()
     expect(h.sockets).toHaveLength(2)
   })

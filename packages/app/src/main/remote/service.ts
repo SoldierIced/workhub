@@ -120,6 +120,13 @@ interface PendingLink {
 /** A device's lastSeenAt is saved at most this often: a relay replaying presence must not make the desktop write all day. */
 const TOUCH_SAVE_MS = 60_000
 
+/** How long a socket may take from dialing to the relay's `welcome` before it is dropped and dialed again. */
+export const CONNECT_TIMEOUT_MS = 15_000
+/** How often an open socket pings the relay. */
+export const LIVENESS_MS = 20_000
+/** How long a ping waits for anything from the relay before the socket is taken as dead. */
+export const PONG_TIMEOUT_MS = 10_000
+
 interface Link {
   channel: SecureChannel
   /** The device said `ready` over the channel: events and notifications flow. */
@@ -165,6 +172,10 @@ export class RemoteService {
   private pushAvailable = false
   private attempt = 0
   private cancelReconnect: (() => void) | null = null
+  private cancelWatchdog: (() => void) | null = null
+  private cancelLiveness: (() => void) | null = null
+  /** When the relay last sent anything on the current socket; 0 before it did. */
+  private lastHeard = 0
   private readonly online = new Set<string>()
   private readonly links = new Map<string, Link>()
   private readonly pendingLinks = new Map<string, PendingLink>()
@@ -416,6 +427,8 @@ export class RemoteService {
       return
     }
     this.socket = socket
+    this.lastHeard = 0
+    this.armWatchdog(socket)
     // Nothing goes out on open: the relay speaks first, with the nonce our auth signs.
     socket.onopen = () => {}
     socket.onmessage = (ev: { data: unknown }) => this.receive(socket, typeof ev.data === 'string' ? ev.data : String(ev.data))
@@ -425,6 +438,7 @@ export class RemoteService {
     socket.onclose = (ev: { code: number; reason: string }) => {
       if (this.socket !== socket) return
       this.socket = null
+      this.stopTimers()
       this.online.clear()
       for (const id of [...this.links.keys()]) this.dropLink(id)
       if (!this.state.enabled) return
@@ -448,6 +462,7 @@ export class RemoteService {
   private disconnect(state: RemoteStatusView['connection']): void {
     this.cancelReconnect?.()
     this.cancelReconnect = null
+    this.stopTimers()
     const socket = this.socket
     this.socket = null
     for (const id of [...this.links.keys()]) this.dropLink(id)
@@ -461,8 +476,89 @@ export class RemoteService {
     }
   }
 
+  /**
+   * Back from sleep: a socket that lived through it may be dead without a close event (the
+   * network changed, the relay dropped us), and a retry booked before it may be minutes away.
+   */
+  resume(): void {
+    if (!this.state.enabled) return
+    this.attempt = 0
+    if (!this.socket) {
+      void this.connect()
+      return
+    }
+    if (this.connection !== 'online') return
+    if (this.now() - this.lastHeard > LIVENESS_MS) this.dropDead('no answer from the relay')
+    else this.probe()
+  }
+
+  /**
+   * Drops a socket that stopped making progress (stuck connecting, or silent past a ping) and dials
+   * again. Without this the desktop waits for a close event that a half-open socket never sends,
+   * and its phones see it offline until remote access is switched off and on.
+   */
+  private dropDead(reason: string): void {
+    const socket = this.socket
+    if (!socket) return
+    this.deps.log.warn(`remote: ${reason}; reconnecting`)
+    this.socket = null
+    this.stopTimers()
+    for (const id of [...this.links.keys()]) this.dropLink(id)
+    this.online.clear()
+    try {
+      socket.close(4000, reason)
+    } catch {
+      // Already gone.
+    }
+    this.failed(reason)
+  }
+
+  /** Gives a socket `CONNECT_TIMEOUT_MS` to reach the relay's `welcome`. */
+  private armWatchdog(socket: WebSocketLike): void {
+    this.cancelWatchdog?.()
+    this.cancelWatchdog = this.schedule(() => {
+      this.cancelWatchdog = null
+      if (this.socket === socket && this.connection === 'connecting') this.dropDead('timed out connecting')
+    }, CONNECT_TIMEOUT_MS)
+  }
+
+  /** Pings the relay every `LIVENESS_MS` while the socket lives. */
+  private startLiveness(socket: WebSocketLike): void {
+    this.cancelLiveness?.()
+    const tick = () => {
+      this.cancelLiveness = null
+      if (this.socket !== socket) return
+      this.probe()
+      this.cancelLiveness = this.schedule(tick, LIVENESS_MS)
+    }
+    this.cancelLiveness = this.schedule(tick, LIVENESS_MS)
+  }
+
+  /** Pings now; with nothing heard within `PONG_TIMEOUT_MS` the socket is dropped and dialed again. */
+  private probe(): void {
+    const socket = this.socket
+    if (!socket) return
+    const sentAt = this.now()
+    this.send({ t: 'ping' })
+    this.schedule(() => {
+      if (this.socket !== socket || this.lastHeard >= sentAt) return
+      // Fired far later than booked: the main process was blocked (it was, for minutes, right after
+      // a wake), so the answer may be waiting unread. Ask again instead of dropping a live socket.
+      if (this.now() - sentAt > 2 * PONG_TIMEOUT_MS) this.probe()
+      else this.dropDead('no answer from the relay')
+    }, PONG_TIMEOUT_MS)
+  }
+
+  private stopTimers(): void {
+    this.cancelWatchdog?.()
+    this.cancelWatchdog = null
+    this.cancelLiveness?.()
+    this.cancelLiveness = null
+  }
+
   private receive(socket: WebSocketLike, text: string): void {
     if (this.socket !== socket) return
+    this.lastHeard = this.now()
     let parsed: unknown
     try {
       parsed = JSON.parse(text)
@@ -477,6 +573,9 @@ export class RemoteService {
         return
       case 'welcome':
         this.attempt = 0
+        this.cancelWatchdog?.()
+        this.cancelWatchdog = null
+        this.startLiveness(socket)
         this.connection = 'online'
         this.error = undefined
         this.pushAvailable = Boolean(message.push)
