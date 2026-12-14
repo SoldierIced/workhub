@@ -144,7 +144,7 @@ export function NewSessionScreen() {
         </section>
         {error && <p className="text-sm text-danger">{t('web.new.failed', { error })}</p>}
       </Body>
-      <div className="safe-bottom shrink-0 border-t border-border bg-sidebar px-5 pt-3 pb-3">
+      <div className="safe-bottom shrink-0 border-t border-border bg-sidebar px-5 pt-3 [--safe-pb:calc(var(--spacing)*3)]">
         <BigButton onClick={() => void start()} disabled={!canStart}>
           {starting ? <Spinner className="size-4" /> : <Play className="size-4" aria-hidden />}
           {starting ? t('web.new.starting') : t('web.new.start', { desktop: status.desktop?.name ?? '' })}

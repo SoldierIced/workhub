@@ -18,6 +18,7 @@ describe('web routes', () => {
     expect(parseRoute('#settings')).toEqual({ screen: 'settings' })
     expect(parseRoute('#session/abc%2F1')).toEqual({ screen: 'session', id: 'abc/1' })
     expect(parseRoute('#pair=eyJ2IjoxfQ')).toEqual({ screen: 'pair' })
+    expect(parseRoute('#pair')).toEqual({ screen: 'pair' })
     expect(parseRoute('#plan')).toEqual({ screen: 'plan', tab: 'today' })
     expect(parseRoute('#plan/today')).toEqual({ screen: 'plan', tab: 'today' })
     expect(parseRoute('#plan/nope')).toEqual({ screen: 'plan', tab: 'today' })
@@ -25,7 +26,7 @@ describe('web routes', () => {
     expect(parseRoute('#item/i%2F1')).toEqual({ screen: 'planItem', id: 'i/1' })
     expect(parseRoute('#milestone/m1')).toEqual({ screen: 'milestone', id: 'm1' })
     expect(parseRoute('#session/s%2F1/agent/a1')).toEqual({ screen: 'subagent', sessionId: 's/1', id: 'a1' })
-    for (const hash of ['#', '#home', '#sessions', '#health', '#views', '#more', '#more/tabs', '#history', '#session/s%2F1/agent/a1', '#new', '#prs', '#alerts', '#automations', '#settings', '#session/abc%2F1', '#plan/inbox', '#item/new', '#item/i%2F1', '#milestone/m1']) expect(routeHash(parseRoute(hash))).toBe(hash)
+    for (const hash of ['#', '#home', '#sessions', '#health', '#views', '#more', '#more/tabs', '#pair', '#history', '#session/s%2F1/agent/a1', '#new', '#prs', '#alerts', '#automations', '#settings', '#session/abc%2F1', '#plan/inbox', '#item/new', '#item/i%2F1', '#milestone/m1']) expect(routeHash(parseRoute(hash))).toBe(hash)
   })
 
   it('opens a session’s changes, and round-trips the hash', () => {

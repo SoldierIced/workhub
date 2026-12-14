@@ -53,7 +53,7 @@ export function NotifyScreen({ onDone }: { onDone: () => void }) {
 
   return (
     <Screen>
-      <div className="safe-top scroll-y flex min-h-0 flex-1 flex-col gap-5 px-6 pt-6">
+      <div className="safe-top scroll-y flex min-h-0 flex-1 flex-col gap-5 px-6 [--safe-pt:calc(var(--spacing)*6)]">
         {status.desktop && (
           <div className="flex items-center gap-2 self-center rounded-full bg-success-soft px-3 py-1.5 text-sm font-medium text-success">
             <Check className="size-4" aria-hidden />
@@ -73,7 +73,7 @@ export function NotifyScreen({ onDone }: { onDone: () => void }) {
           <Item icon={<GitPullRequest className="size-4" />} tone="bg-info-soft text-info" title={t('web.notify.pr')} hint={t('web.notify.prHint')} />
           <Item icon={<Activity className="size-4" />} tone="bg-danger-soft text-danger" title={t('web.notify.alerts')} hint={t('web.notify.alertsHint')} />
         </ul>
-        <div className="safe-bottom mt-auto flex flex-col gap-2.5 pb-4">
+        <div className="safe-bottom mt-auto flex flex-col gap-2.5 [--safe-pb:calc(var(--spacing)*4)]">
           {!isStandalone() && /iPhone|iPad/.test(navigator.userAgent) && (
             <div className="flex gap-2 rounded-lg border border-info/30 bg-info-soft px-3 py-2 text-xs leading-snug text-text">
               <Info className="mt-px size-4 shrink-0 text-info" aria-hidden />
