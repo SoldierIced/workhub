@@ -89,6 +89,7 @@ export const webEs: Record<keyof typeof webEn, string> = {
   'web.session.placeholderStopped': 'Detenida: escribe y se vuelve a abrir',
   'web.session.placeholder': 'Escríbele al agente…',
   'web.session.send': 'Enviar',
+  'web.session.notSent': 'Tu último mensaje no se envió. Inténtalo de nuevo.',
   'web.session.stop': 'Detener',
   'web.session.earlier': 'Mensajes anteriores',
   'web.session.empty': 'Todavía no se dijo nada. Escribe un mensaje abajo para darle su primera tarea al agente.',

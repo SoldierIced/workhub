@@ -1,4 +1,4 @@
-import { ArrowUp, Check, Download, FileDiff, FileText, Image as ImageIcon, Square, TriangleAlert, X } from 'lucide-react'
+import { Check, Download, FileDiff, FileText, Image as ImageIcon, TriangleAlert, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { EMPTY_SESSION_GROUPS, type ToolView } from '@workhub/core'
 import { Spinner } from '../../renderer/components/atoms'
@@ -14,6 +14,7 @@ import { REMOTE_FEATURES, type RemoteFile, type RemoteHistoryPage } from '../../
 import { navigate, useClient, useClientStatus, useConfig, useProfileId } from '../app-context'
 import { filePreview, type FilePreview } from '../file-preview'
 import { queueFirstPrompt, takeFirstPrompt } from '../first-prompt'
+import { promptNeverSent } from '../prompt-failure'
 import { memberToReopen, reopenMember } from '../session-reopen'
 import { ACTION_BUTTON, basename, Body, Header, InlineConfirm, Screen } from '../ui'
 import type { MenuItem } from '../menu'
@@ -22,6 +23,7 @@ import { sessionTitle } from './SessionsScreen'
 import { SubagentLink } from './SubagentScreen'
 import { subagentOfCall } from '../../renderer/lib/subagentView'
 import { PermissionBadge, showsPermissionBadge } from './PermissionBadge'
+import { ComposerButtons } from './session/ComposerButtons'
 import { SessionStrip } from './session/SessionStrip'
 import { ReviewCard, reviewWaits, useRemoteReview } from './ReviewCard'
 
@@ -323,9 +325,16 @@ export function SessionScreen({ id }: { id: string }) {
   // A review loop waiting for the person shows its decisions here too; read again as the session's state moves.
   const review = useRemoteReview(id, session?.view.state)
 
+  const [notSent, setNotSent] = useState(false)
   const send = (value: string) => {
+    setNotSent(false)
     pushUser(id, value)
-    void window.hub.sessions.prompt(id, value).catch(() => {})
+    void window.hub.sessions.prompt(id, value).catch((e: unknown) => {
+      if (!promptNeverSent(e)) return
+      setNotSent(true)
+      // Back in the box to send again, unless something else is being written there.
+      setText((current) => current || value)
+    })
   }
   // A message typed into a stopped session starts it again (as opening it does on the desktop) and goes
   // out once the new session is ready; the chat moves to it.
@@ -469,6 +478,11 @@ export function SessionScreen({ id }: { id: string }) {
           {restartError}
         </p>
       )}
+      {notSent && (
+        <p role="alert" className="mx-4 mb-2 shrink-0 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+          {t('web.session.notSent')}
+        </p>
+      )}
       <SessionStrip session={session} now={now} />
       <form onSubmit={submit} aria-label={t('web.session.send')} className="safe-bottom flex shrink-0 items-end gap-2 border-t border-border bg-sidebar px-3 pt-2.5 [--safe-pb:calc(var(--spacing)*2.5)]">
         <textarea
@@ -487,15 +501,7 @@ export function SessionScreen({ id }: { id: string }) {
           }}
           className="max-h-32 min-h-11 flex-1 resize-none rounded-xl border border-border-strong bg-bg px-3.5 py-2.5 text-md text-text"
         />
-        {busy ? (
-          <button type="button" aria-label={t('web.session.stop')} onClick={() => void window.hub.sessions.cancel(id)} className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-border-strong bg-surface text-text">
-            <Square className="size-4" aria-hidden />
-          </button>
-        ) : (
-          <button type="submit" aria-label={t('web.session.send')} disabled={!online || !text.trim() || restarting} className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-fg disabled:opacity-45">
-            <ArrowUp className="size-5" aria-hidden />
-          </button>
-        )}
+        <ComposerButtons busy={busy} hasText={!!text.trim()} canSend={online && !restarting} onStop={() => void window.hub.sessions.cancel(id)} />
       </form>
     </Screen>
   )

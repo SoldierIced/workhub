@@ -87,6 +87,7 @@ export const webEn = {
   'web.session.placeholderStopped': 'Stopped: write and it opens again',
   'web.session.placeholder': 'Message the agent…',
   'web.session.send': 'Send',
+  'web.session.notSent': 'Your last message was not sent. Try again.',
   'web.session.stop': 'Stop',
   'web.session.earlier': 'Earlier messages',
   'web.session.empty': 'Nothing has been said yet. Type a message below to give the agent its first task.',
