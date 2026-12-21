@@ -8,6 +8,10 @@ sub-agent) take the whole screen: they have no bottom bar.
 The chat takes the whole screen, with the prompt box at the bottom. Its text follows
 **Settings → Text size**, at the size of the lists' text or larger.
 
+You can write while the agent works: with text in the box, **Send** shows beside **Stop**. Claude Code
+takes the message into the work it is doing; an agent that cannot gets it when its turn ends. A
+message that could not be sent says so and goes back in the box.
+
 Opening a chat again shows what was said. With an agent the computer reads back (Claude Code,
 Codex and the other built-in agents), the phone loads the stored conversation, a page at a time
 as you scroll up. With an agent that keeps no conversation of its own (the demo agent, a custom
