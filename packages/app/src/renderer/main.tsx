@@ -26,12 +26,15 @@ import { isAgentChangesHash } from '@shared/agent-changes-window'
 import { AgentChangesWindow } from './screens/AgentChangesWindow'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { startPerfReports } from './lib/perfReport'
+import { pauseMotionInBackground } from './lib/motionPause'
 import './styles.css'
 
 // Set the theme (and the text sizes) before the first paint so a light OS never flashes the dark palette.
 applyAppearance(readPrefs(), matchMedia('(prefers-color-scheme: dark)').matches)
 // Long tasks and uncaught errors of every window go to the main log (Help → Reveal Logs).
 startPerfReports()
+// Spinners and pulses stop while the window is in the background (see motionPause.ts).
+pauseMotionInBackground()
 
 // Secondary windows load the same bundle and are routed by the URL hash:
 // `#tray-popover` is the menu bar popover, `#pr?profile=…&url=…` is a pull request, `#/ticket?profile=…&key=…`

@@ -337,6 +337,34 @@
   background-color: transparent !important;
 }
 
+/* A window in the background pauses every animation (lib/motionPause.ts sets the attribute). */
+:root[data-motion-paused] *,
+:root[data-motion-paused] *::before,
+:root[data-motion-paused] *::after {
+  animation-play-state: paused !important;
+}
+
+/* Attention cues pulse a few times when they appear, then hold still: their colour keeps the state.
+   Looping forever, one small icon kept the whole window redrawing at the display's refresh rate. */
+@keyframes wh-attention {
+  50% {
+    opacity: 0.5;
+  }
+}
+@keyframes wh-ping-brief {
+  75%,
+  100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+.animate-attention {
+  animation: wh-attention 2s cubic-bezier(0.4, 0, 0.6, 1) 4;
+}
+.animate-ping-brief {
+  animation: wh-ping-brief 1s cubic-bezier(0, 0, 0.2, 1) 5;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
