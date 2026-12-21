@@ -16,6 +16,8 @@ import {
   barPref,
   barScreens,
   barShortcuts,
+  barRoom,
+  BAR_DRAG_GAP,
   fitCount,
   menuRoute,
   panelRows,
@@ -316,5 +318,13 @@ describe('top bar pieces', () => {
     const untouched = render(h(CustomizeBar, { ...props, initialRows: props.defaultRows, initialOff: new Set<Route>() }))
     expect(untouched).toMatch(/disabled=""[^>]*data-testid="customize-bar-reset"|data-testid="customize-bar-reset"[^>]*disabled/)
     expect(render(h(CustomizeBar, { ...props, platform: 'windows' }))).toContain('Alt+↑ ↓')
+  })
+})
+
+describe('the empty part of the bar', () => {
+  it('always keeps a gap to double-click or drag the window by', () => {
+    expect(BAR_DRAG_GAP).toBeGreaterThanOrEqual(64)
+    expect(barRoom(1471, 60, 2, 152)).toBe(1471 - 60 - 2 - 152 - BAR_DRAG_GAP)
+    expect(barRoom(200, 60, 2, 152)).toBe(0)
   })
 })

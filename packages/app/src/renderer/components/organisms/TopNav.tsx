@@ -9,7 +9,7 @@ import { HEALTH_LABEL, HEALTH_TONE } from '../../lib/health'
 import type { NavItem, Route } from '../../lib/nav'
 import { usePlatform } from '../../lib/platform'
 import { ROUTE_ICON } from '../../lib/routes'
-import { fitCount, moreAlerts, moreMenu, panelRows, slackUnreadCount, topNavLabel, worstHealthState, type BarLayout } from '../../lib/topNav'
+import { BAR_DRAG_GAP, barRoom, fitCount, moreAlerts, moreMenu, panelRows, slackUnreadCount, topNavLabel, worstHealthState, type BarLayout } from '../../lib/topNav'
 import { useCachedPullRequestLists } from '../../pullRequestsStore'
 import { usePlanner } from '../../plannerStore'
 import { Kbd } from '../atoms/Kbd'
@@ -96,7 +96,7 @@ export function TopNav(props: TopNavProps) {
     const more = (g.querySelector<HTMLElement>('[data-ghost-more]')?.offsetWidth ?? 0) + gap
     const style = getComputedStyle(field.current)
     const fieldRoom = (parseFloat(style.minWidth) || 0) + (parseFloat(style.marginLeft) || 0)
-    const next = fitCount(widths, w.clientWidth - fixed.current.offsetWidth - gap - fieldRoom, more)
+    const next = fitCount(widths, barRoom(w.clientWidth, fixed.current.offsetWidth, gap, fieldRoom), more)
     if (next !== fit) setFit(next)
   })
 
@@ -267,6 +267,8 @@ export function TopNav(props: TopNavProps) {
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
+      {/* Empty bar that always stays: the window's title bar, so a double-click here zooms it (macOS) and a drag moves it. */}
+      <div aria-hidden className="h-12 flex-1" style={{ minWidth: BAR_DRAG_GAP }} data-testid="top-nav-drag-gap" />
       <CommandField ref={field} onOpen={onOpenPalette} className="ml-2" />
       {/* The bar as it would be with every screen in it, out of sight: how wide each item and "More" are. */}
       <div aria-hidden inert className="pointer-events-none invisible absolute top-0 left-0 h-0 w-0 overflow-hidden">
