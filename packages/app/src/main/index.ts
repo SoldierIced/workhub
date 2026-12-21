@@ -958,7 +958,9 @@ const usage = new AgentUsageService({
   providers: demoUsage
     ? [new DemoUsageProvider('claude'), new DemoUsageProvider('codex'), new DemoUsageProvider('kiro')]
     : [
-        new ClaudePlanUsageReader({ userAgent: `workhub/${app.getVersion()}` }),
+        // Chromium's network stack: its resolver follows network changes, where Node's getaddrinfo
+        // in a long-running main process can hang after one and fail every read until a restart.
+        new ClaudePlanUsageReader({ userAgent: `workhub/${app.getVersion()}`, fetch: (url, init) => net.fetch(url as string, init) }),
         new CodexPlanUsageReader(),
         ...(kiroUsageProbe ? [kiroUsageReader = new KiroPlanUsageReader({
           command: () => {
