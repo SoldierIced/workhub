@@ -1,6 +1,56 @@
 {
   "releases": [
     {
+      "version": "2.0.0-alpha.54",
+      "date": "2026-12-21",
+      "items": [
+        {
+          "kind": "fixed",
+          "title": {
+            "en": "Workhub uses far less power in the background",
+            "es": "Workhub consume mucho menos en segundo plano"
+          },
+          "body": {
+            "en": "Animations pause while another app is in front, and the cues that ask for you stop pulsing after a few seconds.",
+            "es": "Las animaciones se pausan mientras otra app está adelante, y los avisos que te piden algo dejan de latir a los pocos segundos."
+          }
+        },
+        {
+          "kind": "fixed",
+          "title": {
+            "en": "The Dock brings the window back",
+            "es": "El Dock vuelve a mostrar la ventana"
+          },
+          "body": {
+            "en": "Clicking the Dock icon or Cmd+Tab shows the main window even when it was minimized or hidden behind another Workhub window.",
+            "es": "El ícono del Dock o Cmd+Tab muestran la ventana principal aunque estuviera minimizada u oculta detrás de otra ventana de Workhub."
+          }
+        },
+        {
+          "kind": "improved",
+          "title": {
+            "en": "Room to move the window",
+            "es": "Espacio para mover la ventana"
+          },
+          "body": {
+            "en": "The top bar always keeps an empty stretch to drag the window or double-click to zoom it.",
+            "es": "La barra de arriba siempre deja un tramo libre para arrastrar la ventana o hacer doble clic para agrandarla."
+          }
+        },
+        {
+          "kind": "fixed",
+          "title": {
+            "en": "Plan usage keeps working after a network change",
+            "es": "El uso del plan sigue funcionando tras un cambio de red"
+          },
+          "body": {
+            "en": "Usage reads no longer get stuck after switching networks, and the last good numbers stay after restarting Workhub.",
+            "es": "Las lecturas de uso ya no se traban al cambiar de red, y los últimos números buenos se mantienen al reiniciar Workhub."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.0.0-alpha.53",
       "date": "2026-12-14",
       "items": [
