@@ -19,11 +19,14 @@ const DOT: Record<Tone, string> = {
   info: 'bg-info'
 }
 
-/** A small status dot; decorative, so callers put the state in text next to it. */
+/**
+ * A small status dot; decorative, so callers put the state in text next to it. `pulse` rings a few
+ * times when the state begins, then the dot holds still.
+ */
 export function StateDot({ tone, pulse, className }: { tone: Tone; pulse?: boolean; className?: string }) {
   return (
     <span aria-hidden className={cn('relative inline-flex size-2 shrink-0', className)}>
-      {pulse && <span className={cn('absolute inset-0 animate-ping rounded-full opacity-60', DOT[tone])} />}
+      {pulse && <span className={cn('absolute inset-0 animate-ping-brief rounded-full opacity-60', DOT[tone])} />}
       <span className={cn('relative inline-flex size-2 rounded-full', DOT[tone])} />
     </span>
   )

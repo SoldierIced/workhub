@@ -5,14 +5,14 @@ import { cn } from '../../lib/cn'
 
 const GLYPH: Record<StatusLevel, { icon: LucideIcon; className: string }> = {
   error: { icon: CircleAlert, className: 'text-danger' },
-  needsAnswer: { icon: MessageCircleQuestionMark, className: 'animate-pulse text-warning' },
+  needsAnswer: { icon: MessageCircleQuestionMark, className: 'animate-attention text-warning' },
   readyToReview: { icon: CircleCheck, className: 'text-success' },
   working: { icon: LoaderCircle, className: 'animate-spin text-info' }
 }
 
 /**
  * What a session is up to, as one glyph that reads at a glance where a coloured dot does not: a
- * spinner while it works, a pulsing question mark while it waits on an answer, a check once a reply
+ * spinner while it works, a question mark that pulses a few times when it starts waiting on an answer, a check once a reply
  * is ready to read, an alert on an error. With a `label` it is announced; without one it is
  * decorative (the state is in text beside it).
  */
