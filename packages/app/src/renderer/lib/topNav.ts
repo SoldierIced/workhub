@@ -171,6 +171,18 @@ export function menuRoute(route: string, reachable: readonly NavItem[]): Route |
 /* ------------------------------------------------------------ narrow windows */
 
 /**
+ * Empty bar kept between the screens and the search field, in px. The bar is the window's title bar:
+ * on macOS a double-click on an empty part of it zooms the window, and a bar packed with buttons left
+ * only slivers to double-click.
+ */
+export const BAR_DRAG_GAP = 80
+
+/** The room the screens (and "More") have in the bar: what is left beside Home, the search field and the empty gap. */
+export function barRoom(wrapWidth: number, fixedWidth: number, gap: number, fieldRoom: number): number {
+  return Math.max(0, wrapWidth - fixedWidth - gap - fieldRoom - BAR_DRAG_GAP)
+}
+
+/**
  * How many of the shown screens fit (`widths`, each with its gap) in `room` beside the "More" button
  * (`more`), which is always there. The rest go behind "More", last ones first.
  */
