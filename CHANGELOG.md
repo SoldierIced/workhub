@@ -4,6 +4,17 @@ All notable changes to Workhub 2 are listed here. Entries from 2.0.0-alpha.2 on 
 [release-please](https://github.com/googleapis/release-please) from the Conventional Commits on
 `main`; see the release process in [CONTRIBUTING.md](CONTRIBUTING.md#releases).
 
+## [2.0.0-alpha.54](https://github.com/SoldierIced/workhub/compare/v2.0.0-alpha.53...v2.0.0-alpha.54) (2026-12-21)
+
+
+### Bug Fixes
+
+* **app:** bring the main window back from the Dock when it is minimized or hidden ([79a24d2](https://github.com/SoldierIced/workhub/commit/79a24d26b3512543d3548460bce9f75ce44893fa))
+* **app:** keep an empty stretch of the top bar to drag and zoom the window ([7368c36](https://github.com/SoldierIced/workhub/commit/7368c36295d9fab2c1ceb84cd9199c6b4eb23369))
+* **app:** keep the last good plan usage reading across a restart ([e6d5a7f](https://github.com/SoldierIced/workhub/commit/e6d5a7f561783d1113d24b898c711b6e4b1f195e))
+* **app:** pause animations while Workhub is in the background ([#211](https://github.com/SoldierIced/workhub/issues/211)) ([e5e8a49](https://github.com/SoldierIced/workhub/commit/e5e8a49148ae9bbf73bab4513ba950289d002848))
+* **app:** read Claude plan usage through Chromium's network stack ([a4968ad](https://github.com/SoldierIced/workhub/commit/a4968adef6369ca5f2320eb692265da7332c6f76))
+
 ## [2.0.0-alpha.53](https://github.com/SoldierIced/workhub/compare/v2.0.0-alpha.52...v2.0.0-alpha.53) (2026-12-14)
 
 
