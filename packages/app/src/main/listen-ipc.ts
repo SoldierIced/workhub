@@ -43,10 +43,11 @@ function listenAccount(config: WorkhubConfig, session: { agentId: string; accoun
   return config.accounts.find((a) => a.id === session.accountId && a.agentId === family) ?? null
 }
 
-export function registerListenIpc(ipc: IpcRegistrar, deps: ListenIpcDeps): void {
-  const running = new Map<string, AbortController>()
-  ipc.handle('listen:summarize', async (_e, requestId: unknown, sessionId: unknown, text: unknown): Promise<ListenSummaryResult> => {
-    if (!isId(requestId) || !isId(sessionId) || typeof text !== 'string' || !text.trim()) throw new Error('Invalid listen request')
+export type SummarizeForListening = (sessionId: string, text: string, signal: AbortSignal) => Promise<ListenSummaryResult>
+
+/** The summary both Listen buttons ask for (the chat's and a paired phone's), on the session's Claude account. */
+export function listenSummary(deps: ListenIpcDeps): SummarizeForListening {
+  return async (sessionId, text, signal) => {
     const config = await deps.config()
     const session = deps.session(sessionId)
     const launch = listenConfigDir(config, session)
@@ -57,14 +58,11 @@ export function registerListenIpc(ipc: IpcRegistrar, deps: ListenIpcDeps): void 
       return result
     }
     if (launch.kind === 'noClaude') return report({ ok: false, failure: 'noAccount', error: 'No Claude agent is set up.' })
-    running.get(requestId)?.abort()
-    const controller = new AbortController()
-    running.set(requestId, controller)
     const now = deps.now ?? Date.now
     const started = now()
     try {
       const { listenModel: model, prompts } = appOptions(config)
-      const result = await deps.summarize({ text: text.slice(0, MAX_TEXT), model, ...(prompts ? { prompts } : {}), ...(configDir ? { configDir } : {}), signal: controller.signal })
+      const result = await deps.summarize({ text: text.slice(0, MAX_TEXT), model, ...(prompts ? { prompts } : {}), ...(configDir ? { configDir } : {}), signal })
       // A run that reported nothing (cancelled before it started, no helper answer) spent nothing known.
       if (result.usage || result.costUsd !== undefined) {
         deps.background?.record({
@@ -80,6 +78,20 @@ export function registerListenIpc(ipc: IpcRegistrar, deps: ListenIpcDeps): void 
       return report(result)
     } catch (err) {
       return report({ ok: false, failure: 'failed', error: err instanceof Error ? err.message : String(err) })
+    }
+  }
+}
+
+export function registerListenIpc(ipc: IpcRegistrar, deps: ListenIpcDeps): void {
+  const summarize = listenSummary(deps)
+  const running = new Map<string, AbortController>()
+  ipc.handle('listen:summarize', async (_e, requestId: unknown, sessionId: unknown, text: unknown): Promise<ListenSummaryResult> => {
+    if (!isId(requestId) || !isId(sessionId) || typeof text !== 'string' || !text.trim()) throw new Error('Invalid listen request')
+    running.get(requestId)?.abort()
+    const controller = new AbortController()
+    running.set(requestId, controller)
+    try {
+      return await summarize(sessionId, text, controller.signal)
     } finally {
       if (running.get(requestId) === controller) running.delete(requestId)
     }

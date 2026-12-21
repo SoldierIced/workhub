@@ -1,7 +1,7 @@
 // Remote access (a phone or browser paired with this desktop): what a device may do, by capability,
 // and what Settings → Remote access shows and does.
 
-import type { AutomationHealth, AutomationOutcome, BackgroundTaskSummary, HistoryMessage, PullRequestItem, SubagentSummary } from '@workhub/core'
+import type { AutomationHealth, AutomationOutcome, BackgroundTaskSummary, HistoryMessage, PullRequestItem, SubagentSummary, ListenSummaryResult } from '@workhub/core'
 import type { CodeHostLists } from './codehost-api'
 
 /** A group of `hub` calls and events a paired device can be granted. */
@@ -97,9 +97,16 @@ export interface RemoteHistoryPage {
  * What the desktop says it understands when a device connects (`ready.features`). A phone asks for
  * paged lists or session activity only when the desktop names the feature; an older desktop gets
  * the calls it always had. `healthData`: `health:get` and `metrics:view` answer a device with the
- * Health capability (read only; see main/remote/health.ts).
+ * Health capability (read only; see main/remote/health.ts). `listen`: it can make the sound of a reply.
  */
-export const REMOTE_FEATURES = { away: 'away', paging: 'paging', activity: 'activity', automations: 'automations', changes: 'changes', healthData: 'healthData', boards: 'boards' } as const
+export const REMOTE_FEATURES = { away: 'away', paging: 'paging', activity: 'activity', automations: 'automations', changes: 'changes', healthData: 'healthData', boards: 'boards', listen: 'listen' } as const
+
+/** `remote:listenPart`: a part of a reply's sound, or how far it is. `notice`: the summary failed and the message itself was read. */
+export type RemoteListenPart =
+  | { state: 'working' }
+  | { state: 'silent' }
+  | { state: 'failed' }
+  | { state: 'ready'; mime: string; parts: number; data: string; notice?: { failure: Exclude<ListenSummaryResult, { ok: true }>['failure']; cut: boolean } }
 
 /** A page of a long list a device asks for (`remote:sessions`, `remote:pullRequests`, `remote:automations`, `remote:automationRuns`). */
 export interface RemotePageRequest {

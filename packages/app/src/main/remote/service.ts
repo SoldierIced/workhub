@@ -82,6 +82,8 @@ export interface WebSocketLike {
 }
 
 export interface RemoteServiceDeps {
+  /** Whether this computer can make a sound file of a reply for a phone to play (speech-file.ts). */
+  speech?: boolean
   store: { load(fallback: RemoteState): RemoteState; save(state: RemoteState): void }
   secrets: Pick<SecretStore, 'get' | 'set'>
   hub: RemoteHub
@@ -726,7 +728,7 @@ export class RemoteService {
     switch (message.t) {
       case 'ready':
         link.ready = true
-        this.sendChannel(device.id, link, { t: 'ready', capabilities: device.capabilities, desktop: this.status().desktopName, features: [REMOTE_FEATURES.away, REMOTE_FEATURES.paging, REMOTE_FEATURES.activity, REMOTE_FEATURES.automations, REMOTE_FEATURES.changes, REMOTE_FEATURES.healthData, REMOTE_FEATURES.boards] })
+        this.sendChannel(device.id, link, { t: 'ready', capabilities: device.capabilities, desktop: this.status().desktopName, features: [REMOTE_FEATURES.away, REMOTE_FEATURES.paging, REMOTE_FEATURES.activity, REMOTE_FEATURES.automations, REMOTE_FEATURES.changes, REMOTE_FEATURES.healthData, REMOTE_FEATURES.boards, ...(this.deps.speech ? [REMOTE_FEATURES.listen] : [])] })
         this.touch(device.id)
         this.changed()
         return

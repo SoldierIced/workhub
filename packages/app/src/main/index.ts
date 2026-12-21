@@ -71,7 +71,9 @@ import { agentKeyBudget, AgentUsageService, DemoUsageProvider, usageAccounts } f
 import { AgentReviewService, registerAgentReviewIpc, reviewLoopWindows } from './agent-review'
 import { AiReviewService, registerAiReviewIpc, reviewBudgetGate } from './ai-review'
 import { claudeConfigDirOf } from './claude-accounts'
-import { registerListenIpc } from './listen-ipc'
+import { listenSummary, registerListenIpc, type ListenIpcDeps } from './listen-ipc'
+import { registerRemoteListenIpc, RemoteListen } from './remote/listen'
+import { canMakeSpeechFile, speechFile, SPEECH_FILE_MIME } from './speech-file'
 import { CodeHostService, registerCodeHostIpc } from './codehost'
 import { PullRequestCreateService, registerPullRequestCreateIpc } from './pull-request-create'
 import { ContinuityService, type ContinuityDeps } from './continuity'
@@ -567,6 +569,7 @@ const remoteService = new RemoteService({
   defaultName: () => hostname().replace(/\.local$/, ''),
   onChanged: (status) => send('remote:changed', status),
   log: diagnostics.log,
+  speech: canMakeSpeechFile(),
   // A pushed notification about a waiting request may deny it (main/remote/permission-tickets.ts).
   pendingPermissions: (id) => sessions.list().find((s) => s.id === id)?.pendingPermissions ?? []
 })
@@ -1659,14 +1662,29 @@ function registerIpc(): void {
   registerChatIpc(ipc, { slack, automations, configuration, guarded })
   // The chat's Listen button: a long agent message is summarized (one small Haiku query) before it is read aloud.
   const listenSummarizer = new ListenSummarizer({ bridgeDir, cwd: dataDir })
-  registerListenIpc(ipc, {
+  const listenDeps: ListenIpcDeps = {
     summarize: (request) => listenSummarizer.summarize(request),
     config: () => configuration.current(),
     session: (id) => sessions.list().find((v) => v.id === id) ?? null,
     home: homedir(),
     log: (m) => diagnostics.log.warn(m),
     background
-  })
+  }
+  registerListenIpc(ipc, listenDeps)
+  // The same button on a paired phone: the sound is made here and played there (remote/listen.ts).
+  registerRemoteListenIpc(
+    ipc,
+    new RemoteListen({
+      hasSession: (id) => sessions.list().some((v) => v.id === id),
+      summarize: listenSummary(listenDeps),
+      synthesize: async (text, lang, signal) => {
+        const { speechVoice, speechRate } = appOptions(await configuration.current())
+        return speechFile(text, { voice: speechVoice, wpm: speechRate, lang, signal })
+      },
+      mime: SPEECH_FILE_MIME,
+      log: (m) => diagnostics.log.warn(m)
+    })
+  )
   registerAiReviewIpc(ipc, aiReview)
   registerAgentReviewIpc(ipc, agentReview, reviewLoopWindows((hash, title) => createAuxWindow(hash, title, REVIEW_LOOP_WINDOW_SIZE)))
   registerLocalReviewIpc(ipc, localReview, {

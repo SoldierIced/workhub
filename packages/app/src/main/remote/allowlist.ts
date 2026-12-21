@@ -35,6 +35,10 @@ export const REMOTE_INVOKES: Readonly<Record<string, RemoteCapability | 'any'>> 
   'remote:diff': 'sessions',
   'remote:review': 'sessions',
   'remote:reviewDecide': 'sessions',
+  // Listen: a reply summarized and read into a sound file the phone plays (listen.ts).
+  'remote:listen': 'sessions',
+  'remote:listenPart': 'sessions',
+  'remote:listenCancel': 'sessions',
   // Live boards, read only (the phone's session strip shows the chat's board): never boards:remove.
   'boards:list': 'sessions',
   'boards:get': 'sessions',

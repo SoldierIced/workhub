@@ -12,6 +12,14 @@ You can write while the agent works: with text in the box, **Send** shows beside
 takes the message into the work it is doing; an agent that cannot gets it when its turn ends. A
 message that could not be sent says so and goes back in the box.
 
+**Listen**, under each finished reply, plays it on the phone. The computer does the work, as with
+[Listen on the desktop](sessions.md): a long reply is first summarized on the session's Claude
+account (one small paid query), then read with the voice and speed of **Settings → General →
+Voice** (with **System voice**, the best installed voice of the phone's language). Nothing sounds on
+the computer. **Pause** and **Stop** show while it plays, and hearing the last one again asks nothing
+of the computer. When the phone does not let the sound start by itself, tap **Play**. The button
+shows with a computer that runs macOS and this version of Workhub or a later one.
+
 Opening a chat again shows what was said. With an agent the computer reads back (Claude Code,
 Codex and the other built-in agents), the phone loads the stored conversation, a page at a time
 as you scroll up. With an agent that keeps no conversation of its own (the demo agent, a custom
