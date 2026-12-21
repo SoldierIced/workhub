@@ -71,6 +71,11 @@ export interface AgentUsageDeps {
   /** Crossings to notify; only called while alerts are on. */
   alert: (alerts: UsageAlert[]) => void
   alertState: { load(fallback: UsageAlertState): UsageAlertState; save(state: UsageAlertState): void }
+  /**
+   * Where each account's last good reading is kept, so a restart while reads fail still shows it
+   * (and judges the ceilings on it) for as long as it would have been kept in memory.
+   */
+  goodState?: { load(fallback: Record<string, AccountUsage>): Record<string, AccountUsage>; save(state: Record<string, AccountUsage>): void }
   /** Spend of agents billed by API key, for the dollar ceilings (`ApiSpendService.summary`). */
   apiSpend?: () => Promise<ApiAgentSpend[]>
   now?: () => number
@@ -112,6 +117,10 @@ export class AgentUsageService {
 
   constructor(private readonly deps: AgentUsageDeps) {
     this.alerts = parseUsageAlertState(deps.alertState.load({}))
+    const stored = deps.goodState?.load({}) ?? {}
+    for (const [key, reading] of Object.entries(stored)) {
+      if (reading && typeof reading.at === 'number' && Array.isArray(reading.windows) && keptWindows(reading, this.now())) this.good.set(key, reading)
+    }
   }
 
   private now(): number {
@@ -191,7 +200,10 @@ export class AgentUsageService {
         try {
           const windows = await provider.read(a.configDir, force ? { force } : undefined)
           const read: AccountUsage = { ...base, windows, budget: accountBudgetStatus(budget, key, windows, at) }
-          if (windows.length) this.good.set(key, read)
+          if (windows.length) {
+            this.good.set(key, read)
+            this.deps.goodState?.save(Object.fromEntries(this.good))
+          }
           if (this.failing.delete(key)) this.deps.log?.(`plan usage read of ${key} works again`)
           return read
         } catch (err) {
