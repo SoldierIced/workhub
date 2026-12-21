@@ -282,6 +282,25 @@ describe('a usage read that fails after a good one', () => {
     expect(logged).toEqual(['plan usage read of claude failed: Could not reach Anthropic', 'plan usage read of claude failed: Usage unavailable (HTTP 500)', 'plan usage read of claude works again'])
   })
 
+  it('keeps the last good reading across a restart, and drops a stored one too old to keep', async () => {
+    let stored: Record<string, AccountUsage> = {}
+    const store = { load: () => stored, save: (s: Record<string, AccountUsage>) => void (stored = s) }
+    const deps = (provider: UsageProvider, now: number) => ({
+      providers: [provider],
+      load: async () => ({ accounts: account, budget: DEFAULT_USAGE_BUDGET, knownKeys: ['claude'] }),
+      emit: () => {},
+      alert: () => {},
+      alertState: { load: () => ({}), save: () => {} },
+      goodState: store,
+      now: () => now
+    })
+    await new AgentUsageService(deps(new FakeProvider('claude', good), NOW)).refresh()
+    expect(Object.keys(stored)).toEqual(['claude'])
+    const failing = new FakeProvider('claude', new Error('Could not reach Anthropic'))
+    expect((await new AgentUsageService(deps(failing, NOW + HOUR)).refresh())[0]).toMatchObject({ at: NOW, windows: good, staleError: 'Could not reach Anthropic' })
+    expect((await new AgentUsageService(deps(failing, NOW + 7 * HOUR)).refresh())[0]).toMatchObject({ windows: [], error: 'Could not reach Anthropic' })
+  })
+
   it('shows the error when there never was a good reading', async () => {
     const { svc } = service([new FakeProvider('claude', new Error('No Claude Code login for this config folder'))], account, DEFAULT_USAGE_BUDGET)
     expect((await svc.refresh())[0]).toMatchObject({ windows: [], error: 'No Claude Code login for this config folder' })

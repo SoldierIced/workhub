@@ -996,6 +996,7 @@ const usage = new AgentUsageService({
   },
   alert: (alerts: UsageAlert[]) => (usageAlertsReady ? send('usage:alerts', alerts) : pendingUsageAlerts.push(...alerts)),
   alertState: db.state('usage-alerts', 500),
+  goodState: db.state<Record<string, AccountUsage>>('usage-last-good', 1_000),
   apiSpend: () => apiSpend.summary(),
   log: (message) => diagnostics.log.warn(message)
 })
