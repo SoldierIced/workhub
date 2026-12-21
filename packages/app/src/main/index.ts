@@ -153,7 +153,7 @@ import type { MenuCommand } from '../shared/windows-api'
 import { createLinkService } from './link-service'
 import { systemLinkDeps } from './link-system'
 import { accountSessionEnv, profileSessionEnv } from './profile-env'
-import { showMainOnActivate } from './activation'
+import { showMainAfterActivate, showMainOnActivate } from './activation'
 import { AgentToolsService, WORKHUB_MCP_SCRIPT, workhubMcpLaunch } from './agent-tools'
 import { SetupInstaller } from './setup-install'
 import { InstallQueue } from './setup-queue'
@@ -2065,9 +2065,22 @@ void app.whenReady().then(async () => {
   diagnostics.log.info('ready')
 })
 
-// macOS: clicking the Dock icon brings the hidden window back.
+// macOS: clicking the Dock icon (or Cmd+Tab) brings the main window back when it is hidden or minimized.
 app.on('activate', (_event, hasVisibleWindows) => {
-  if (showMainOnActivate(hasVisibleWindows)) showMain()
+  const main = windows.liveMain()
+  const mainOnScreen = !!main && main.isVisible() && !main.isMinimized()
+  const show = showMainOnActivate({ hasVisibleWindows, mainOnScreen })
+  diagnostics.log.info(`activate visibleWindows=${hasVisibleWindows} main=${main ? (main.isMinimized() ? 'minimized' : main.isVisible() ? 'visible' : 'hidden') : 'none'} show=${show}`)
+  if (show) return showMain()
+  // macOS brings back the last window used; when none of Workhub's came to the front (the main window on
+  // another desktop), bring the main window up.
+  setTimeout(() => {
+    const anyFocused = BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isFocused())
+    if (showMainAfterActivate({ anyFocused, mainOnScreen })) {
+      diagnostics.log.info('activate: no Workhub window came to the front, showing the main window')
+      showMain()
+    }
+  }, 250)
 })
 
 let quitting = false
