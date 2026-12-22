@@ -66,7 +66,7 @@ export function addressOf(req: Pick<IncomingMessage, 'headers' | 'socket'>, trus
  * The web client's policy, as headers: the page's own `<meta>` cannot carry `frame-ancestors`.
  * Connections stay open to any wss/https host because a phone may pair with desktops on other relays.
  */
-const CONTENT_SECURITY_POLICY = "default-src 'self'; connect-src 'self' wss: https:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+const CONTENT_SECURITY_POLICY = "default-src 'self'; connect-src 'self' wss: https:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 function securityHeaders(res: ServerResponse): void {
   res.setHeader('X-Content-Type-Options', 'nosniff')

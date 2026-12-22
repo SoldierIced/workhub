@@ -55,7 +55,7 @@ export const REMOTE_RATE = { calls: 600, windowMs: 10_000 }
 export const REMOTE_MAX_IN_FLIGHT = 32
 /** Per device: calls that start an agent on the desktop, on a budget of their own. */
 export const REMOTE_COSTLY_RATE = { calls: 10, windowMs: 60_000 }
-const COSTLY_CHANNELS: ReadonlySet<string> = new Set(['sessions:start', 'sessions:reopen', 'plan:brief', 'automations:runNow'])
+const COSTLY_CHANNELS: ReadonlySet<string> = new Set(['sessions:start', 'sessions:reopen', 'plan:brief', 'automations:runNow', 'remote:listen'])
 
 /**
  * Lists a device reads a page at a time (`{ limit, cursor }` → `{ items, nextCursor, total }`), by

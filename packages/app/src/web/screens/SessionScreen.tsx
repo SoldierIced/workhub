@@ -1,5 +1,5 @@
 import { Check, Download, FileDiff, FileText, Image as ImageIcon, TriangleAlert, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { EMPTY_SESSION_GROUPS, type ToolView } from '@workhub/core'
 import { Spinner } from '../../renderer/components/atoms'
 import { Markdown } from '../../renderer/components/molecules/Markdown'
@@ -14,6 +14,7 @@ import { REMOTE_FEATURES, type RemoteFile, type RemoteHistoryPage } from '../../
 import { navigate, useClient, useClientStatus, useConfig, useProfileId } from '../app-context'
 import { filePreview, type FilePreview } from '../file-preview'
 import { queueFirstPrompt, takeFirstPrompt } from '../first-prompt'
+import { listenableReplies } from '../listen'
 import { promptNeverSent } from '../prompt-failure'
 import { memberToReopen, reopenMember } from '../session-reopen'
 import { ACTION_BUTTON, basename, Body, Header, InlineConfirm, Screen } from '../ui'
@@ -24,6 +25,7 @@ import { SubagentLink } from './SubagentScreen'
 import { subagentOfCall } from '../../renderer/lib/subagentView'
 import { PermissionBadge, showsPermissionBadge } from './PermissionBadge'
 import { ComposerButtons } from './session/ComposerButtons'
+import { ListenRow } from './session/ListenRow'
 import { SessionStrip } from './session/SessionStrip'
 import { ReviewCard, reviewWaits, useRemoteReview } from './ReviewCard'
 
@@ -382,6 +384,7 @@ export function SessionScreen({ id }: { id: string }) {
   }
   const v = session.view
   const busy = v.state === 'busy' || v.state === 'starting'
+  const listenable = client.supports(REMOTE_FEATURES.listen) ? listenableReplies(items, busy) : new Set<number>()
 
   return (
     <Screen>
@@ -435,7 +438,10 @@ export function SessionScreen({ id }: { id: string }) {
             </p>
           )}
           {items.map((item) => (
-            <Item key={item.id} item={item} session={session} onAnswer={answer} />
+            <Fragment key={item.id}>
+              <Item item={item} session={session} onAnswer={answer} />
+              {item.kind === 'agent' && listenable.has(item.id) && <ListenRow sessionId={id} itemId={item.id} text={item.text} />}
+            </Fragment>
           ))}
           {busy && items[items.length - 1]?.kind !== 'tool' && (
             <div className="flex items-center gap-2 text-xs text-subtle">

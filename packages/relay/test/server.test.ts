@@ -57,6 +57,8 @@ describe('relay server', () => {
     expect(asset.headers.get('cache-control')).toContain('immutable')
     expect((await fetch(`http://${base}/missing.png`)).status).toBe(404)
     expect(index.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
+    // A reply's sound (Listen) plays from a blob the page made.
+    expect(index.headers.get('content-security-policy')).toContain("media-src 'self' data: blob:")
     expect(index.headers.get('x-frame-options')).toBe('DENY')
     expect(index.headers.get('x-content-type-options')).toBe('nosniff')
     expect(health).not.toHaveProperty('uptimeSeconds')
