@@ -1,6 +1,34 @@
 {
   "releases": [
     {
+      "version": "2.0.0-alpha.55",
+      "date": "2026-12-21",
+      "items": [
+        {
+          "kind": "new",
+          "title": {
+            "en": "Listen to a reply from your phone",
+            "es": "Escuchá una respuesta desde el teléfono"
+          },
+          "body": {
+            "en": "Tap Listen under a finished reply: your Mac sums it up and makes the audio, and it plays on the phone. For now the computer has to be a Mac.",
+            "es": "Tocá Escuchar debajo de una respuesta terminada: tu Mac la resume y arma el audio, y suena en el teléfono. Por ahora la computadora tiene que ser una Mac."
+          }
+        },
+        {
+          "kind": "fixed",
+          "title": {
+            "en": "Write from the phone while the agent works",
+            "es": "Escribí desde el teléfono mientras el agente trabaja"
+          },
+          "body": {
+            "en": "The Send button now stays next to Stop, and a message that could not be sent goes back to the text box with a notice.",
+            "es": "El botón de enviar ahora queda al lado del de detener, y un mensaje que no se pudo enviar vuelve a la caja de texto con un aviso."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.0.0-alpha.54",
       "date": "2026-12-21",
       "items": [
