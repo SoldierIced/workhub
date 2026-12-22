@@ -4,6 +4,18 @@ All notable changes to Workhub 2 are listed here. Entries from 2.0.0-alpha.2 on 
 [release-please](https://github.com/googleapis/release-please) from the Conventional Commits on
 `main`; see the release process in [CONTRIBUTING.md](CONTRIBUTING.md#releases).
 
+## [2.0.0-alpha.55](https://github.com/SoldierIced/workhub/compare/v2.0.0-alpha.54...v2.0.0-alpha.55) (2026-12-22)
+
+
+### Features
+
+* **remote:** listen to a reply from the phone ([#216](https://github.com/SoldierIced/workhub/issues/216)) ([f36d2c4](https://github.com/SoldierIced/workhub/commit/f36d2c48c39c24f08554ff6d8bb22aea2609dae4))
+
+
+### Bug Fixes
+
+* **remote:** send messages from the phone while the agent works ([#214](https://github.com/SoldierIced/workhub/issues/214)) ([e822a85](https://github.com/SoldierIced/workhub/commit/e822a859c49666c280bec8f6682f73c61ee955b5))
+
 ## [2.0.0-alpha.54](https://github.com/SoldierIced/workhub/compare/v2.0.0-alpha.53...v2.0.0-alpha.54) (2026-12-21)
 
 
